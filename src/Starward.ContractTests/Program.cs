@@ -445,6 +445,7 @@ internal sealed class HypergryphCapabilityContractChecks
     private static void AssertSklandGameBindingBoundaries()
     {
         string pageSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "Skland", "SklandPage.xaml.cs"));
+        string pageXaml = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "Skland", "SklandPage.xaml"));
         string serviceSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "Skland", "SklandService.cs"));
         string clientSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward.Core", "Skland", "SklandClient.cs"));
 
@@ -486,6 +487,42 @@ internal sealed class HypergryphCapabilityContractChecks
             "GetEndfieldCardAsync",
             clientSource,
             "SklandClient should expose the Endfield card-detail API through the existing signed request path.");
+        AssertContains(
+            "new(\"蚀像寻遗\", FormatEndfieldCollectionProgress(card, static x => x.BlackboxCount, static x => x.BlackboxCount), \"#C084FC\")",
+            serviceSource,
+            "Endfield realtime data should include the Skland erosion exploration progress instead of only Arknights-like realtime items.");
+        AssertDoesNotContain(
+            "最后存档",
+            serviceSource,
+            "Endfield realtime data should not expose the last-save timestamp as a stat card.");
+        AssertContains(
+            "public string BuildingSectionTitle => IsEndfield ? \"▪ 地区建设\" : \"▪ 基建数据\";",
+            serviceSource,
+            "Endfield Skland building section should use the official regional-construction concept.");
+        AssertContains(
+            "new(\"光荣之路\", \"森空岛成就与展示奖章\", CreateEndfieldGloryRoadRecords())",
+            serviceSource,
+            "Endfield Skland should expose the Glory Road module from achievement data.");
+        AssertContains(
+            "new(\"地区探索\", \"按森空岛地区层级展示探索收集\", CreateEndfieldRegionalExplorationRecords())",
+            serviceSource,
+            "Endfield Skland should expose regional exploration with Skland level-count data.");
+        AssertContains(
+            "new(\"影拓丰碑\", \"高难挑战奖章记录\", CreateEndfieldMonumentRecords())",
+            serviceSource,
+            "Endfield Skland should expose the Shadow Monument module.");
+        AssertContains(
+            "new(\"帝江号\", \"房间等级、派驻与产出报告\", CreateEndfieldDijiangRecords())",
+            serviceSource,
+            "Endfield Skland should expose the Dijiang ship module instead of generic game data.");
+        AssertContains(
+            "Text=\"{x:Bind GameDataSectionTitle}\"",
+            pageXaml,
+            "Skland page should not hard-code the Arknights game-data heading for Endfield mode.");
+        AssertDoesNotContain(
+            "据点与飞船",
+            serviceSource,
+            "Endfield Skland should not keep the Arknights-inspired base-and-ship section name.");
         AssertDoesNotContain(
             "GameBiz.endfield_global",
             pageSource + serviceSource,

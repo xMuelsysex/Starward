@@ -197,7 +197,7 @@
 
                     <Border Style="{StaticResource SklandSectionCardStyle}" Visibility="{x:Bind IsDataSectionVisible}">
                         <StackPanel Spacing="16">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="▪ 游戏数据" />
+                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind GameDataSectionTitle}" />
                             <ItemsControl ItemsSource="{x:Bind GameDataSections}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>

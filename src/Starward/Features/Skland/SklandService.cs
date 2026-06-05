@@ -324,7 +324,9 @@ internal sealed record SklandLoginResult(
 
     public string RealtimeSectionTitle => IsEndfield ? "▪ 实时进度" : "▪ 实时数据";
 
-    public string BuildingSectionTitle => IsEndfield ? "▪ 据点与飞船" : "▪ 基建数据";
+    public string BuildingSectionTitle => IsEndfield ? "▪ 地区建设" : "▪ 基建数据";
+
+    public string GameDataSectionTitle => IsEndfield ? "▪ 终末地森空岛" : "▪ 游戏数据";
 
     public string CharacterSectionTitle => IsEndfield ? "▪ 我的协议者" : "▪ 我的干员";
 
@@ -364,7 +366,7 @@ internal sealed record SklandLoginResult(
             $"协议者 {Overview.CharacterCount}",
             $"武器 {card.Base.WeaponCount}",
             $"档案 {card.Base.DocumentCount}",
-            $"成就 {card.Achieve.Count}",
+            $"光荣之路 {card.Achieve.Count}",
             $"世界等级 {card.Base.WorldLevel}",
         ];
     }
@@ -392,7 +394,7 @@ internal sealed record SklandLoginResult(
             new("协议者", GetPositive(card.Base.CharacterCount, Characters.Count).ToString(CultureInfo.CurrentCulture), "#BDB2FF"),
             new("武器", card.Base.WeaponCount.ToString(CultureInfo.CurrentCulture), "#F72585"),
             new("档案", card.Base.DocumentCount.ToString(CultureInfo.CurrentCulture), "#FFD166"),
-            new("成就", card.Achieve.Count.ToString(CultureInfo.CurrentCulture), "#9BF6FF"),
+            new("光荣之路", card.Achieve.Count.ToString(CultureInfo.CurrentCulture), "#9BF6FF"),
             new("主线任务", string.IsNullOrWhiteSpace(card.Base.MainMission.Description) ? "-" : card.Base.MainMission.Description!, "#4CC9F0"),
         ];
     }
@@ -426,8 +428,8 @@ internal sealed record SklandLoginResult(
             new("每日活跃", FormatRatio(card.DailyMission.DailyActivation, card.DailyMission.MaxDailyActivation), "#67E8A5"),
             new("每周进度", FormatRatio(card.WeeklyMission.Score, card.WeeklyMission.Total), "#67C8FF"),
             new("协议凭证", FormatRatio(card.BpSystem.CurrentLevel, card.BpSystem.MaxLevel), "#FFDD66"),
+            new("蚀像寻遗", FormatEndfieldCollectionProgress(card, static x => x.BlackboxCount, static x => x.BlackboxCount), "#C084FC"),
             new("世界等级", card.Base.WorldLevel.ToString(CultureInfo.CurrentCulture), "#BDB2FF"),
-            new("最后存档", FormatEndfieldTime(card.Base.SaveTime), "#FFFFFF"),
         ];
     }
 
@@ -457,17 +459,16 @@ internal sealed record SklandLoginResult(
     private List<SklandStatItem> CreateEndfieldBuildingStats()
     {
         var card = EndfieldCard!;
-        int roomCharacters = card.SpaceShip.Rooms.Sum(x => x.Characters.Count);
-        int settlements = card.Domain.Sum(x => x.Settlements.Count);
-        int collections = card.Domain.Sum(x => x.Collections.Sum(c => c.PuzzleCount + c.TreasureChestCount + c.PieceCount + c.BlackboxCount));
+        int settlementCount = card.Domain.Sum(x => x.Settlements.Count);
+        int controlLevel = card.SpaceShip.Rooms.FirstOrDefault(x => x.Type == 0)?.Level ?? 0;
         return
         [
-            new("飞船房间", card.SpaceShip.Rooms.Count.ToString(CultureInfo.CurrentCulture), "#C084FC"),
-            new("派驻角色", roomCharacters.ToString(CultureInfo.CurrentCulture), "#67E8A5"),
-            new("据点数量", settlements.ToString(CultureInfo.CurrentCulture), "#67C8FF"),
-            new("探索收藏", collections.ToString(CultureInfo.CurrentCulture), "#FFDD66"),
-            new("据点等级", card.Domain.Count == 0 ? "-" : string.Join(" / ", card.Domain.Select(x => $"Lv.{x.Level}")), "#FF6B6B"),
-            new("调度券", FormatMoney(card.Domain.FirstOrDefault(x => x.MoneyManager is not null)?.MoneyManager), "#FF9F68"),
+            new("地区数量", card.Domain.Count.ToString(CultureInfo.CurrentCulture), "#C084FC"),
+            new("建设节点", settlementCount.ToString(CultureInfo.CurrentCulture), "#67E8A5"),
+            new("总控中枢", controlLevel > 0 ? $"Lv.{controlLevel}" : "-", "#67C8FF"),
+            new("地区等级", card.Domain.Count == 0 ? "-" : string.Join(" / ", card.Domain.Select(x => $"Lv.{x.Level}")), "#FFDD66"),
+            new("地区资金", FormatEndfieldDomainMoney(card), "#FF6B6B"),
+            new("建设进度", FormatEndfieldSettlementLevels(card), "#FF9F68"),
         ];
     }
 
@@ -486,14 +487,12 @@ internal sealed record SklandLoginResult(
 
     private List<SklandGameDataSection> CreateEndfieldGameDataSections()
     {
-        var card = EndfieldCard!;
         return
         [
-            new("角色成长", "协议者练度摘要", CreateEndfieldCharacterRecords()),
-            new("据点", "区域与据点进度", CreateEndfieldDomainRecords()),
-            new("飞船", "房间与派驻概览", CreateEndfieldRoomRecords()),
-            new("任务", "主线与活跃度", CreateEndfieldMissionRecords()),
-            new("装备", "武器与装备摘要", CreateEndfieldEquipmentRecords()),
+            new("光荣之路", "森空岛成就与展示奖章", CreateEndfieldGloryRoadRecords()),
+            new("地区探索", "按森空岛地区层级展示探索收集", CreateEndfieldRegionalExplorationRecords()),
+            new("影拓丰碑", "高难挑战奖章记录", CreateEndfieldMonumentRecords()),
+            new("帝江号", "房间等级、派驻与产出报告", CreateEndfieldDijiangRecords()),
         ];
     }
 
@@ -620,63 +619,147 @@ internal sealed record SklandLoginResult(
         })];
     }
 
-    private List<SklandGameDataRecord> CreateEndfieldCharacterRecords()
-    {
-        if (Characters.Count == 0)
-        {
-            return [new("暂无记录", "card detail 未返回协议者列表")];
-        }
-        return [.. Characters.Take(20).Select(x => new SklandGameDataRecord(x.Name, $"{x.RarityText} · {x.ProfessionText} · {x.LevelText} · {x.PotentialText}"))];
-    }
-
-    private List<SklandGameDataRecord> CreateEndfieldDomainRecords()
+    private List<SklandGameDataRecord> CreateEndfieldGloryRoadRecords()
     {
         var card = EndfieldCard!;
-        if (card.Domain.Count == 0)
+        var medals = CreateEndfieldDisplayedMedals(card).ToList();
+        if (medals.Count == 0)
         {
-            return [new("暂无记录", "card detail 未返回据点数据")];
+            return [new("已获得奖章", card.Achieve.Count.ToString(CultureInfo.CurrentCulture))];
         }
-        return [.. card.Domain.SelectMany(domain => domain.Settlements.DefaultIfEmpty()).Select(settlement =>
-        {
-            if (settlement is null)
-            {
-                return new SklandGameDataRecord("未知据点", "无据点进度");
-            }
-            string name = string.IsNullOrWhiteSpace(settlement.Name) ? settlement.Id ?? "未知据点" : settlement.Name!;
-            string exp = string.IsNullOrWhiteSpace(settlement.ExpToLevelUp) ? EmptyAsDash(settlement.Exp) : $"{EmptyAsDash(settlement.Exp)}/{settlement.ExpToLevelUp}";
-            return new SklandGameDataRecord(name, $"Lv.{settlement.Level} · 经验 {exp} · 资金 {EmptyAsDash(settlement.RemainMoney)}/{EmptyAsDash(settlement.MoneyMax)}");
-        })];
+        return [.. medals.Select(x => CreateEndfieldMedalRecord(x))];
     }
 
-    private List<SklandGameDataRecord> CreateEndfieldRoomRecords()
+    private List<SklandGameDataRecord> CreateEndfieldRegionalExplorationRecords()
+    {
+        var card = EndfieldCard!;
+        var levelRecords = card.Domain
+            .SelectMany(domain => domain.Levels.Select(level => CreateEndfieldDomainLevelRecord(domain, level)))
+            .ToList();
+        if (levelRecords.Count > 0)
+        {
+            return levelRecords;
+        }
+        var collectionRecords = card.Domain
+            .SelectMany(domain => domain.Collections.Select(collection => CreateEndfieldDomainCollectionRecord(domain, collection)))
+            .ToList();
+        return collectionRecords.Count == 0 ? [new("暂无记录", "card detail 未返回地区探索数据")] : collectionRecords;
+    }
+
+    private List<SklandGameDataRecord> CreateEndfieldMonumentRecords()
+    {
+        var monumentMedals = EndfieldCard!.Achieve.AchieveMedals
+            .Where(IsEndfieldMonumentMedal)
+            .OrderByDescending(x => x.IsPlated)
+            .ThenByDescending(x => x.Level)
+            .ThenBy(x => x.AchievementData.Name, StringComparer.CurrentCulture)
+            .ToList();
+        if (monumentMedals.Count == 0)
+        {
+            return [new("暂无记录", "card detail 未返回影拓丰碑奖章")];
+        }
+        return [.. monumentMedals.Select(CreateEndfieldMedalRecord)];
+    }
+
+    private List<SklandGameDataRecord> CreateEndfieldDijiangRecords()
     {
         var rooms = EndfieldCard!.SpaceShip.Rooms;
         if (rooms.Count == 0)
         {
-            return [new("暂无记录", "card detail 未返回飞船房间")];
+            return [new("暂无记录", "card detail 未返回帝江号房间")];
         }
-        return [.. rooms.Select(x => new SklandGameDataRecord(string.IsNullOrWhiteSpace(x.Id) ? $"房间 {x.Type}" : x.Id!, $"Lv.{x.Level} · 派驻 {x.Characters.Count}"))];
+        return [.. rooms.Select(room => new SklandGameDataRecord(GetEndfieldRoomName(room), CreateEndfieldRoomDetail(room)))];
     }
 
-    private List<SklandGameDataRecord> CreateEndfieldMissionRecords()
+    private static IEnumerable<SklandEndfieldAchieveMedal> CreateEndfieldDisplayedMedals(SklandEndfieldCard card)
     {
-        var card = EndfieldCard!;
-        return
-        [
-            new("主线任务", string.IsNullOrWhiteSpace(card.Base.MainMission.Description) ? "-" : card.Base.MainMission.Description!),
-            new("每日活跃", FormatRatio(card.DailyMission.DailyActivation, card.DailyMission.MaxDailyActivation)),
-            new("每周进度", FormatRatio(card.WeeklyMission.Score, card.WeeklyMission.Total)),
-            new("协议凭证", FormatRatio(card.BpSystem.CurrentLevel, card.BpSystem.MaxLevel)),
-        ];
-    }
-
-    private List<SklandGameDataRecord> CreateEndfieldEquipmentRecords()
-    {
-        if (Characters.Count == 0)
+        if (card.Achieve.Display.Count == 0)
         {
-            return [new("暂无记录", "card detail 未返回装备数据")];
+            return card.Achieve.AchieveMedals.Take(12);
         }
-        return [.. Characters.Where(x => !string.IsNullOrWhiteSpace(x.ModuleName) || !string.IsNullOrWhiteSpace(x.EquipmentText)).Take(20).Select(x => new SklandGameDataRecord(x.Name, $"{x.ModuleText} · {x.EquipmentText}"))];
+        return card.Achieve.Display.Values
+            .Select(id => card.Achieve.AchieveMedals.FirstOrDefault(x => string.Equals(x.AchievementData.Id, id, StringComparison.OrdinalIgnoreCase)))
+            .Where(x => x is not null)
+            .Cast<SklandEndfieldAchieveMedal>()
+            .Take(12);
+    }
+
+    private static SklandGameDataRecord CreateEndfieldMedalRecord(SklandEndfieldAchieveMedal medal)
+    {
+        string name = string.IsNullOrWhiteSpace(medal.AchievementData.Name) ? medal.AchievementData.Id ?? "未知奖章" : medal.AchievementData.Name!;
+        string category = string.IsNullOrWhiteSpace(medal.AchievementData.CategoryName) ? "奖章" : medal.AchievementData.CategoryName!;
+        string plated = medal.IsPlated ? "已镀层" : "未镀层";
+        return new(name, $"{category} · Lv.{medal.Level} · {plated}");
+    }
+
+    private static bool IsEndfieldMonumentMedal(SklandEndfieldAchieveMedal medal)
+    {
+        return ContainsEndfieldMonumentText(medal.AchievementData.Name)
+            || ContainsEndfieldMonumentText(medal.AchievementData.CategoryName)
+            || ContainsEndfieldMonumentText(medal.AchievementData.Category);
+    }
+
+    private static bool ContainsEndfieldMonumentText(string? value)
+    {
+        return !string.IsNullOrWhiteSpace(value) && value.Contains("丰碑", StringComparison.CurrentCulture);
+    }
+
+    private static SklandGameDataRecord CreateEndfieldDomainLevelRecord(SklandEndfieldDomain domain, SklandEndfieldDomainLevel level)
+    {
+        string domainName = GetEndfieldDomainName(domain);
+        string levelName = string.IsNullOrWhiteSpace(level.Name) ? level.LevelId ?? "未知区域" : level.Name!;
+        string title = string.IsNullOrWhiteSpace(domainName) ? levelName : $"{domainName} · {levelName}";
+        string detail = string.Join(" · ",
+        [
+            $"谜题 {FormatLevelCount(level.PuzzleCount)}",
+            $"宝箱 {FormatLevelCount(level.TreasureChestCount)}",
+            $"装备箱 {FormatLevelCount(level.EquipmentTreasureChestCount)}",
+            $"碎片 {FormatLevelCount(level.PieceCount)}",
+            $"蚀像寻遗 {FormatLevelCount(level.BlackboxCount)}",
+        ]);
+        return new(title, detail);
+    }
+
+    private static SklandGameDataRecord CreateEndfieldDomainCollectionRecord(SklandEndfieldDomain domain, SklandEndfieldCollection collection)
+    {
+        string domainName = GetEndfieldDomainName(domain);
+        string title = string.IsNullOrWhiteSpace(collection.LevelId) ? domainName : $"{domainName} · {collection.LevelId}";
+        string detail = string.Join(" · ",
+        [
+            $"谜题 {collection.PuzzleCount}",
+            $"宝箱 {collection.TreasureChestCount}",
+            $"装备箱 {collection.EquipmentTreasureChestCount}",
+            $"碎片 {collection.PieceCount}",
+            $"蚀像寻遗 {collection.BlackboxCount}",
+        ]);
+        return new(string.IsNullOrWhiteSpace(title) ? "未知区域" : title, detail);
+    }
+
+    private static string GetEndfieldDomainName(SklandEndfieldDomain domain)
+    {
+        return string.IsNullOrWhiteSpace(domain.Name) ? domain.DomainId ?? "" : domain.Name!;
+    }
+
+    private static string GetEndfieldRoomName(SklandEndfieldRoom room)
+    {
+        if (!string.IsNullOrWhiteSpace(room.Id))
+        {
+            return room.Id!;
+        }
+        return room.Type switch
+        {
+            0 => "总控中枢",
+            1 => "会客室",
+            2 => "制造舱",
+            3 => "培养舱",
+            _ => $"房间 {room.Type}",
+        };
+    }
+
+    private static string CreateEndfieldRoomDetail(SklandEndfieldRoom room)
+    {
+        int reportCount = room.Reports?.Count ?? 0;
+        return $"Lv.{room.Level} · 派驻 {room.Characters.Count} · 报告 {reportCount}";
     }
 
     private static string FormatCount(SklandBaseCount? count)
@@ -733,9 +816,45 @@ internal sealed record SklandLoginResult(
         return string.IsNullOrWhiteSpace(value) ? "-" : value!;
     }
 
-    private static string FormatMoney(SklandEndfieldMoneyManager? money)
+    private static string FormatEndfieldDomainMoney(SklandEndfieldCard card)
     {
-        return money is null ? "-" : $"{EmptyAsDash(money.Count)}/{EmptyAsDash(money.Total)}";
+        var money = card.Domain.Where(x => x.MoneyManager is not null).Select(x => x.MoneyManager!).ToList();
+        if (money.Count == 0)
+        {
+            return "-";
+        }
+        long current = money.Sum(x => ParseLong(x.Count));
+        long total = money.Sum(x => ParseLong(x.Total));
+        return total > 0 ? $"{current.ToString("N0", CultureInfo.CurrentCulture)}/{total.ToString("N0", CultureInfo.CurrentCulture)}" : current.ToString("N0", CultureInfo.CurrentCulture);
+    }
+
+    private static string FormatEndfieldSettlementLevels(SklandEndfieldCard card)
+    {
+        var settlements = card.Domain.SelectMany(x => x.Settlements).ToList();
+        if (settlements.Count == 0)
+        {
+            return "-";
+        }
+        int maxLevel = settlements.Max(x => x.Level);
+        int completed = settlements.Count(x => string.Equals(x.ExpToLevelUp, "0", StringComparison.OrdinalIgnoreCase));
+        return completed > 0 ? $"Lv.{maxLevel} · 满级 {completed}/{settlements.Count}" : $"Lv.{maxLevel}";
+    }
+
+    private static string FormatEndfieldCollectionProgress(SklandEndfieldCard card, Func<SklandEndfieldCollection, int> currentSelector, Func<SklandEndfieldDomainLevel, SklandEndfieldDomainLevelCount> totalSelector)
+    {
+        int current = card.Domain.Sum(domain => domain.Collections.Sum(currentSelector));
+        int total = card.Domain.Sum(domain => domain.Levels.Sum(level => totalSelector(level).Total));
+        return total > 0 ? $"{current}/{total}" : current.ToString(CultureInfo.CurrentCulture);
+    }
+
+    private static string FormatLevelCount(SklandEndfieldDomainLevelCount count)
+    {
+        return count.Total > 0 ? $"{count.Count}/{count.Total}" : count.Count.ToString(CultureInfo.CurrentCulture);
+    }
+
+    private static long ParseLong(string? value)
+    {
+        return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long result) ? result : 0;
     }
 
     private static string FormatEndfieldTime(string? value)

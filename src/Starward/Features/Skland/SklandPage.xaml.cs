@@ -109,6 +109,8 @@ public sealed partial class SklandPage : PageBase
 
     public string BuildingSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 基建数据";
 
+    public string GameDataSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 游戏数据";
+
     public string CharacterSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 我的干员";
 
     public string SearchPlaceholder { get; set => SetProperty(ref field, value); } = "搜索干员";
@@ -301,6 +303,7 @@ public sealed partial class SklandPage : PageBase
         CollectionSectionTitle = result.CollectionSectionTitle;
         RealtimeSectionTitle = result.RealtimeSectionTitle;
         BuildingSectionTitle = result.BuildingSectionTitle;
+        GameDataSectionTitle = result.GameDataSectionTitle;
         CharacterSectionTitle = result.CharacterSectionTitle;
         SearchPlaceholder = result.SearchPlaceholder;
         ReplaceItems(OverviewItems, result.OverviewItems);
@@ -341,6 +344,7 @@ public sealed partial class SklandPage : PageBase
         CollectionSectionTitle = "▪ 我的收藏进度";
         RealtimeSectionTitle = "▪ 实时数据";
         BuildingSectionTitle = "▪ 基建数据";
+        GameDataSectionTitle = "▪ 游戏数据";
         CharacterSectionTitle = "▪ 我的干员";
         SearchPlaceholder = "搜索干员";
         OverviewSubtitle = message ?? "使用森空岛 App 扫码登录，凭据仅在本次页面会话中使用。";
