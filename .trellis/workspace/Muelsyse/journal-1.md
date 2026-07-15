@@ -673,3 +673,36 @@ Implemented the Skland page for Arknights CN profile data with QR/OAuth login, s
 ### Next Steps
 
 - None - task complete
+
+
+## Session 21: Endfield Skland dashboard redesign
+
+**Date**: 2026-07-16
+**Task**: Endfield Skland dashboard redesign
+**Branch**: `main`
+
+### Summary
+
+Completed and validated the Endfield Skland master-detail dashboard redesign, recorded tolerant Endfield card projection contracts, and archived the task locally.
+
+### Main Changes
+
+- Detailed change bullets were not supplied; see the summary above.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `939ab04` | (see git log) |
+
+### Testing
+
+- Validation was not recorded for this session.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
