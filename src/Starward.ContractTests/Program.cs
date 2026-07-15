@@ -111,7 +111,8 @@ internal sealed class HypergryphCapabilityContractChecks
 
         AssertFalse(HypergryphGameRegistry.IsKnown(GameBiz.hk4e_cn), "HoYoPlay games must not be Hypergryph games.");
         AssertNull(HypergryphGameRegistry.FromGameBiz("unknown_game"), "Unknown games must not have Hypergryph descriptors.");
-        AssertTrue(GameBiz.AllGameBizs.Contains(GameBiz.arknights_global), "Arknights global should remain known and available in the built-in GameBiz list.");
+        AssertTrue(((GameBiz)GameBiz.arknights_global).IsKnown(), "Arknights global should remain a known compatibility GameBiz.");
+        AssertFalse(GameBiz.AllGameBizs.Contains(GameBiz.arknights_global), "Arknights global should stay hidden from the built-in selectable GameBiz list.");
         AssertTrue(GameBiz.AllGameBizs.Contains(GameBiz.arknights_bilibili), "Arknights Bilibili should remain in the built-in selectable GameBiz list.");
     }
 
@@ -4778,10 +4779,11 @@ internal sealed class HypergryphCapabilityContractChecks
             .ToHashSet();
 
         string[] expectedCandidates = KnownHypergryphGames
-            .Where(x => x.Value is not GameBiz.endfield_global)
+            .Where(x => x.Value is not GameBiz.arknights_global and not GameBiz.endfield_global)
             .Select(x => x.Value)
             .ToArray();
         AssertSetEqual(expectedCandidates, candidates.Select(x => x.Value).ToHashSet(), "GameSelector auto-search should include selectable Hypergryph GameBiz values exactly once.");
+        AssertFalse(candidates.Contains(GameBiz.arknights_global), "Hidden Arknights global should not be an auto-search candidate.");
         AssertFalse(candidates.Contains(GameBiz.endfield_global), "Hidden Endfield global should not be an auto-search candidate.");
         foreach (GameBiz gameBiz in candidates)
         {
@@ -4792,8 +4794,18 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertMethodContains(
             selectorSource,
             "private static bool IsSelectableGameBiz(GameBiz gameBiz)",
-            "gameBiz.Value is not GameBiz.endfield_global",
-            "Game selector should hide Endfield global without deleting the compatibility GameBiz constant.");
+            "gameBiz.Value is not GameBiz.arknights_global and not GameBiz.endfield_global",
+            "Game selector should hide Arknights and Endfield global without deleting their compatibility GameBiz constants.");
+        AssertMethodContains(
+            selectorSource,
+            "private void InitializeGameServerArea(List<GameInfo> gameInfos)",
+            "list.Add(new GameBizDisplay { GameBiz = GameBiz.arknights_cn });",
+            "Arknights selector family should stay on the supported CN entry for every UI language.");
+        AssertMethodDoesNotContain(
+            selectorSource,
+            "private void InitializeGameServerArea(List<GameInfo> gameInfos)",
+            "isSimplifiedChinese ? GameBiz.arknights_cn : GameBiz.arknights_global",
+            "Non-Chinese UI must not resurrect hidden Arknights global as the family entry.");
         AssertMethodContains(
             selectorSource,
             "private void InitializeGameIconsArea(List<GameInfo> gameInfos)",

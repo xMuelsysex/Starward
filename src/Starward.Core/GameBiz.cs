@@ -93,7 +93,6 @@ public record struct GameBiz
         nap_global,
         nap_bilibili,
         arknights_cn,
-        arknights_global,
         arknights_bilibili,
         endfield_cn,
         endfield_global,

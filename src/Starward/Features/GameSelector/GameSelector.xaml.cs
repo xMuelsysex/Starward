@@ -174,7 +174,7 @@ public sealed partial class GameSelector : UserControl
 
     private static bool IsSelectableGameBiz(GameBiz gameBiz)
     {
-        return gameBiz.Value is not GameBiz.endfield_global;
+        return gameBiz.Value is not GameBiz.arknights_global and not GameBiz.endfield_global;
     }
 
 
@@ -616,8 +616,7 @@ public sealed partial class GameSelector : UserControl
                 }
             }
 
-            bool isSimplifiedChinese = LanguageUtil.FilterLanguage(CultureInfo.CurrentUICulture.Name) is "zh-cn";
-            list.Add(new GameBizDisplay { GameBiz = isSimplifiedChinese ? GameBiz.arknights_cn : GameBiz.arknights_global });
+            list.Add(new GameBizDisplay { GameBiz = GameBiz.arknights_cn });
             list.Add(new GameBizDisplay { GameBiz = GameBiz.endfield_cn });
 
             // 分类每个游戏的服务器信息
@@ -827,7 +826,6 @@ public sealed partial class GameSelector : UserControl
     private static readonly GameBiz[] HypergryphAutoSearchCandidates =
     [
         GameBiz.arknights_cn,
-        GameBiz.arknights_global,
         GameBiz.arknights_bilibili,
         GameBiz.endfield_cn,
         GameBiz.endfield_bilibili,
