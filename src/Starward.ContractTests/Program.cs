@@ -6,10 +6,12 @@ using Starward.Core.GameRecord;
 using Starward.Core.Hypergryph;
 using Starward.Core.HoYoPlay;
 using Starward.Core.SelfQuery;
+using Starward.Core.Skland;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.Json;
 
 var checks = new HypergryphCapabilityContractChecks();
 checks.Run();
@@ -42,6 +44,7 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertCoreClientRejectsInvalidPackageMetadata();
         AssertHypergryphFeatureConfigBoundaries();
         AssertSklandGameBindingBoundaries();
+        AssertSklandEndfieldCardModelDeserializesLooseFields();
         AssertMainViewNavigationFeatureGate();
         AssertPageBaseNavigationIdentityBoundaries();
         AssertHypergryphSelfQueryBoundaries();
@@ -448,6 +451,7 @@ internal sealed class HypergryphCapabilityContractChecks
         string pageXaml = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "Skland", "SklandPage.xaml"));
         string serviceSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "Skland", "SklandService.cs"));
         string clientSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward.Core", "Skland", "SklandClient.cs"));
+        string endfieldModelSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward.Core", "Skland", "SklandEndfieldModels.cs"));
 
         AssertContains(
             "return gameBiz.Value is GameBiz.arknights_cn or GameBiz.arknights_bilibili or GameBiz.endfield_cn or GameBiz.endfield_bilibili;",
@@ -488,6 +492,30 @@ internal sealed class HypergryphCapabilityContractChecks
             clientSource,
             "SklandClient should expose the Endfield card-detail API through the existing signed request path.");
         AssertContains(
+            "public List<JsonElement> AchieveMedals { get; set; } = [];",
+            endfieldModelSource,
+            "Endfield achievement medals should stay JsonElement-backed because the Skland API returns a partially verified loose schema.");
+        AssertContains(
+            "public JsonElement? Display { get; set; }",
+            endfieldModelSource,
+            "Endfield achievement display should tolerate the current object shape with numeric type plus achieveMedalId.");
+        AssertContains(
+            "public List<JsonElement> Characters { get; set; } = [];",
+            endfieldModelSource,
+            "Endfield Dijiang room characters should stay loose so unexpected Skland room-char payloads do not fail login.");
+        AssertDoesNotContain(
+            "public Dictionary<string, string> Display",
+            endfieldModelSource,
+            "Endfield achievement display must not be a string dictionary because the live API includes non-string fields.");
+        AssertContains(
+            "ReadEndfieldDisplayMedalIds(card.Achieve.Display)",
+            serviceSource,
+            "Endfield Glory Road should parse displayed medal ids from a tolerant JSON element instead of forcing display deserialization.");
+        AssertContains(
+            "private static EndfieldLevelCount ReadEndfieldLevelCount(JsonElement? element)",
+            serviceSource,
+            "Endfield regional exploration should parse level-count objects or scalar counts without failing the whole login.");
+        AssertContains(
             "new(\"蚀像寻遗\", FormatEndfieldCollectionProgress(card, static x => x.BlackboxCount, static x => x.BlackboxCount), \"#C084FC\")",
             serviceSource,
             "Endfield realtime data should include the Skland erosion exploration progress instead of only Arknights-like realtime items.");
@@ -496,9 +524,9 @@ internal sealed class HypergryphCapabilityContractChecks
             serviceSource,
             "Endfield realtime data should not expose the last-save timestamp as a stat card.");
         AssertContains(
-            "public string BuildingSectionTitle => IsEndfield ? \"▪ 地区建设\" : \"▪ 基建数据\";",
+            "public string BuildingSectionTitle => IsEndfield ? \"[地区建设]\" : \"▪ 基建数据\";",
             serviceSource,
-            "Endfield Skland building section should use the official regional-construction concept.");
+            "Endfield Skland building section should use the official regional-construction concept with mobile-style bracket headings.");
         AssertContains(
             "new(\"光荣之路\", \"森空岛成就与展示奖章\", CreateEndfieldGloryRoadRecords())",
             serviceSource,
@@ -527,6 +555,90 @@ internal sealed class HypergryphCapabilityContractChecks
             "GameBiz.endfield_global",
             pageSource + serviceSource,
             "Endfield Global must not be enabled for Skland MVP.");
+    }
+
+
+    private static void AssertSklandEndfieldCardModelDeserializesLooseFields()
+    {
+        const string json = """
+        {
+          "detail": {
+            "achieve": {
+              "achieveMedals": [
+                {
+                  "achievementData": {
+                    "id": "medal_1",
+                    "name": "影拓丰碑",
+                    "cateName": "丰碑",
+                    "cate": "monument"
+                  },
+                  "level": 2,
+                  "isPlated": true,
+                  "obtainTs": "1700000000"
+                }
+              ],
+              "display": {
+                "type": 1,
+                "achieveMedalId": "medal_1"
+              },
+              "count": 1
+            },
+            "spaceShip": {
+              "rooms": [
+                {
+                  "id": "control",
+                  "type": 0,
+                  "level": 2,
+                  "chars": ["char_1"],
+                  "reports": {
+                    "latest": {
+                      "char": ["char_1"],
+                      "output": { "money": 1 },
+                      "createdTimeTs": "1700000000"
+                    }
+                  }
+                }
+              ]
+            },
+            "domain": [
+              {
+                "domainId": "domain_1",
+                "level": 1,
+                "collections": [
+                  {
+                    "levelId": "level_1",
+                    "puzzleCount": 1,
+                    "trchestCount": 2,
+                    "equipTrchestCount": 3,
+                    "pieceCount": 4,
+                    "blackboxCount": 5
+                  }
+                ],
+                "levels": [
+                  {
+                    "levelId": "level_1",
+                    "name": "区域一",
+                    "puzzleCount": { "count": 1, "total": 2 },
+                    "trchestCount": 3,
+                    "equipTrchestCount": { "count": "4", "total": "5" },
+                    "pieceCount": 6,
+                    "blackboxCount": { "count": 7, "total": 8 }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
+
+        var data = JsonSerializer.Deserialize(json, SklandJsonContext.Default.SklandEndfieldCardData);
+        SklandEndfieldCard card = AssertNotNull(data?.Detail, "Endfield card detail should deserialize from nested data.detail-like JSON.");
+        AssertEqual(1, card.Achieve.Count, "Endfield achievement count should deserialize.");
+        AssertTrue(card.Achieve.Display is { ValueKind: JsonValueKind.Object }, "Endfield achievement display should accept object payloads with non-string fields.");
+        AssertEqual(1, card.Achieve.AchieveMedals.Count, "Endfield achievement medals should keep loose JsonElement entries.");
+        AssertEqual(1, card.SpaceShip.Rooms[0].Characters.Count, "Endfield room chars should accept loose array entries.");
+        AssertTrue(card.Domain[0].Levels[0].PuzzleCount is { ValueKind: JsonValueKind.Object }, "Endfield region level count should accept object count/total payloads.");
+        AssertTrue(card.Domain[0].Levels[0].TreasureChestCount is { ValueKind: JsonValueKind.Number }, "Endfield region level count should accept scalar count payloads.");
     }
 
 

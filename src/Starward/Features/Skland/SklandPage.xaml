@@ -10,6 +10,12 @@
              mc:Ignorable="d">
 
     <Page.Resources>
+        <SolidColorBrush x:Key="EndfieldPanelBorderBrush" Color="#FFD7D8D3" />
+        <SolidColorBrush x:Key="EndfieldAccentOrangeBrush" Color="#FFE97D25" />
+        <SolidColorBrush x:Key="EndfieldAccentGreenBrush" Color="#FF9ED829" />
+        <SolidColorBrush x:Key="EndfieldAccentCyanBrush" Color="#FF24BFD2" />
+        <SolidColorBrush x:Key="EndfieldAccentVioletBrush" Color="#FF8A79E6" />
+
         <Style x:Key="SklandSectionCardStyle" TargetType="Border">
             <Setter Property="Padding" Value="20" />
             <Setter Property="Margin" Value="0,0,0,16" />
@@ -17,6 +23,14 @@
             <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
+        </Style>
+
+        <Style x:Key="EndfieldSectionCardStyle" TargetType="Border">
+            <Setter Property="Padding" Value="18" />
+            <Setter Property="Margin" Value="0,0,0,18" />
+            <Setter Property="BorderBrush" Value="{StaticResource EndfieldPanelBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
         </Style>
     </Page.Resources>
 
@@ -46,9 +60,154 @@
         </StackPanel>
 
         <Grid Grid.Row="1" Visibility="{x:Bind IsContentVisible}">
-            <ScrollViewer Padding="0,0,8,0">
-                <StackPanel>
-                    <Border Style="{StaticResource SklandSectionCardStyle}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+
+            <Border Width="248"
+                    Margin="0,0,18,0"
+                    Padding="8,12,8,12"
+                    Visibility="{x:Bind EndfieldMasterVisibility}">
+                <Grid RowSpacing="16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Border Width="48"
+                                    Height="48"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    CornerRadius="24">
+                                <FontIcon HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          FontSize="24"
+                                          Glyph="&#xE77B;" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                <TextBlock FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Text="森空岛" />
+                                <TextBlock FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="终末地数据" />
+                            </StackPanel>
+                        </StackPanel>
+                        <Button HorizontalAlignment="Left"
+                                Command="{x:Bind LoginCommand}"
+                                Content="登录 / 重新登录" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Spacing="4">
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{x:Bind SelectEndfieldModuleCommand}"
+                                CommandParameter="Overview"
+                                Style="{ThemeResource DateTimePickerFlyoutButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xE77B;" />
+                                <TextBlock Text="角色档案" />
+                            </StackPanel>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{x:Bind SelectEndfieldModuleCommand}"
+                                CommandParameter="Characters"
+                                IsEnabled="{x:Bind IsDataLoaded}"
+                                Style="{ThemeResource DateTimePickerFlyoutButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xE716;" />
+                                <TextBlock Text="协议者" />
+                            </StackPanel>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{x:Bind SelectEndfieldModuleCommand}"
+                                CommandParameter="Realtime"
+                                IsEnabled="{x:Bind IsDataLoaded}"
+                                Style="{ThemeResource DateTimePickerFlyoutButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xE9D9;" />
+                                <TextBlock Text="实时数据" />
+                            </StackPanel>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{x:Bind SelectEndfieldModuleCommand}"
+                                CommandParameter="GloryRoad"
+                                IsEnabled="{x:Bind IsDataLoaded}"
+                                Style="{ThemeResource DateTimePickerFlyoutButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xECA7;" />
+                                <TextBlock Text="光荣之路" />
+                            </StackPanel>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{x:Bind SelectEndfieldModuleCommand}"
+                                CommandParameter="Building"
+                                IsEnabled="{x:Bind IsDataLoaded}"
+                                Style="{ThemeResource DateTimePickerFlyoutButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xEC49;" />
+                                <TextBlock Text="地区建设" />
+                            </StackPanel>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{x:Bind SelectEndfieldModuleCommand}"
+                                CommandParameter="Exploration"
+                                IsEnabled="{x:Bind IsDataLoaded}"
+                                Style="{ThemeResource DateTimePickerFlyoutButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xE707;" />
+                                <TextBlock Text="地区探索" />
+                            </StackPanel>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{x:Bind SelectEndfieldModuleCommand}"
+                                CommandParameter="Monument"
+                                IsEnabled="{x:Bind IsDataLoaded}"
+                                Style="{ThemeResource DateTimePickerFlyoutButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xE7C1;" />
+                                <TextBlock Text="影拓丰碑" />
+                            </StackPanel>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{x:Bind SelectEndfieldModuleCommand}"
+                                CommandParameter="Ship"
+                                IsEnabled="{x:Bind IsDataLoaded}"
+                                Style="{ThemeResource DateTimePickerFlyoutButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <FontIcon FontSize="16" Glyph="&#xE7C3;" />
+                                <TextBlock Text="帝江号" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <Button Grid.Row="2"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Command="{x:Bind RefreshCommand}"
+                            IsEnabled="{x:Bind IsDataLoaded}"
+                            Style="{ThemeResource DateTimePickerFlyoutButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <FontIcon FontSize="16" Glyph="&#xE72C;" />
+                            <TextBlock Text="刷新数据" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Column="1" Padding="0,0,8,0">
+                <StackPanel MaxWidth="{x:Bind ContentColumnMaxWidth}" HorizontalAlignment="Center">
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind DefaultOverviewVisibility}">
                         <Grid ColumnSpacing="18">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -112,9 +271,146 @@
                         </Grid>
                     </Border>
 
-                    <Border Style="{StaticResource SklandSectionCardStyle}" Visibility="{x:Bind IsDataSectionVisible}">
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind EndfieldOverviewVisibility}">
                         <StackPanel Spacing="16">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind CollectionSectionTitle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon FontSize="18"
+                                          Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                          Glyph="&#xE77B;" />
+                                <TextBlock FontSize="22"
+                                           FontWeight="SemiBold"
+                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                           Text="[角色档案]" />
+                                <TextBlock VerticalAlignment="Center"
+                                           FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="||||||||" />
+                            </StackPanel>
+
+                            <Grid ColumnSpacing="18">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Width="108"
+                                        Height="108"
+                                        Background="#202326"
+                                        BorderBrush="{StaticResource EndfieldAccentCyanBrush}"
+                                        BorderThickness="2,0,0,0"
+                                        CornerRadius="4">
+                                    <Grid>
+                                        <FontIcon HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  FontSize="42"
+                                                  Foreground="#66FFFFFF"
+                                                  Glyph="&#xE77B;" />
+                                        <Border MinWidth="46"
+                                                Height="26"
+                                                Padding="8,0"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Bottom"
+                                                Background="{StaticResource EndfieldAccentOrangeBrush}"
+                                                CornerRadius="2">
+                                            <StackPanel HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        Orientation="Horizontal"
+                                                        Spacing="1">
+                                                <TextBlock FontSize="11"
+                                                           FontWeight="Bold"
+                                                           Foreground="#FF202123"
+                                                           Text="Lv." />
+                                                <TextBlock FontSize="12"
+                                                           FontWeight="Bold"
+                                                           Foreground="#FF202123"
+                                                           Text="{x:Bind OverviewLevelNumber}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+
+                                <StackPanel Grid.Column="1" Spacing="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Text="森空岛 · 终末地" />
+                                        <TextBlock FontSize="30"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                   Text="{x:Bind OverviewName}" />
+                                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Text="{x:Bind OverviewSubtitle}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="26">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       Text="{x:Bind RegisterDateLabel}" />
+                                            <TextBlock FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                       Text="{x:Bind RegisterDateText}" />
+                                        </StackPanel>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       Text="角色等级" />
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <TextBlock FontWeight="SemiBold"
+                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                           Text="Lv." />
+                                                <TextBlock FontWeight="SemiBold"
+                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                           Text="{x:Bind OverviewLevelNumber}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       Text="档案状态" />
+                                            <TextBlock FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                       Text="森空岛同步" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <ItemsControl ItemsSource="{x:Bind OverviewItems}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <ItemsWrapGrid Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Margin="0,0,8,8"
+                                                        Padding="10,5"
+                                                        BorderBrush="{StaticResource EndfieldPanelBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="2">
+                                                    <TextBlock FontSize="12"
+                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                               Text="{Binding}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind CollectionSectionVisibility}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind CollectionSectionTitle}" />
+                                <TextBlock VerticalAlignment="Center"
+                                           FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="||||||||"
+                                           Visibility="{x:Bind EndfieldDecorVisibility}" />
+                            </StackPanel>
                             <ItemsControl ItemsSource="{x:Bind CollectionStats}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -125,8 +421,8 @@
                                     <DataTemplate x:DataType="local:SklandStatItem">
                                         <StackPanel Width="150" Margin="0,0,8,8" Spacing="4">
                                             <FontIcon FontSize="24" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xECA5;" />
-                                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{x:Bind Title}" />
-                                            <TextBlock FontSize="20" FontWeight="Bold" Text="{x:Bind Value}" />
+                                            <TextBlock FontSize="14" FontWeight="SemiBold" Text="{Binding Title}" />
+                                            <TextBlock FontSize="20" FontWeight="Bold" Text="{Binding Value}" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -134,9 +430,11 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource SklandSectionCardStyle}" Visibility="{x:Bind IsDataSectionVisible}">
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind DefaultRealtimeSectionVisibility}">
                         <StackPanel Spacing="16">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind RealtimeSectionTitle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind RealtimeSectionTitle}" />
+                            </StackPanel>
                             <ItemsControl ItemsSource="{x:Bind RealtimeStats}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -153,11 +451,11 @@
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                                 BorderThickness="1,0,0,0">
                                             <StackPanel Spacing="2">
-                                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="{x:Bind Title}" />
-                                                <TextBlock FontSize="24" Text="{x:Bind Value}" />
+                                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding Title}" />
+                                                <TextBlock FontSize="24" Text="{Binding Value}" />
                                                 <TextBlock FontSize="12"
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                           Text="{x:Bind Subtitle}" />
+                                                           Text="{Binding Subtitle}" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -166,9 +464,170 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource SklandSectionCardStyle}" Visibility="{x:Bind IsDataSectionVisible}">
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind EndfieldRealtimeSectionVisibility}">
                         <StackPanel Spacing="16">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind BuildingSectionTitle}" />
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock FontSize="22"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                               Text="[实时数据]" />
+                                    <TextBlock VerticalAlignment="Center"
+                                               FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Text="||||||||" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1"
+                                           VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="{x:Bind RealtimeUpdatedText}" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="14" RowSpacing="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="300" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <Border MinHeight="188"
+                                        Padding="18"
+                                        Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                                        BorderBrush="{StaticResource EndfieldPanelBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4">
+                                    <StackPanel Spacing="14">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="4">
+                                                <TextBlock FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           Text="{x:Bind EndfieldStaminaTitle}" />
+                                                <TextBlock FontSize="42"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                           Text="{x:Bind EndfieldStaminaValue}" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1"
+                                                    MinWidth="76"
+                                                    Height="28"
+                                                    Padding="10,0"
+                                                    VerticalAlignment="Top"
+                                                    BorderBrush="{StaticResource EndfieldAccentGreenBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="14">
+                                                <StackPanel HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center"
+                                                            Orientation="Horizontal"
+                                                            Spacing="6">
+                                                    <Ellipse Width="7"
+                                                             Height="7"
+                                                             Fill="{StaticResource EndfieldAccentGreenBrush}" />
+                                                    <TextBlock FontSize="12"
+                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                               Text="{x:Bind EndfieldStaminaStateText}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Text="{x:Bind EndfieldStaminaSubtitle}" />
+                                        <TextBlock FontFamily="Consolas"
+                                                   FontSize="17"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource EndfieldAccentCyanBrush}"
+                                                   Text="{x:Bind EndfieldStaminaProgressMeterText}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       Text="分段数据条按当前值/上限动态显示" />
+                                            <TextBlock Grid.Column="1"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                       Text="{x:Bind EndfieldStaminaValue}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Grid.Column="1"
+                                        Padding="16"
+                                        Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                                        BorderBrush="{StaticResource EndfieldPanelBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4">
+                                    <StackPanel Spacing="12">
+                                        <TextBlock FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Text="状态总览" />
+                                        <ItemsControl ItemsSource="{x:Bind EndfieldRealtimeStatusStats}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="local:SklandStatItem">
+                                                    <Grid Margin="0,0,0,14" ColumnSpacing="14">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="112" />
+                                                            <ColumnDefinition Width="96" />
+                                                            <ColumnDefinition Width="220" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock VerticalAlignment="Center"
+                                                                   FontSize="14"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                   Text="{Binding Title}" />
+                                                        <StackPanel Grid.Column="1" Spacing="2">
+                                                            <TextBlock FontSize="18"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                       Text="{Binding Value}" />
+                                                            <TextBlock FontSize="11"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                       Text="{Binding Subtitle}" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2"
+                                                                    Width="220"
+                                                                    VerticalAlignment="Center"
+                                                                    HorizontalAlignment="Left"
+                                                                    Spacing="6">
+                                                            <TextBlock Width="220"
+                                                                       HorizontalAlignment="Left"
+                                                                       FontFamily="Consolas"
+                                                                       FontSize="13"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{StaticResource EndfieldAccentOrangeBrush}"
+                                                                       Text="{x:Bind ProgressMeterText}"
+                                                                       TextWrapping="NoWrap" />
+                                                            <TextBlock Width="220"
+                                                                       HorizontalAlignment="Left"
+                                                                       FontSize="11"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                       Text="{x:Bind ProgressCaptionText}"
+                                                                       TextWrapping="NoWrap" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind DefaultBuildingSectionVisibility}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind BuildingSectionTitle}" />
+                            </StackPanel>
                             <ItemsControl ItemsSource="{x:Bind BuildingStats}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -185,8 +644,8 @@
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                                 BorderThickness="3,0,0,0">
                                             <StackPanel>
-                                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="{x:Bind Title}" />
-                                                <TextBlock FontSize="24" Text="{x:Bind Value}" />
+                                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding Title}" />
+                                                <TextBlock FontSize="24" Text="{Binding Value}" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -195,10 +654,100 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource SklandSectionCardStyle}" Visibility="{x:Bind IsDataSectionVisible}">
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind EndfieldBuildingSectionVisibility}">
                         <StackPanel Spacing="16">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind GameDataSectionTitle}" />
-                            <ItemsControl ItemsSource="{x:Bind GameDataSections}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22"
+                                           FontWeight="SemiBold"
+                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                           Text="[地区建设]" />
+                                <TextBlock VerticalAlignment="Center"
+                                           FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="||||||||" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding EndfieldBuildingRecords}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:SklandGameDataRecord">
+                                        <Border Margin="0,0,0,18"
+                                                Padding="14"
+                                                Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                                                BorderBrush="{StaticResource EndfieldPanelBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6">
+                                            <StackPanel Spacing="12">
+                                                <Grid ColumnSpacing="12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="42" Height="42" Background="{StaticResource EndfieldAccentGreenBrush}" CornerRadius="4">
+                                                        <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="22" Foreground="#FF202123" Glyph="&#xE80F;" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                        <TextBlock FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Title}" />
+                                                        <TextBlock VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Detail}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
+                                                        <TextBlock FontSize="20" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Subtitle}" />
+                                                        <TextBlock HorizontalAlignment="Right" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="地区资金" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <ItemsControl ItemsSource="{Binding Children}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="local:SklandGameDataRecord">
+                                                            <Border Margin="0,0,0,8"
+                                                                    Padding="12"
+                                                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                                                    BorderBrush="{StaticResource EndfieldPanelBorderBrush}"
+                                                                    BorderThickness="0,0,0,1">
+                                                                <Grid ColumnSpacing="14">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="5" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="180" />
+                                                                        <ColumnDefinition />
+                                                                        <ColumnDefinition Width="120" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <Border Background="{StaticResource EndfieldAccentGreenBrush}" CornerRadius="2" />
+                                                                    <Border Grid.Column="1" Width="42" Height="42" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="1" CornerRadius="21">
+                                                                        <Grid>
+                                                                            <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE77B;" />
+                                                                            <Image Source="{Binding IconUrl}" Stretch="UniformToFill" />
+                                                                        </Grid>
+                                                                    </Border>
+                                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                                                                        <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Detail}" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="4">
+                                                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Subtitle}" />
+                                                                        <ProgressBar Height="4" Maximum="{Binding ProgressMaximum}" Value="{Binding ProgressValue}" Foreground="{StaticResource EndfieldAccentGreenBrush}" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Grid.Column="4" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
+                                                                        <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Value}" />
+                                                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="地区资金" />
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind DefaultGameDataSectionVisibility}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind GameDataSectionTitle}" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{x:Bind DisplayedGameDataSections}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <ItemsWrapGrid ItemWidth="324" Orientation="Horizontal" />
@@ -275,9 +824,306 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource SklandSectionCardStyle}">
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind EndfieldGloryRoadSectionVisibility}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="[光荣之路]" />
+                                <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="||||||||" />
+                            </StackPanel>
+                            <Border Padding="18" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="1" CornerRadius="4">
+                                <StackPanel Spacing="18">
+                                    <Grid ColumnSpacing="24">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="4">
+                                            <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="累计奖章" />
+                                            <TextBlock FontSize="44" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{x:Bind EndfieldGloryRoadTotalText}" />
+                                            <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind EndfieldGloryRoadSubtitleText}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="展示森空岛已认证/已镀层奖章。奖章图标来自官方 card detail，缺失时使用几何占位。" TextWrapping="Wrap" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding EndfieldGloryRoadRecords}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <ItemsWrapGrid ItemWidth="168" Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="local:SklandGameDataRecord">
+                                                <Border Width="156" MinHeight="188" Margin="0,0,12,12" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="1" CornerRadius="4">
+                                                    <StackPanel Spacing="10">
+                                                        <Border Width="72" Height="72" HorizontalAlignment="Center" Background="{ThemeResource ControlFillColorTertiaryBrush}" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="1" CornerRadius="36">
+                                                            <Grid>
+                                                                <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30" Foreground="{StaticResource EndfieldAccentCyanBrush}" Glyph="&#xE7C1;" />
+                                                                <Image Source="{Binding IconUrl}" Stretch="Uniform" />
+                                                            </Grid>
+                                                        </Border>
+                                                        <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Title}" TextAlignment="Center" TextWrapping="Wrap" />
+                                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Subtitle}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Detail}" TextAlignment="Center" TextWrapping="Wrap" />
+                                                        <ProgressBar Height="3" Maximum="{Binding ProgressMaximum}" Value="{Binding ProgressValue}" Foreground="{StaticResource EndfieldAccentCyanBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind EndfieldExplorationSectionVisibility}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="[地区探索]" />
+                                <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="||||||||" />
+                            </StackPanel>
+                            <Border Padding="14" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="1" CornerRadius="4">
+                                <StackPanel Spacing="4">
+                                    <Grid ColumnSpacing="12" Padding="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="260" />
+                                            <ColumnDefinition />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="地区" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="0">
+                                            <TextBlock Width="78" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="谜题" TextAlignment="Center" />
+                                            <TextBlock Width="78" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="宝箱" TextAlignment="Center" />
+                                            <TextBlock Width="78" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="装备箱" TextAlignment="Center" />
+                                            <TextBlock Width="78" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="碎片" TextAlignment="Center" />
+                                            <TextBlock Width="78" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="蚀像" TextAlignment="Center" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding EndfieldExplorationRecords}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="local:SklandGameDataRecord">
+                                                <Grid Padding="0,10" ColumnSpacing="12" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="0,1,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="260" />
+                                                        <ColumnDefinition />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid ColumnSpacing="12">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="64" />
+                                                            <ColumnDefinition />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="58" Height="58" Background="#66333333" CornerRadius="4">
+                                                            <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="26" Foreground="#99FFFFFF" Glyph="&#xE707;" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                                            <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Subtitle}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <ItemsControl Grid.Column="1" ItemsSource="{Binding Children}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <ItemsWrapGrid ItemWidth="82" Orientation="Horizontal" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="local:SklandGameDataRecord">
+                                                                <StackPanel Width="78" HorizontalAlignment="Center" Spacing="0">
+                                                                    <TextBlock FontSize="20" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Value}" TextAlignment="Center" />
+                                                                    <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding SecondaryValue}" TextAlignment="Center" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind EndfieldMonumentSectionVisibility}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="[影拓丰碑]" />
+                                <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="||||||||" />
+                            </StackPanel>
+                            <Border Padding="16" Background="#FF202020" BorderBrush="#FF323232" BorderThickness="1" CornerRadius="4">
+                                <StackPanel Spacing="18">
+                                    <ItemsControl ItemsSource="{Binding EndfieldMonumentCategories}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <ItemsStackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <Button Margin="0,0,12,0" Padding="12,6" Click="Button_EndfieldMonumentCategory_Click" Content="{Binding}" Tag="{Binding}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Border Background="#FF2D2D2D" CornerRadius="4">
+                                        <Grid MinHeight="150" ColumnSpacing="18">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Background="#FF182028">
+                                                <Grid>
+                                                    <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="52" Foreground="#55FFFFFF" Glyph="&#xE7C1;" />
+                                                    <TextBlock Margin="12" VerticalAlignment="Bottom" Foreground="#FFF5F5F5" Text="MONUMENT" />
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="0,18,18,18" Spacing="12">
+                                                <TextBlock FontSize="24" FontWeight="SemiBold" Foreground="#FFF5F5F5" Text="{Binding SelectedEndfieldMonumentCategory}" />
+                                                <ProgressBar Height="4" Maximum="6" Value="{Binding DisplayedEndfieldMonumentRecords.Count}" Foreground="#FFFF4B4B" />
+                                                <TextBlock FontSize="14" Foreground="#FFB8B8B8" Text="最佳通关记录 / 奖章认证展示" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <ItemsControl ItemsSource="{Binding DisplayedEndfieldMonumentRecords}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="local:SklandGameDataRecord">
+                                                <Border MinHeight="116" Margin="0,0,0,10" Padding="14" Background="#FF2A2A2A" BorderBrush="#FF343434" BorderThickness="1" CornerRadius="4">
+                                                    <Grid ColumnSpacing="16">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition />
+                                                            <ColumnDefinition Width="320" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Spacing="8">
+                                                            <TextBlock FontSize="20" FontWeight="SemiBold" Foreground="#FFF5F5F5" Text="{Binding Title}" />
+                                                            <TextBlock Foreground="#FFB8B8B8" Text="敌方情报 ›" />
+                                                            <TextBlock Foreground="#FFB8B8B8" Text="机制特性 ›" />
+                                                        </StackPanel>
+                                                        <ItemsControl Grid.Column="1" ItemsSource="{Binding IconUrls}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <ItemsWrapGrid ItemWidth="76" Orientation="Horizontal" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="x:String">
+                                                                    <Border Width="68" Height="68" Margin="0,0,8,0" Background="#FF3A3A3A" BorderBrush="#FF4A4A4A" BorderThickness="1" CornerRadius="4">
+                                                                        <Grid>
+                                                                            <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="26" Foreground="#55FFFFFF" Glyph="&#xE711;" />
+                                                                            <Image Source="{Binding}" Stretch="Uniform" />
+                                                                        </Grid>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind EndfieldShipSectionVisibility}">
+                        <StackPanel Spacing="16">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="[帝江号]" />
+                                <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="||||||||" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding EndfieldShipMainRecords}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:SklandGameDataRecord">
+                                        <Border MinHeight="178" Margin="0,0,0,12" Padding="16" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="1" CornerRadius="6">
+                                            <StackPanel Spacing="18">
+                                                <Grid ColumnSpacing="12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="44" Height="44" Background="{StaticResource EndfieldAccentCyanBrush}" CornerRadius="4">
+                                                        <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="22" Foreground="#FF202123" Glyph="&#xE7C3;" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="6">
+                                                        <TextBlock FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Title}" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <TextBlock FontSize="18" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Value}" />
+                                                            <ProgressBar Width="120" Height="4" VerticalAlignment="Center" Maximum="{Binding ProgressMaximum}" Value="{Binding ProgressValue}" Foreground="{StaticResource EndfieldAccentCyanBrush}" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <ItemsControl ItemsSource="{Binding IconUrls}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <ItemsStackPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="x:String">
+                                                            <Border Width="58" Height="58" Margin="0,0,16,0" Background="{ThemeResource ControlFillColorTertiaryBrush}" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="1" CornerRadius="29">
+                                                                <Grid>
+                                                                    <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="24" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE711;" />
+                                                                    <Image Source="{Binding}" Stretch="UniformToFill" />
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding EndfieldShipSubRecords}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <ItemsWrapGrid ItemWidth="286" Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:SklandGameDataRecord">
+                                        <Border Width="274" MinHeight="162" Margin="0,0,12,12" Padding="14" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="1" CornerRadius="6">
+                                            <StackPanel Spacing="12">
+                                                <Grid ColumnSpacing="10">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="38" Height="38" Background="{StaticResource EndfieldAccentOrangeBrush}" CornerRadius="4">
+                                                        <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="18" Foreground="#FF202123" Glyph="&#xE7C3;" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="4">
+                                                        <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding Value}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <ProgressBar Height="4" Maximum="{Binding ProgressMaximum}" Value="{Binding ProgressValue}" Foreground="{StaticResource EndfieldAccentOrangeBrush}" />
+                                                <ItemsControl ItemsSource="{Binding IconUrls}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <ItemsStackPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="x:String">
+                                                            <Border Width="42" Height="42" Margin="0,0,10,0" Background="{ThemeResource ControlFillColorTertiaryBrush}" BorderBrush="{StaticResource EndfieldPanelBorderBrush}" BorderThickness="1" CornerRadius="21">
+                                                                <Grid>
+                                                                    <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE711;" />
+                                                                    <Image Source="{Binding}" Stretch="UniformToFill" />
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind DefaultCharacterSectionVisibility}">
                         <StackPanel Spacing="14">
-                            <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind CharacterSectionTitle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind CharacterSectionTitle}" />
+                            </StackPanel>
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="150" />
@@ -329,13 +1175,13 @@
                                                        HorizontalAlignment="Right"
                                                        VerticalAlignment="Bottom"
                                                        Opacity="0.18"
-                                                       Source="{x:Bind AvatarUrl}"
+                                                       Source="{Binding AvatarUrl}"
                                                        Stretch="UniformToFill" />
                                                 <Border Background="#52000000" />
                                                 <StackPanel Width="188" Padding="12" Spacing="5" HorizontalAlignment="Left">
                                                     <TextBlock FontSize="16"
                                                                FontWeight="SemiBold"
-                                                               Text="{x:Bind Name}"
+                                                               Text="{Binding Name}"
                                                                TextTrimming="CharacterEllipsis" />
                                                     <Grid ColumnSpacing="8">
                                                         <Grid.ColumnDefinitions>
@@ -343,24 +1189,225 @@
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                                   Text="{x:Bind ProfessionText}"
+                                                                   Text="{Binding ProfessionText}"
                                                                    TextTrimming="CharacterEllipsis" />
                                                         <TextBlock Grid.Column="1"
                                                                    Foreground="#FFC857"
-                                                                   Text="{x:Bind RarityText}" />
+                                                                   Text="{Binding RarityText}" />
                                                     </Grid>
-                                                    <TextBlock Text="{x:Bind LevelText}" />
+                                                    <TextBlock Text="{Binding LevelText}" />
                                                     <StackPanel Orientation="Horizontal" Spacing="10">
-                                                        <TextBlock Text="{x:Bind PotentialText}" />
-                                                        <TextBlock Text="{x:Bind FavorText}" />
+                                                        <TextBlock Text="{Binding PotentialText}" />
+                                                        <TextBlock Text="{Binding FavorText}" />
                                                     </StackPanel>
-                                                    <TextBlock Text="{x:Bind SkillText}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding SkillText}" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                               Text="{x:Bind ModuleText}"
+                                                               Text="{Binding ModuleText}"
                                                                TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
                                             </Grid>
                                         </Border>
+                                    </DataTemplate>
+                                </GridView.ItemTemplate>
+                            </GridView>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{x:Bind SectionCardStyle}" Visibility="{x:Bind EndfieldCharacterSectionVisibility}">
+                        <StackPanel Spacing="16">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock FontSize="22"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                               Text="{x:Bind CharacterSectionTitle}" />
+                                    <TextBlock VerticalAlignment="Center"
+                                               FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Text="||||||||" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Orientation="Horizontal"
+                                            Spacing="4">
+                                    <TextBlock FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Text="共" />
+                                    <TextBlock FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                               Text="{x:Bind FilteredCharacterCountText}" />
+                                    <TextBlock FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Text="名" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="130" />
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox ItemsSource="{x:Bind ProfessionOptions}"
+                                          SelectedItem="{x:Bind SelectedProfession, Mode=TwoWay}" />
+                                <ComboBox Grid.Column="1"
+                                          ItemsSource="{x:Bind RarityOptions}"
+                                          SelectedItem="{x:Bind SelectedRarity, Mode=TwoWay}" />
+                                <ComboBox Grid.Column="2"
+                                          ItemsSource="{x:Bind SortOptions}"
+                                          SelectedItem="{x:Bind SelectedSort, Mode=TwoWay}" />
+                                <TextBox Grid.Column="3"
+                                         PlaceholderText="{x:Bind SearchPlaceholder}"
+                                         Text="{x:Bind SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+
+                            <TextBlock FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="精选协议者 / 当前练度优先" />
+
+                            <StackPanel HorizontalAlignment="Center"
+                                        Spacing="10"
+                                        Visibility="{x:Bind CharacterEmptyVisibility}">
+                                <FontIcon HorizontalAlignment="Center"
+                                          FontSize="36"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                          Glyph="&#xE716;" />
+                                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="暂无符合条件的协议者" />
+                            </StackPanel>
+
+                            <GridView
+                                      IsItemClickEnabled="True"
+                                      ItemClick="GridView_Characters_ItemClick"
+                                      ItemsSource="{x:Bind FilteredCharacters}"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                      ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                      ScrollViewer.VerticalScrollMode="Disabled"
+                                      SelectionMode="None"
+                                      Visibility="{x:Bind CharacterGridVisibility}">
+                                <GridView.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <ItemsWrapGrid ItemHeight="286" ItemWidth="180" Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </GridView.ItemsPanel>
+                                <GridView.ItemContainerStyle>
+                                    <Style BasedOn="{StaticResource DefaultGridViewItemStyle}" TargetType="GridViewItem">
+                                        <Setter Property="Margin" Value="0,0,10,10" />
+                                        <Setter Property="CornerRadius" Value="4" />
+                                    </Style>
+                                </GridView.ItemContainerStyle>
+                                <GridView.ItemTemplate>
+                                    <DataTemplate x:DataType="local:SklandCharacterView">
+                                        <Grid Width="168" Height="274">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+
+                                            <Border Background="#202326"
+                                                    BorderBrush="{StaticResource EndfieldPanelBorderBrush}"
+                                                    BorderThickness="1,1,1,0"
+                                                    CornerRadius="4,4,0,0">
+                                                <Grid>
+                                                    <FontIcon HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center"
+                                                              FontSize="48"
+                                                              Foreground="#35FFFFFF"
+                                                              Glyph="&#xE77B;" />
+                                                    <Image Opacity="0.92"
+                                                           Source="{Binding AvatarUrl}"
+                                                           Stretch="UniformToFill" />
+                                                    <StackPanel Margin="8"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Top"
+                                                                Orientation="Horizontal"
+                                                                Spacing="4">
+                                                        <Border Padding="5,2"
+                                                                Background="{StaticResource EndfieldAccentOrangeBrush}"
+                                                                CornerRadius="2">
+                                                            <TextBlock FontSize="10"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#FF202123"
+                                                                       Text="{Binding RarityText}" />
+                                                        </Border>
+                                                        <Border Padding="5,2"
+                                                                Background="#CC202326"
+                                                                BorderBrush="#55FFFFFF"
+                                                                BorderThickness="1"
+                                                                CornerRadius="2">
+                                                            <TextBlock FontSize="10"
+                                                                       Foreground="#FFF6F5F0"
+                                                                       Text="{Binding ProfessionText}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <Border MinWidth="58"
+                                                            Height="24"
+                                                            Margin="8"
+                                                            Padding="7,0"
+                                                            HorizontalAlignment="Right"
+                                                            VerticalAlignment="Bottom"
+                                                            Background="#DD202326"
+                                                            BorderBrush="{StaticResource EndfieldAccentCyanBrush}"
+                                                            BorderThickness="0,0,0,2"
+                                                            CornerRadius="2">
+                                                        <TextBlock HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#FFF6F5F0"
+                                                                   Text="{Binding LevelText}" />
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+
+                                            <Border Grid.Row="1"
+                                                    MinHeight="66"
+                                                    Padding="10,8"
+                                                    Background="#FFF6F5F0"
+                                                    BorderBrush="{StaticResource EndfieldPanelBorderBrush}"
+                                                    BorderThickness="1,0,1,3"
+                                                    CornerRadius="0,0,4,4">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <TextBlock FontSize="15"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#FF202123"
+                                                               Text="{Binding Name}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <StackPanel Grid.Row="1"
+                                                                Margin="0,4,0,0"
+                                                                Orientation="Horizontal"
+                                                                Spacing="6">
+                                                        <TextBlock FontSize="11"
+                                                                   Foreground="#FF6E7171"
+                                                                   Text="{Binding PropertyText}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock FontSize="11"
+                                                                   Foreground="#FF6E7171"
+                                                                   Text="·" />
+                                                        <TextBlock FontSize="11"
+                                                                   Foreground="#FF6E7171"
+                                                                   Text="{Binding PotentialText}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                    <Border Height="3"
+                                                            HorizontalAlignment="Stretch"
+                                                            VerticalAlignment="Bottom"
+                                                            Background="{StaticResource EndfieldAccentOrangeBrush}" />
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
                                     </DataTemplate>
                                 </GridView.ItemTemplate>
                             </GridView>

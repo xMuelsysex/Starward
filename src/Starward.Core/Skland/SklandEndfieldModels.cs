@@ -450,10 +450,10 @@ public sealed class SklandEndfieldAchieveMedal
 public sealed class SklandEndfieldAchieve
 {
     [JsonPropertyName("achieveMedals")]
-    public List<SklandEndfieldAchieveMedal> AchieveMedals { get; set; } = [];
+    public List<JsonElement> AchieveMedals { get; set; } = [];
 
     [JsonPropertyName("display")]
-    public Dictionary<string, string> Display { get; set; } = [];
+    public JsonElement? Display { get; set; }
 
     [JsonPropertyName("count")]
     public int Count { get; set; }
@@ -473,22 +473,6 @@ public sealed class SklandEndfieldRoomReport
 }
 
 
-public sealed class SklandEndfieldRoomCharacter
-{
-    [JsonPropertyName("charId")]
-    public string? CharacterId { get; set; }
-
-    [JsonPropertyName("physicalStrength")]
-    public int PhysicalStrength { get; set; }
-
-    [JsonPropertyName("favorability")]
-    public int Favorability { get; set; }
-
-    [JsonPropertyName("avatarUrl")]
-    public string? AvatarUrl { get; set; }
-}
-
-
 public sealed class SklandEndfieldRoom
 {
     [JsonPropertyName("id")]
@@ -501,7 +485,7 @@ public sealed class SklandEndfieldRoom
     public int Level { get; set; }
 
     [JsonPropertyName("chars")]
-    public List<SklandEndfieldRoomCharacter> Characters { get; set; } = [];
+    public List<JsonElement> Characters { get; set; } = [];
 
     [JsonPropertyName("reports")]
     public Dictionary<string, SklandEndfieldRoomReport>? Reports { get; set; }
@@ -578,16 +562,6 @@ public sealed class SklandEndfieldMoneyManager
 }
 
 
-public sealed class SklandEndfieldDomainLevelCount
-{
-    [JsonPropertyName("count")]
-    public int Count { get; set; }
-
-    [JsonPropertyName("total")]
-    public int Total { get; set; }
-}
-
-
 public sealed class SklandEndfieldDomainLevel
 {
     [JsonPropertyName("levelId")]
@@ -597,19 +571,19 @@ public sealed class SklandEndfieldDomainLevel
     public string? Name { get; set; }
 
     [JsonPropertyName("puzzleCount")]
-    public SklandEndfieldDomainLevelCount PuzzleCount { get; set; } = new();
+    public JsonElement? PuzzleCount { get; set; }
 
     [JsonPropertyName("trchestCount")]
-    public SklandEndfieldDomainLevelCount TreasureChestCount { get; set; } = new();
+    public JsonElement? TreasureChestCount { get; set; }
 
     [JsonPropertyName("equipTrchestCount")]
-    public SklandEndfieldDomainLevelCount EquipmentTreasureChestCount { get; set; } = new();
+    public JsonElement? EquipmentTreasureChestCount { get; set; }
 
     [JsonPropertyName("pieceCount")]
-    public SklandEndfieldDomainLevelCount PieceCount { get; set; } = new();
+    public JsonElement? PieceCount { get; set; }
 
     [JsonPropertyName("blackboxCount")]
-    public SklandEndfieldDomainLevelCount BlackboxCount { get; set; } = new();
+    public JsonElement? BlackboxCount { get; set; }
 }
 
 

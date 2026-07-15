@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using Starward.Core;
 using Starward.Core.Skland;
 using System;
@@ -320,17 +321,17 @@ internal sealed record SklandLoginResult(
 {
     public bool IsEndfield => EndfieldCard is not null;
 
-    public string CollectionSectionTitle => IsEndfield ? "▪ 账号收藏" : "▪ 我的收藏进度";
+    public string CollectionSectionTitle => IsEndfield ? "[账号收藏]" : "▪ 我的收藏进度";
 
-    public string RealtimeSectionTitle => IsEndfield ? "▪ 实时进度" : "▪ 实时数据";
+    public string RealtimeSectionTitle => IsEndfield ? "[实时数据]" : "▪ 实时数据";
 
-    public string BuildingSectionTitle => IsEndfield ? "▪ 地区建设" : "▪ 基建数据";
+    public string BuildingSectionTitle => IsEndfield ? "[地区建设]" : "▪ 基建数据";
 
-    public string GameDataSectionTitle => IsEndfield ? "▪ 终末地森空岛" : "▪ 游戏数据";
+    public string GameDataSectionTitle => IsEndfield ? "[终末地森空岛]" : "▪ 游戏数据";
 
-    public string CharacterSectionTitle => IsEndfield ? "▪ 我的协议者" : "▪ 我的干员";
+    public string CharacterSectionTitle => IsEndfield ? "[干员]" : "▪ 我的干员";
 
-    public string SearchPlaceholder => IsEndfield ? "搜索协议者" : "搜索干员";
+    public string SearchPlaceholder => IsEndfield ? "搜索干员" : "搜索干员";
 
     public string RegisterDateLabel => IsEndfield ? "创建时间" : "入职日";
 
@@ -343,6 +344,8 @@ internal sealed record SklandLoginResult(
     public List<SklandStatItem> RealtimeStats => IsEndfield ? CreateEndfieldRealtimeStats() : CreateArknightsRealtimeStats();
 
     public List<SklandStatItem> BuildingStats => IsEndfield ? CreateEndfieldBuildingStats() : CreateArknightsBuildingStats();
+
+    public List<SklandGameDataRecord> EndfieldBuildingRecords => IsEndfield ? CreateEndfieldBuildingRecords() : [];
 
     public List<SklandGameDataSection> GameDataSections => IsEndfield ? CreateEndfieldGameDataSections() : CreateArknightsGameDataSections();
 
@@ -470,6 +473,58 @@ internal sealed record SklandLoginResult(
             new("地区资金", FormatEndfieldDomainMoney(card), "#FF6B6B"),
             new("建设进度", FormatEndfieldSettlementLevels(card), "#FF9F68"),
         ];
+    }
+
+    private List<SklandGameDataRecord> CreateEndfieldBuildingRecords()
+    {
+        var card = EndfieldCard!;
+        if (card.Domain.Count == 0)
+        {
+            return [new("暂无记录", "card detail 未返回地区建设数据")];
+        }
+
+        return [.. card.Domain.Select((domain, index) => CreateEndfieldDomainBuildRecord(domain, index))];
+    }
+
+    private static SklandGameDataRecord CreateEndfieldDomainBuildRecord(SklandEndfieldDomain domain, int index)
+    {
+        var money = domain.MoneyManager;
+        double moneyCount = ParseLong(money?.Count);
+        double moneyTotal = ParseLong(money?.Total);
+        string accent = index % 2 == 0 ? "#C8F04A" : "#31C7C2";
+        string moneyText = money is null ? "-" : $"{FormatCompactNumber(moneyCount)}/{FormatCompactNumber(moneyTotal)}";
+        var children = domain.Settlements.Count == 0
+            ? [new SklandGameDataRecord("暂无建设节点", "等待森空岛返回节点数据", accent: accent)]
+            : domain.Settlements.Select(settlement => CreateEndfieldSettlementRecord(settlement, accent)).ToList();
+        return new(
+            GetEndfieldDomainName(domain),
+            $"Lv.{domain.Level}",
+            subtitle: moneyText,
+            accent: accent,
+            value: FormatCompactNumber(moneyCount),
+            secondaryValue: FormatCompactNumber(moneyTotal),
+            progressValue: moneyCount,
+            progressMaximum: moneyTotal,
+            children: children);
+    }
+
+    private static SklandGameDataRecord CreateEndfieldSettlementRecord(SklandEndfieldSettlement settlement, string accent)
+    {
+        long exp = ParseLong(settlement.Exp);
+        long expToLevelUp = ParseLong(settlement.ExpToLevelUp);
+        long progressMaximum = expToLevelUp <= 0 ? Math.Max(exp, 1) : exp + expToLevelUp;
+        string expText = expToLevelUp <= 0 ? exp.ToString("N0", CultureInfo.CurrentCulture) : $"{exp.ToString("N0", CultureInfo.CurrentCulture)}/{progressMaximum.ToString("N0", CultureInfo.CurrentCulture)}";
+        string income = string.IsNullOrWhiteSpace(settlement.RemainMoney) ? "-" : FormatCompactNumber(ParseLong(settlement.RemainMoney));
+        return new(
+            string.IsNullOrWhiteSpace(settlement.Name) ? settlement.Id ?? "未知节点" : settlement.Name!,
+            $"Lv.{settlement.Level}",
+            subtitle: expText,
+            iconUrl: settlement.OfficerCharAvatar,
+            accent: accent,
+            value: income,
+            secondaryValue: string.IsNullOrWhiteSpace(settlement.MoneyMax) ? "" : FormatCompactNumber(ParseLong(settlement.MoneyMax)),
+            progressValue: exp,
+            progressMaximum: progressMaximum);
     }
 
     private List<SklandGameDataSection> CreateArknightsGameDataSections()
@@ -625,7 +680,7 @@ internal sealed record SklandLoginResult(
         var medals = CreateEndfieldDisplayedMedals(card).ToList();
         if (medals.Count == 0)
         {
-            return [new("已获得奖章", card.Achieve.Count.ToString(CultureInfo.CurrentCulture))];
+            return [new("已获得奖章", card.Achieve.Count.ToString(CultureInfo.CurrentCulture), accent: "#67C8FF")];
         }
         return [.. medals.Select(x => CreateEndfieldMedalRecord(x))];
     }
@@ -648,7 +703,7 @@ internal sealed record SklandLoginResult(
 
     private List<SklandGameDataRecord> CreateEndfieldMonumentRecords()
     {
-        var monumentMedals = EndfieldCard!.Achieve.AchieveMedals
+        var monumentMedals = CreateEndfieldAchievementMedals(EndfieldCard!)
             .Where(IsEndfieldMonumentMedal)
             .OrderByDescending(x => x.IsPlated)
             .ThenByDescending(x => x.Level)
@@ -656,32 +711,182 @@ internal sealed record SklandLoginResult(
             .ToList();
         if (monumentMedals.Count == 0)
         {
-            return [new("暂无记录", "card detail 未返回影拓丰碑奖章")];
+            return [new("暂无记录", "card detail 未返回影拓丰碑奖章", subtitle: "浊流具现", accent: "#FF4B4B")];
         }
         return [.. monumentMedals.Select(CreateEndfieldMedalRecord)];
     }
 
     private List<SklandGameDataRecord> CreateEndfieldDijiangRecords()
     {
-        var rooms = EndfieldCard!.SpaceShip.Rooms;
+        var card = EndfieldCard!;
+        var rooms = card.SpaceShip.Rooms;
         if (rooms.Count == 0)
         {
             return [new("暂无记录", "card detail 未返回帝江号房间")];
         }
-        return [.. rooms.Select(room => new SklandGameDataRecord(GetEndfieldRoomName(room), CreateEndfieldRoomDetail(room)))];
+        var typeIndexes = new Dictionary<int, int>();
+        return [.. rooms.Select((room, index) =>
+        {
+            typeIndexes[room.Type] = typeIndexes.GetValueOrDefault(room.Type) + 1;
+            return CreateEndfieldRoomRecord(card, room, typeIndexes[room.Type], index);
+        })];
+    }
+
+    private static string? ReadString(JsonElement element, string propertyName)
+    {
+        return element.TryGetProperty(propertyName, out var property) && property.ValueKind is JsonValueKind.String ? property.GetString() : null;
+    }
+
+    private static int ReadInt(JsonElement element, string propertyName)
+    {
+        return element.TryGetProperty(propertyName, out var property) ? ReadIntValue(property) : 0;
+    }
+
+    private static int ReadIntValue(JsonElement element)
+    {
+        if (element.ValueKind is JsonValueKind.Number && element.TryGetInt32(out int number))
+        {
+            return number;
+        }
+        if (element.ValueKind is JsonValueKind.String && int.TryParse(element.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
+        {
+            return number;
+        }
+        return 0;
+    }
+
+    private static bool ReadBool(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var property))
+        {
+            return false;
+        }
+        return property.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String => bool.TryParse(property.GetString(), out bool value) && value,
+            _ => false,
+        };
     }
 
     private static IEnumerable<SklandEndfieldAchieveMedal> CreateEndfieldDisplayedMedals(SklandEndfieldCard card)
     {
-        if (card.Achieve.Display.Count == 0)
+        var medals = CreateEndfieldAchievementMedals(card);
+        var displayIds = ReadEndfieldDisplayMedalIds(card.Achieve.Display);
+        if (displayIds.Count == 0)
         {
-            return card.Achieve.AchieveMedals.Take(12);
+            return medals.Take(12);
         }
-        return card.Achieve.Display.Values
-            .Select(id => card.Achieve.AchieveMedals.FirstOrDefault(x => string.Equals(x.AchievementData.Id, id, StringComparison.OrdinalIgnoreCase)))
+        var displayed = displayIds
+            .Select(id => medals.FirstOrDefault(x => string.Equals(x.AchievementData.Id, id, StringComparison.OrdinalIgnoreCase)))
             .Where(x => x is not null)
             .Cast<SklandEndfieldAchieveMedal>()
-            .Take(12);
+            .Take(12)
+            .ToList();
+        return displayed.Count == 0 ? medals.Take(12) : displayed;
+    }
+
+    private static List<SklandEndfieldAchieveMedal> CreateEndfieldAchievementMedals(SklandEndfieldCard card)
+    {
+        var medals = new List<SklandEndfieldAchieveMedal>();
+        foreach (JsonElement element in card.Achieve.AchieveMedals)
+        {
+            SklandEndfieldAchieveMedal? medal = CreateEndfieldAchievementMedal(element);
+            if (medal is not null)
+            {
+                medals.Add(medal);
+            }
+        }
+        return medals;
+    }
+
+    private static SklandEndfieldAchieveMedal? CreateEndfieldAchievementMedal(JsonElement element)
+    {
+        if (element.ValueKind is not JsonValueKind.Object)
+        {
+            return null;
+        }
+        var medal = new SklandEndfieldAchieveMedal
+        {
+            Level = ReadInt(element, "level"),
+            IsPlated = ReadBool(element, "isPlated"),
+            ObtainTimestamp = ReadString(element, "obtainTs"),
+        };
+        if (element.TryGetProperty("achievementData", out var achievementData) && achievementData.ValueKind is JsonValueKind.Object)
+        {
+            medal.AchievementData = new()
+            {
+                Id = ReadString(achievementData, "id"),
+                Name = ReadString(achievementData, "name"),
+                InitialIcon = ReadString(achievementData, "initIcon"),
+                Reforge2Icon = ReadString(achievementData, "reforge2Icon"),
+                Reforge3Icon = ReadString(achievementData, "reforge3Icon"),
+                PlatedIcon = ReadString(achievementData, "platedIcon"),
+                CategoryName = ReadString(achievementData, "cateName"),
+                Category = ReadString(achievementData, "cate"),
+                CanCertify = ReadBool(achievementData, "canCertify"),
+                InitialLevel = ReadInt(achievementData, "initLevel"),
+            };
+        }
+        else
+        {
+            medal.AchievementData = new()
+            {
+                Id = ReadString(element, "id"),
+                Name = ReadString(element, "name"),
+                CategoryName = ReadString(element, "cateName"),
+                Category = ReadString(element, "cate"),
+            };
+        }
+        return string.IsNullOrWhiteSpace(medal.AchievementData.Id)
+            && string.IsNullOrWhiteSpace(medal.AchievementData.Name)
+            && medal.Level <= 0
+            ? null
+            : medal;
+    }
+
+    private static List<string> ReadEndfieldDisplayMedalIds(JsonElement? element)
+    {
+        if (element is not { } value)
+        {
+            return [];
+        }
+        var ids = new List<string>();
+        CollectEndfieldDisplayMedalIds(value, ids);
+        return [.. ids.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private static void CollectEndfieldDisplayMedalIds(JsonElement element, List<string> ids)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                ids.Add(element.GetString()!);
+                break;
+            case JsonValueKind.Object:
+                foreach (string propertyName in new[] { "achieveMedalId", "id", "medalId" })
+                {
+                    if (element.TryGetProperty(propertyName, out var property) && property.ValueKind is JsonValueKind.String)
+                    {
+                        ids.Add(property.GetString()!);
+                    }
+                }
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (property.Value.ValueKind is JsonValueKind.String or JsonValueKind.Object or JsonValueKind.Array)
+                    {
+                        CollectEndfieldDisplayMedalIds(property.Value, ids);
+                    }
+                }
+                break;
+            case JsonValueKind.Array:
+                foreach (JsonElement item in element.EnumerateArray())
+                {
+                    CollectEndfieldDisplayMedalIds(item, ids);
+                }
+                break;
+        }
     }
 
     private static SklandGameDataRecord CreateEndfieldMedalRecord(SklandEndfieldAchieveMedal medal)
@@ -689,7 +894,26 @@ internal sealed record SklandLoginResult(
         string name = string.IsNullOrWhiteSpace(medal.AchievementData.Name) ? medal.AchievementData.Id ?? "未知奖章" : medal.AchievementData.Name!;
         string category = string.IsNullOrWhiteSpace(medal.AchievementData.CategoryName) ? "奖章" : medal.AchievementData.CategoryName!;
         string plated = medal.IsPlated ? "已镀层" : "未镀层";
-        return new(name, $"{category} · Lv.{medal.Level} · {plated}");
+        string iconUrl = PickEndfieldMedalIcon(medal);
+        string accent = medal.IsPlated ? "#FFDD66" : medal.Level >= 3 ? "#67C8FF" : "#C8F04A";
+        return new(name, $"Lv.{medal.Level} · {plated}", subtitle: category, iconUrl: iconUrl, accent: accent, value: medal.Level.ToString(CultureInfo.CurrentCulture), progressValue: Math.Clamp(medal.Level, 0, 6), progressMaximum: 6);
+    }
+
+    private static string PickEndfieldMedalIcon(SklandEndfieldAchieveMedal medal)
+    {
+        if (medal.IsPlated && !string.IsNullOrWhiteSpace(medal.AchievementData.PlatedIcon))
+        {
+            return medal.AchievementData.PlatedIcon!;
+        }
+        if (medal.Level >= 3 && !string.IsNullOrWhiteSpace(medal.AchievementData.Reforge3Icon))
+        {
+            return medal.AchievementData.Reforge3Icon!;
+        }
+        if (medal.Level >= 2 && !string.IsNullOrWhiteSpace(medal.AchievementData.Reforge2Icon))
+        {
+            return medal.AchievementData.Reforge2Icon!;
+        }
+        return medal.AchievementData.InitialIcon ?? "";
     }
 
     private static bool IsEndfieldMonumentMedal(SklandEndfieldAchieveMedal medal)
@@ -708,31 +932,45 @@ internal sealed record SklandLoginResult(
     {
         string domainName = GetEndfieldDomainName(domain);
         string levelName = string.IsNullOrWhiteSpace(level.Name) ? level.LevelId ?? "未知区域" : level.Name!;
-        string title = string.IsNullOrWhiteSpace(domainName) ? levelName : $"{domainName} · {levelName}";
-        string detail = string.Join(" · ",
-        [
-            $"谜题 {FormatLevelCount(level.PuzzleCount)}",
-            $"宝箱 {FormatLevelCount(level.TreasureChestCount)}",
-            $"装备箱 {FormatLevelCount(level.EquipmentTreasureChestCount)}",
-            $"碎片 {FormatLevelCount(level.PieceCount)}",
-            $"蚀像寻遗 {FormatLevelCount(level.BlackboxCount)}",
-        ]);
-        return new(title, detail);
+        var children = new List<SklandGameDataRecord>
+        {
+            CreateEndfieldExploreCountRecord("谜题", level.PuzzleCount),
+            CreateEndfieldExploreCountRecord("宝箱", level.TreasureChestCount),
+            CreateEndfieldExploreCountRecord("装备箱", level.EquipmentTreasureChestCount),
+            CreateEndfieldExploreCountRecord("碎片", level.PieceCount),
+            CreateEndfieldExploreCountRecord("蚀像寻遗", level.BlackboxCount),
+        };
+        string detail = string.Join(" · ", children.Select(x => $"{x.Title} {FormatRatio((int)x.ProgressValue, (int)x.ProgressMaximum)}"));
+        return new(levelName, detail, subtitle: domainName, accent: "#8E8E8E", children: children);
     }
 
     private static SklandGameDataRecord CreateEndfieldDomainCollectionRecord(SklandEndfieldDomain domain, SklandEndfieldCollection collection)
     {
         string domainName = GetEndfieldDomainName(domain);
-        string title = string.IsNullOrWhiteSpace(collection.LevelId) ? domainName : $"{domainName} · {collection.LevelId}";
-        string detail = string.Join(" · ",
-        [
-            $"谜题 {collection.PuzzleCount}",
-            $"宝箱 {collection.TreasureChestCount}",
-            $"装备箱 {collection.EquipmentTreasureChestCount}",
-            $"碎片 {collection.PieceCount}",
-            $"蚀像寻遗 {collection.BlackboxCount}",
-        ]);
-        return new(string.IsNullOrWhiteSpace(title) ? "未知区域" : title, detail);
+        string title = string.IsNullOrWhiteSpace(collection.LevelId) ? "未知区域" : collection.LevelId!;
+        var children = new List<SklandGameDataRecord>
+        {
+            CreateEndfieldExploreCountRecord("谜题", collection.PuzzleCount, 0),
+            CreateEndfieldExploreCountRecord("宝箱", collection.TreasureChestCount, 0),
+            CreateEndfieldExploreCountRecord("装备箱", collection.EquipmentTreasureChestCount, 0),
+            CreateEndfieldExploreCountRecord("碎片", collection.PieceCount, 0),
+            CreateEndfieldExploreCountRecord("蚀像寻遗", collection.BlackboxCount, 0),
+        };
+        string detail = string.Join(" · ", children.Select(x => $"{x.Title} {x.Value}"));
+        return new(title, detail, subtitle: domainName, accent: "#8E8E8E", children: children);
+    }
+
+    private static SklandGameDataRecord CreateEndfieldExploreCountRecord(string title, JsonElement? element)
+    {
+        EndfieldLevelCount count = ReadEndfieldLevelCount(element);
+        return CreateEndfieldExploreCountRecord(title, count.Count, count.Total);
+    }
+
+    private static SklandGameDataRecord CreateEndfieldExploreCountRecord(string title, int count, int total)
+    {
+        string value = total > 0 ? count.ToString(CultureInfo.CurrentCulture) : (count > 0 ? count.ToString(CultureInfo.CurrentCulture) : "-");
+        string totalText = total > 0 ? total.ToString(CultureInfo.CurrentCulture) : "";
+        return new(title, total > 0 ? $"{count}/{total}" : value, value: value, secondaryValue: totalText, progressValue: count, progressMaximum: total > 0 ? total : Math.Max(count, 1));
     }
 
     private static string GetEndfieldDomainName(SklandEndfieldDomain domain)
@@ -740,26 +978,102 @@ internal sealed record SklandLoginResult(
         return string.IsNullOrWhiteSpace(domain.Name) ? domain.DomainId ?? "" : domain.Name!;
     }
 
-    private static string GetEndfieldRoomName(SklandEndfieldRoom room)
+    private static SklandGameDataRecord CreateEndfieldRoomRecord(SklandEndfieldCard card, SklandEndfieldRoom room, int typeIndex, int index)
     {
-        if (!string.IsNullOrWhiteSpace(room.Id))
+        var avatars = room.Characters
+            .Select(character => ReadEndfieldRoomCharacterAvatar(card, character))
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Take(3)
+            .ToList();
+        while (avatars.Count < 3)
         {
-            return room.Id!;
+            avatars.Add("");
         }
+        string accent = room.Type switch
+        {
+            0 => "#55BFF2",
+            1 => "#8C6CFF",
+            2 => "#FFDD55",
+            3 => "#C8F04A",
+            _ => "#67C8FF",
+        };
+        double width = index == 0 ? 560 : 274;
+        return new(
+            GetEndfieldRoomName(room, typeIndex),
+            CreateEndfieldRoomDetail(room),
+            accent: accent,
+            value: $"LV. {room.Level}",
+            progressValue: room.Level,
+            progressMaximum: 5,
+            iconUrls: avatars,
+            cardWidth: width);
+    }
+
+    private static string GetEndfieldRoomName(SklandEndfieldRoom room, int typeIndex)
+    {
         return room.Type switch
         {
             0 => "总控中枢",
             1 => "会客室",
-            2 => "制造舱",
-            3 => "培养舱",
-            _ => $"房间 {room.Type}",
+            2 => $"制造舱 {ToRoman(typeIndex)}",
+            3 => $"培养仓 {ToRoman(typeIndex)}",
+            _ => string.IsNullOrWhiteSpace(room.Id) ? $"房间 {room.Type}" : room.Id!,
         };
+    }
+
+    private static string ToRoman(int value)
+    {
+        return value switch
+        {
+            1 => "I",
+            2 => "II",
+            3 => "III",
+            4 => "IV",
+            _ => value.ToString(CultureInfo.CurrentCulture),
+        };
+    }
+
+    private static string ReadEndfieldRoomCharacterAvatar(SklandEndfieldCard card, JsonElement element)
+    {
+        string? directAvatar = ReadFirstString(element, "avatar", "avatarUrl", "avatarSqUrl", "avatarSquareUrl", "avatarRtUrl", "icon", "iconUrl");
+        if (!string.IsNullOrWhiteSpace(directAvatar) && directAvatar.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        {
+            return directAvatar;
+        }
+        string? charId = directAvatar;
+        if (string.IsNullOrWhiteSpace(charId))
+        {
+            charId = ReadFirstString(element, "charId", "id", "instId", "tmplId");
+        }
+        if (string.IsNullOrWhiteSpace(charId) && element.ValueKind is JsonValueKind.String)
+        {
+            charId = element.GetString();
+        }
+        var character = card.Characters.FirstOrDefault(x => string.Equals(x.Id, charId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(x.CharData.Id, charId, StringComparison.OrdinalIgnoreCase));
+        return character?.CharData.AvatarSquareUrl ?? character?.CharData.AvatarRectangleUrl ?? "";
+    }
+
+    private static string? ReadFirstString(JsonElement element, params string[] propertyNames)
+    {
+        if (element.ValueKind is not JsonValueKind.Object)
+        {
+            return null;
+        }
+        foreach (string propertyName in propertyNames)
+        {
+            if (element.TryGetProperty(propertyName, out var property) && property.ValueKind is JsonValueKind.String)
+            {
+                return property.GetString();
+            }
+        }
+        return null;
     }
 
     private static string CreateEndfieldRoomDetail(SklandEndfieldRoom room)
     {
         int reportCount = room.Reports?.Count ?? 0;
-        return $"Lv.{room.Level} · 派驻 {room.Characters.Count} · 报告 {reportCount}";
+        return $"派驻 {room.Characters.Count} · 报告 {reportCount}";
     }
 
     private static string FormatCount(SklandBaseCount? count)
@@ -840,16 +1154,52 @@ internal sealed record SklandLoginResult(
         return completed > 0 ? $"Lv.{maxLevel} · 满级 {completed}/{settlements.Count}" : $"Lv.{maxLevel}";
     }
 
-    private static string FormatEndfieldCollectionProgress(SklandEndfieldCard card, Func<SklandEndfieldCollection, int> currentSelector, Func<SklandEndfieldDomainLevel, SklandEndfieldDomainLevelCount> totalSelector)
+    private static string FormatEndfieldCollectionProgress(SklandEndfieldCard card, Func<SklandEndfieldCollection, int> currentSelector, Func<SklandEndfieldDomainLevel, JsonElement?> totalSelector)
     {
         int current = card.Domain.Sum(domain => domain.Collections.Sum(currentSelector));
-        int total = card.Domain.Sum(domain => domain.Levels.Sum(level => totalSelector(level).Total));
+        int total = card.Domain.Sum(domain => domain.Levels.Sum(level => ReadEndfieldLevelCount(totalSelector(level)).Total));
         return total > 0 ? $"{current}/{total}" : current.ToString(CultureInfo.CurrentCulture);
     }
 
-    private static string FormatLevelCount(SklandEndfieldDomainLevelCount count)
+    private static string FormatLevelCount(JsonElement? element)
     {
+        EndfieldLevelCount count = ReadEndfieldLevelCount(element);
         return count.Total > 0 ? $"{count.Count}/{count.Total}" : count.Count.ToString(CultureInfo.CurrentCulture);
+    }
+
+    private static EndfieldLevelCount ReadEndfieldLevelCount(JsonElement? element)
+    {
+        if (element is not { } value)
+        {
+            return new(0, 0);
+        }
+        return value.ValueKind switch
+        {
+            JsonValueKind.Number or JsonValueKind.String => new(ReadIntValue(value), 0),
+            JsonValueKind.Object => new(ReadJsonObjectInt(value, "count"), ReadJsonObjectInt(value, "total")),
+            _ => new(0, 0),
+        };
+    }
+
+    private static int ReadJsonObjectInt(JsonElement element, string propertyName)
+    {
+        return element.TryGetProperty(propertyName, out var property) ? ReadIntValue(property) : 0;
+    }
+
+    private readonly record struct EndfieldLevelCount(int Count, int Total);
+
+    private static string FormatCompactNumber(double value)
+    {
+        if (value <= 0)
+        {
+            return "0";
+        }
+        if (value >= 10000)
+        {
+            double wan = value / 10000;
+            return wan >= 100 ? $"{wan:0}w" : $"{wan:0.##}w";
+        }
+        return value.ToString("0.##", CultureInfo.CurrentCulture);
     }
 
     private static long ParseLong(string? value)
@@ -959,19 +1309,69 @@ internal sealed record SklandLoginResult(
 };
 
 
-public sealed class SklandStatItem(string title, string value, string accent, string? subtitle = null)
+public sealed class SklandStatItem : ObservableObject
 {
-    public string Title { get; set; } = title;
+    public SklandStatItem(string title, string value, string accent, string? subtitle = null)
+    {
+        Title = title;
+        Value = value;
+        Accent = accent;
+        Subtitle = subtitle;
+        (ProgressValue, ProgressMaximum) = ParseProgress(value);
+    }
 
-    public string Value { get; set; } = value;
+    public string Title { get; set; }
 
-    public string Accent { get; set; } = accent;
+    public string Value { get; set; }
 
-    public string? Subtitle { get; set; } = subtitle;
+    public string Accent { get; set; }
+
+    public string? Subtitle { get; set; }
+
+    public double ProgressValue { get; set; }
+
+    public double ProgressMaximum { get; set; } = 1;
+
+    public double ProgressRatio => ProgressMaximum <= 0 ? 0 : Math.Clamp(ProgressValue / ProgressMaximum, 0, 1);
+
+    public string ProgressMeterText => HasProgress ? CreateProgressMeterText(ProgressRatio) : "[□□□□□□□□□□] --";
+
+    public string ProgressCaptionText => HasProgress ? $"{Value} · {ProgressRatio * 100:0}%" : Value;
+
+    private bool HasProgress => Value.Contains('/', StringComparison.Ordinal);
+
+    private static string CreateProgressMeterText(double ratio)
+    {
+        ratio = Math.Clamp(ratio, 0, 1);
+        int filled = Math.Clamp((int)Math.Round(ratio * 10, MidpointRounding.AwayFromZero), 0, 10);
+        return $"[{new string('■', filled)}{new string('□', 10 - filled)}] {ratio * 100:0}%";
+    }
+
+    private static (double Value, double Maximum) ParseProgress(string value)
+    {
+        string[] parts = value.Split('/', 2, StringSplitOptions.TrimEntries);
+        if (parts.Length != 2)
+        {
+            return (0, 1);
+        }
+        double current = ParseNumber(parts[0]);
+        double maximum = ParseNumber(parts[1]);
+        if (maximum <= 0)
+        {
+            return (0, 1);
+        }
+        return (Math.Clamp(current, 0, maximum), maximum);
+    }
+
+    private static double ParseNumber(string value)
+    {
+        string number = new(value.Where(x => char.IsDigit(x) || x == '.').ToArray());
+        return double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double result) ? result : 0;
+    }
 }
 
 
-public sealed class SklandGameDataSection(string title, string subtitle, List<SklandGameDataRecord> records)
+public sealed class SklandGameDataSection(string title, string subtitle, List<SklandGameDataRecord> records) : ObservableObject
 {
     public string Title { get; set; } = title;
 
@@ -981,11 +1381,59 @@ public sealed class SklandGameDataSection(string title, string subtitle, List<Sk
 }
 
 
-public sealed class SklandGameDataRecord(string title, string detail)
+public sealed class SklandGameDataRecord : ObservableObject
 {
-    public string Title { get; set; } = title;
+    public SklandGameDataRecord(
+        string title,
+        string detail,
+        string? subtitle = null,
+        string? iconUrl = null,
+        string? accent = null,
+        string? value = null,
+        string? secondaryValue = null,
+        double progressValue = 0,
+        double progressMaximum = 1,
+        List<string>? iconUrls = null,
+        List<SklandGameDataRecord>? children = null,
+        double cardWidth = 0)
+    {
+        Title = title;
+        Detail = detail;
+        Subtitle = subtitle ?? "";
+        IconUrl = iconUrl ?? "";
+        Accent = accent ?? "#C8F04A";
+        Value = value ?? "";
+        SecondaryValue = secondaryValue ?? "";
+        ProgressValue = progressValue;
+        ProgressMaximum = progressMaximum <= 0 ? 1 : progressMaximum;
+        IconUrls = iconUrls ?? [];
+        Children = children ?? [];
+        CardWidth = cardWidth;
+    }
 
-    public string Detail { get; set; } = detail;
+    public string Title { get; set; }
+
+    public string Detail { get; set; }
+
+    public string Subtitle { get; set; }
+
+    public string IconUrl { get; set; }
+
+    public string Accent { get; set; }
+
+    public string Value { get; set; }
+
+    public string SecondaryValue { get; set; }
+
+    public double ProgressValue { get; set; }
+
+    public double ProgressMaximum { get; set; } = 1;
+
+    public List<string> IconUrls { get; set; }
+
+    public List<SklandGameDataRecord> Children { get; set; }
+
+    public double CardWidth { get; set; }
 }
 
 
@@ -1044,7 +1492,7 @@ internal sealed record SklandOverview(
 }
 
 
-public sealed class SklandCharacterView
+public sealed class SklandCharacterView : ObservableObject
 {
     public SklandCharacterView(SklandCharacter character, SklandCharacterInfo? info, SklandEquip? defaultEquip, SklandEquipmentInfo? defaultEquipInfo)
     {

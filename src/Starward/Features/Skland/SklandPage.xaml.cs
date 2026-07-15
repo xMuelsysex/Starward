@@ -31,10 +31,32 @@ public sealed partial class SklandPage : PageBase
 
     private SklandLoginResult? _currentResult;
 
+    private const double EndfieldContentColumnMaxWidth = 100000;
+
+    private const double DefaultContentColumnMaxWidth = 100000;
+
+    private const string EndfieldModuleOverview = "Overview";
+
+    private const string EndfieldModuleCharacters = "Characters";
+
+    private const string EndfieldModuleRealtime = "Realtime";
+
+    private const string EndfieldModuleBuilding = "Building";
+
+    private const string EndfieldModuleGloryRoad = "GloryRoad";
+
+    private const string EndfieldModuleExploration = "Exploration";
+
+    private const string EndfieldModuleMonument = "Monument";
+
+    private const string EndfieldModuleShip = "Ship";
+
 
     public SklandPage()
     {
         this.InitializeComponent();
+        DataContext = this;
+        ApplyVisualFoundation();
         ProfessionOptions = ["全部职业", "先锋", "近卫", "狙击", "重装", "医疗", "辅助", "术师", "特种"];
         RarityOptions = ["全部星级", "6 星", "5 星", "4 星", "3 星", "2 星", "1 星"];
         SortOptions = ["练度排序", "星级排序", "名称排序"];
@@ -44,8 +66,19 @@ public sealed partial class SklandPage : PageBase
         OverviewItems = [];
         CollectionStats = [];
         RealtimeStats = [];
+        EndfieldRealtimeStatusStats = [];
         BuildingStats = [];
         GameDataSections = [];
+        DisplayedGameDataSections = [];
+        EndfieldGloryRoadRecords = [];
+        EndfieldBuildingRecords = [];
+        EndfieldExplorationRecords = [];
+        EndfieldMonumentRecords = [];
+        DisplayedEndfieldMonumentRecords = [];
+        EndfieldMonumentCategories = [];
+        EndfieldShipRecords = [];
+        EndfieldShipMainRecords = [];
+        EndfieldShipSubRecords = [];
         FilteredCharacters = [];
     }
 
@@ -54,6 +87,7 @@ public sealed partial class SklandPage : PageBase
     {
         base.OnNavigatedTo(e);
         bool isSupported = IsSklandSupported(CurrentGameBiz);
+        ApplyVisualFoundation();
         IsUnsupportedVisible = isSupported ? Visibility.Collapsed : Visibility.Visible;
         IsContentVisible = isSupported ? Visibility.Visible : Visibility.Collapsed;
         if (!isSupported)
@@ -76,8 +110,19 @@ public sealed partial class SklandPage : PageBase
         OverviewItems.Clear();
         CollectionStats.Clear();
         RealtimeStats.Clear();
+        EndfieldRealtimeStatusStats.Clear();
         BuildingStats.Clear();
         GameDataSections.Clear();
+        DisplayedGameDataSections.Clear();
+        EndfieldGloryRoadRecords.Clear();
+        EndfieldBuildingRecords.Clear();
+        EndfieldExplorationRecords.Clear();
+        EndfieldMonumentRecords.Clear();
+        DisplayedEndfieldMonumentRecords.Clear();
+        EndfieldMonumentCategories.Clear();
+        EndfieldShipRecords.Clear();
+        EndfieldShipMainRecords.Clear();
+        EndfieldShipSubRecords.Clear();
     }
 
 
@@ -90,6 +135,50 @@ public sealed partial class SklandPage : PageBase
     public Visibility IsDataSectionVisible { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
 
     public bool IsDataLoaded { get; set => SetProperty(ref field, value); }
+
+    public Style SectionCardStyle { get; set => SetProperty(ref field, value); } = null!;
+
+    public double ContentColumnMaxWidth { get; set => SetProperty(ref field, value); } = DefaultContentColumnMaxWidth;
+
+    public Visibility EndfieldDecorVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility EndfieldMasterVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility DefaultOverviewVisibility { get; set => SetProperty(ref field, value); } = Visibility.Visible;
+
+    public Visibility EndfieldOverviewVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility CollectionSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility DefaultRealtimeSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility EndfieldRealtimeSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility DefaultBuildingSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility EndfieldBuildingSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility DefaultGameDataSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility EndfieldGloryRoadSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility EndfieldExplorationSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility EndfieldMonumentSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility EndfieldShipSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility DefaultCharacterSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Visible;
+
+    public Visibility EndfieldCharacterSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public Visibility CharacterGridVisibility { get; set => SetProperty(ref field, value); } = Visibility.Visible;
+
+    public Visibility CharacterEmptyVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+
+    public string FilteredCharacterCountText { get; set => SetProperty(ref field, value); } = "0";
+
+    public string SelectedEndfieldModule { get; set => SetProperty(ref field, value); } = EndfieldModuleOverview;
 
     public string OverviewName { get; set => SetProperty(ref field, value); } = "未登录";
 
@@ -115,15 +204,57 @@ public sealed partial class SklandPage : PageBase
 
     public string SearchPlaceholder { get; set => SetProperty(ref field, value); } = "搜索干员";
 
+    public string RealtimeUpdatedText { get; set => SetProperty(ref field, value); } = "等待同步";
+
+    public string EndfieldStaminaTitle { get; set => SetProperty(ref field, value); } = "体力";
+
+    public string EndfieldStaminaValue { get; set => SetProperty(ref field, value); } = "-";
+
+    public string EndfieldStaminaSubtitle { get; set => SetProperty(ref field, value); } = "等待实时数据";
+
+    public string EndfieldStaminaStateText { get; set => SetProperty(ref field, value); } = "未知";
+
+    public double EndfieldStaminaProgressValue { get; set => SetProperty(ref field, value); }
+
+    public double EndfieldStaminaProgressMaximum { get; set => SetProperty(ref field, value); } = 1;
+
+    public string EndfieldStaminaProgressMeterText { get; set => SetProperty(ref field, value); } = "[□□□□□□□□□□] --";
+
+    public string EndfieldGloryRoadTotalText { get; set => SetProperty(ref field, value); } = "-";
+
+    public string EndfieldGloryRoadSubtitleText { get; set => SetProperty(ref field, value); } = "展示奖章";
+
     public ObservableCollection<string> OverviewItems { get; set => SetProperty(ref field, value); }
 
     public ObservableCollection<SklandStatItem> CollectionStats { get; set => SetProperty(ref field, value); }
 
     public ObservableCollection<SklandStatItem> RealtimeStats { get; set => SetProperty(ref field, value); }
 
+    public ObservableCollection<SklandStatItem> EndfieldRealtimeStatusStats { get; set => SetProperty(ref field, value); }
+
     public ObservableCollection<SklandStatItem> BuildingStats { get; set => SetProperty(ref field, value); }
 
     public ObservableCollection<SklandGameDataSection> GameDataSections { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<SklandGameDataSection> DisplayedGameDataSections { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<SklandGameDataRecord> EndfieldGloryRoadRecords { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<SklandGameDataRecord> EndfieldBuildingRecords { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<SklandGameDataRecord> EndfieldExplorationRecords { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<SklandGameDataRecord> EndfieldMonumentRecords { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<SklandGameDataRecord> DisplayedEndfieldMonumentRecords { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<string> EndfieldMonumentCategories { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<SklandGameDataRecord> EndfieldShipRecords { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<SklandGameDataRecord> EndfieldShipMainRecords { get; set => SetProperty(ref field, value); }
+
+    public ObservableCollection<SklandGameDataRecord> EndfieldShipSubRecords { get; set => SetProperty(ref field, value); }
 
     public ObservableCollection<SklandCharacterView> FilteredCharacters { get; set => SetProperty(ref field, value); }
 
@@ -148,6 +279,29 @@ public sealed partial class SklandPage : PageBase
     [ObservableProperty]
     public partial string? SearchText { get; set; }
     partial void OnSearchTextChanged(string? value) => ApplyFilters();
+
+    public string SelectedEndfieldMonumentCategory { get; set => SetProperty(ref field, value); } = "全部";
+
+
+    [RelayCommand]
+    private void SelectEndfieldMonumentCategory(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category))
+        {
+            return;
+        }
+        SelectedEndfieldMonumentCategory = category;
+        RefreshDisplayedEndfieldMonumentRecords();
+    }
+
+
+    private void Button_EndfieldMonumentCategory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string category })
+        {
+            SelectEndfieldMonumentCategory(category);
+        }
+    }
 
 
     [RelayCommand]
@@ -205,6 +359,199 @@ public sealed partial class SklandPage : PageBase
     private static bool IsSklandSupported(GameBiz gameBiz)
     {
         return gameBiz.Value is GameBiz.arknights_cn or GameBiz.arknights_bilibili or GameBiz.endfield_cn or GameBiz.endfield_bilibili;
+    }
+
+
+    private static bool IsEndfieldSkland(GameBiz gameBiz)
+    {
+        return gameBiz.Value is GameBiz.endfield_cn or GameBiz.endfield_bilibili;
+    }
+
+
+    private void ApplyVisualFoundation()
+    {
+        bool isEndfield = IsEndfieldSkland(CurrentGameBiz);
+        SectionCardStyle = (Style)Resources[isEndfield ? "EndfieldSectionCardStyle" : "SklandSectionCardStyle"];
+        ContentColumnMaxWidth = isEndfield ? EndfieldContentColumnMaxWidth : DefaultContentColumnMaxWidth;
+        EndfieldDecorVisibility = isEndfield ? Visibility.Visible : Visibility.Collapsed;
+        EndfieldMasterVisibility = isEndfield ? Visibility.Visible : Visibility.Collapsed;
+        if (!isEndfield)
+        {
+            SelectedEndfieldModule = EndfieldModuleOverview;
+        }
+        ApplySectionVisibility();
+    }
+
+
+    [RelayCommand]
+    private void SelectEndfieldModule(string? module)
+    {
+        if (!IsEndfieldSkland(CurrentGameBiz) || string.IsNullOrWhiteSpace(module))
+        {
+            return;
+        }
+        SelectedEndfieldModule = module;
+        RefreshEndfieldModuleRecords();
+        ApplySectionVisibility();
+    }
+
+
+    private void ApplySectionVisibility()
+    {
+        bool isEndfield = IsEndfieldSkland(CurrentGameBiz);
+        bool hasData = IsDataSectionVisible == Visibility.Visible;
+
+        DefaultOverviewVisibility = isEndfield ? Visibility.Collapsed : Visibility.Visible;
+        EndfieldOverviewVisibility = isEndfield && SelectedEndfieldModule == EndfieldModuleOverview ? Visibility.Visible : Visibility.Collapsed;
+        CollectionSectionVisibility = isEndfield ? Visibility.Collapsed : IsDataSectionVisible;
+        DefaultRealtimeSectionVisibility = isEndfield ? Visibility.Collapsed : IsDataSectionVisible;
+        EndfieldRealtimeSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleRealtime) : Visibility.Collapsed;
+        DefaultBuildingSectionVisibility = isEndfield ? Visibility.Collapsed : IsDataSectionVisible;
+        EndfieldBuildingSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleBuilding) : Visibility.Collapsed;
+        DefaultGameDataSectionVisibility = isEndfield ? Visibility.Collapsed : IsDataSectionVisible;
+        EndfieldGloryRoadSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleGloryRoad) : Visibility.Collapsed;
+        EndfieldExplorationSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleExploration) : Visibility.Collapsed;
+        EndfieldMonumentSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleMonument) : Visibility.Collapsed;
+        EndfieldShipSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleShip) : Visibility.Collapsed;
+        DefaultCharacterSectionVisibility = isEndfield ? Visibility.Collapsed : Visibility.Visible;
+        EndfieldCharacterSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleCharacters) : Visibility.Collapsed;
+    }
+
+
+    private void RefreshDisplayedGameDataSections()
+    {
+        if (!IsEndfieldSkland(CurrentGameBiz))
+        {
+            ReplaceItems(DisplayedGameDataSections, GameDataSections);
+            return;
+        }
+
+        string? title = SelectedEndfieldModule switch
+        {
+            EndfieldModuleGloryRoad => "光荣之路",
+            EndfieldModuleExploration => "地区探索",
+            EndfieldModuleMonument => "影拓丰碑",
+            EndfieldModuleShip => "帝江号",
+            _ => null,
+        };
+        IEnumerable<SklandGameDataSection> sections = string.IsNullOrWhiteSpace(title)
+            ? []
+            : GameDataSections.Where(x => string.Equals(x.Title, title, StringComparison.CurrentCulture));
+        ReplaceItems(DisplayedGameDataSections, sections);
+    }
+
+
+    private void RefreshEndfieldModuleRecords()
+    {
+        RefreshDisplayedGameDataSections();
+        ReplaceItems(EndfieldGloryRoadRecords, GetEndfieldGameDataRecords("光荣之路"));
+        ReplaceItems(EndfieldBuildingRecords, _currentResult?.EndfieldBuildingRecords ?? []);
+        ReplaceItems(EndfieldExplorationRecords, GetEndfieldGameDataRecords("地区探索"));
+        ReplaceItems(EndfieldMonumentRecords, GetEndfieldGameDataRecords("影拓丰碑"));
+        ReplaceItems(EndfieldShipRecords, GetEndfieldGameDataRecords("帝江号"));
+        ReplaceItems(EndfieldShipMainRecords, EndfieldShipRecords.Take(1));
+        ReplaceItems(EndfieldShipSubRecords, EndfieldShipRecords.Skip(1));
+        RefreshEndfieldMonumentCategories();
+        EndfieldGloryRoadTotalText = CollectionStats.FirstOrDefault(x => string.Equals(x.Title, "光荣之路", StringComparison.CurrentCulture))?.Value
+            ?? EndfieldGloryRoadRecords.Count.ToString();
+        EndfieldGloryRoadSubtitleText = $"展示奖章 {EndfieldGloryRoadRecords.Count}";
+    }
+
+
+    private void RefreshEndfieldMonumentCategories()
+    {
+        var categories = EndfieldMonumentRecords
+            .Select(x => string.IsNullOrWhiteSpace(x.Subtitle) ? "影拓丰碑" : x.Subtitle)
+            .Distinct(StringComparer.CurrentCulture)
+            .OrderBy(x => x, StringComparer.CurrentCulture)
+            .ToList();
+        if (categories.Count == 0)
+        {
+            categories.Add("影拓丰碑");
+        }
+        ReplaceItems(EndfieldMonumentCategories, ["全部", .. categories]);
+        if (!EndfieldMonumentCategories.Contains(SelectedEndfieldMonumentCategory))
+        {
+            SelectedEndfieldMonumentCategory = EndfieldMonumentCategories[0];
+        }
+        RefreshDisplayedEndfieldMonumentRecords();
+    }
+
+
+    private void RefreshDisplayedEndfieldMonumentRecords()
+    {
+        IEnumerable<SklandGameDataRecord> records = EndfieldMonumentRecords;
+        if (!string.Equals(SelectedEndfieldMonumentCategory, "全部", StringComparison.CurrentCulture))
+        {
+            records = records.Where(x => string.Equals(x.Subtitle, SelectedEndfieldMonumentCategory, StringComparison.CurrentCulture));
+        }
+        ReplaceItems(DisplayedEndfieldMonumentRecords, records);
+    }
+
+
+    private IEnumerable<SklandGameDataRecord> GetEndfieldGameDataRecords(string title)
+    {
+        return GameDataSections.FirstOrDefault(x => string.Equals(x.Title, title, StringComparison.CurrentCulture))?.Records ?? [];
+    }
+
+
+    private void RefreshEndfieldRealtimeStats()
+    {
+        EndfieldRealtimeStatusStats.Clear();
+        if (!IsEndfieldSkland(CurrentGameBiz) || RealtimeStats.Count == 0)
+        {
+            EndfieldStaminaTitle = "体力";
+            EndfieldStaminaValue = "-";
+            EndfieldStaminaSubtitle = "等待实时数据";
+            EndfieldStaminaStateText = "未知";
+            EndfieldStaminaProgressValue = 0;
+            EndfieldStaminaProgressMaximum = 1;
+            EndfieldStaminaProgressMeterText = "[□□□□□□□□□□] --";
+            return;
+        }
+
+        SklandStatItem stamina = RealtimeStats.FirstOrDefault(x => string.Equals(x.Title, "体力", StringComparison.CurrentCulture)) ?? RealtimeStats[0];
+        EndfieldStaminaTitle = stamina.Title;
+        EndfieldStaminaValue = string.IsNullOrWhiteSpace(stamina.Value) ? "-" : stamina.Value;
+        EndfieldStaminaSubtitle = string.IsNullOrWhiteSpace(stamina.Subtitle) ? "恢复状态未知" : stamina.Subtitle!;
+        EndfieldStaminaStateText = CreateStaminaStateText(stamina.Value);
+        EndfieldStaminaProgressValue = stamina.ProgressValue;
+        EndfieldStaminaProgressMaximum = stamina.ProgressMaximum;
+        EndfieldStaminaProgressMeterText = CreateProgressMeterText(stamina.ProgressValue, stamina.ProgressMaximum);
+        ReplaceItems(EndfieldRealtimeStatusStats, RealtimeStats.Where(x => !ReferenceEquals(x, stamina)));
+    }
+
+
+    private static string CreateProgressMeterText(double value, double maximum)
+    {
+        if (maximum <= 0)
+        {
+            return "[□□□□□□□□□□] --";
+        }
+        double ratio = Math.Clamp(value / maximum, 0, 1);
+        int filled = Math.Clamp((int)Math.Round(ratio * 10, MidpointRounding.AwayFromZero), 0, 10);
+        return $"[{new string('■', filled)}{new string('□', 10 - filled)}] {ratio * 100:0}%";
+    }
+
+
+    private static string CreateStaminaStateText(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value == "-")
+        {
+            return "未知";
+        }
+        string[] parts = value.Split('/', 2, StringSplitOptions.TrimEntries);
+        if (parts.Length == 2 && int.TryParse(parts[0], out int current) && int.TryParse(parts[1], out int max))
+        {
+            return current >= max ? "已满" : "恢复中";
+        }
+        return "同步中";
+    }
+
+
+    private static Visibility ToVisibility(bool visible)
+    {
+        return visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
 
@@ -306,13 +653,17 @@ public sealed partial class SklandPage : PageBase
         GameDataSectionTitle = result.GameDataSectionTitle;
         CharacterSectionTitle = result.CharacterSectionTitle;
         SearchPlaceholder = result.SearchPlaceholder;
+        RealtimeUpdatedText = $"更新时间 {result.Overview.UpdatedAt:HH:mm}";
         ReplaceItems(OverviewItems, result.OverviewItems);
         UpdateFilterOptions(result);
         ReplaceItems(CollectionStats, result.CollectionStats);
         ReplaceItems(RealtimeStats, result.RealtimeStats);
+        RefreshEndfieldRealtimeStats();
         ReplaceItems(BuildingStats, result.BuildingStats);
         ReplaceItems(GameDataSections, result.GameDataSections);
+        RefreshEndfieldModuleRecords();
         ApplyFilters();
+        ApplySectionVisibility();
     }
 
 
@@ -341,20 +692,50 @@ public sealed partial class SklandPage : PageBase
         OverviewLevelNumber = "-";
         RegisterDateText = "-";
         RegisterDateLabel = "入职日";
-        CollectionSectionTitle = "▪ 我的收藏进度";
-        RealtimeSectionTitle = "▪ 实时数据";
-        BuildingSectionTitle = "▪ 基建数据";
-        GameDataSectionTitle = "▪ 游戏数据";
-        CharacterSectionTitle = "▪ 我的干员";
-        SearchPlaceholder = "搜索干员";
+        bool isEndfield = IsEndfieldSkland(CurrentGameBiz);
+        CollectionSectionTitle = isEndfield ? "[账号收藏]" : "▪ 我的收藏进度";
+        RealtimeSectionTitle = isEndfield ? "[实时数据]" : "▪ 实时数据";
+        BuildingSectionTitle = isEndfield ? "[地区建设]" : "▪ 基建数据";
+        GameDataSectionTitle = isEndfield ? "[终末地森空岛]" : "▪ 游戏数据";
+        CharacterSectionTitle = isEndfield ? "[干员]" : "▪ 我的干员";
+        SearchPlaceholder = isEndfield ? "搜索干员" : "搜索干员";
+        if (isEndfield)
+        {
+            SelectedEndfieldModule = EndfieldModuleOverview;
+        }
         OverviewSubtitle = message ?? "使用森空岛 App 扫码登录，凭据仅在本次页面会话中使用。";
+        RealtimeUpdatedText = "等待同步";
+        EndfieldStaminaTitle = "体力";
+        EndfieldStaminaValue = "-";
+        EndfieldStaminaSubtitle = "等待实时数据";
+        EndfieldStaminaStateText = "未知";
+        EndfieldStaminaProgressValue = 0;
+        EndfieldStaminaProgressMaximum = 1;
+        EndfieldStaminaProgressMeterText = "[□□□□□□□□□□] --";
+        EndfieldGloryRoadTotalText = "-";
+        EndfieldGloryRoadSubtitleText = "展示奖章";
         OverviewItems.Clear();
         CollectionStats.Clear();
         RealtimeStats.Clear();
+        EndfieldRealtimeStatusStats.Clear();
         BuildingStats.Clear();
         GameDataSections.Clear();
+        DisplayedGameDataSections.Clear();
+        EndfieldGloryRoadRecords.Clear();
+        EndfieldBuildingRecords.Clear();
+        EndfieldExplorationRecords.Clear();
+        EndfieldMonumentRecords.Clear();
+        DisplayedEndfieldMonumentRecords.Clear();
+        EndfieldMonumentCategories.Clear();
+        EndfieldShipRecords.Clear();
+        EndfieldShipMainRecords.Clear();
+        EndfieldShipSubRecords.Clear();
         FilteredCharacters.Clear();
+        FilteredCharacterCountText = "0";
+        CharacterGridVisibility = Visibility.Collapsed;
+        CharacterEmptyVisibility = Visibility.Collapsed;
         UpdateFilterOptions(null);
+        ApplySectionVisibility();
     }
 
 
@@ -395,6 +776,9 @@ public sealed partial class SklandPage : PageBase
     {
         if (_currentResult is null)
         {
+            FilteredCharacterCountText = "0";
+            CharacterGridVisibility = Visibility.Collapsed;
+            CharacterEmptyVisibility = Visibility.Collapsed;
             return;
         }
         IEnumerable<SklandCharacterView> query = _currentResult.Characters;
@@ -430,6 +814,10 @@ public sealed partial class SklandPage : PageBase
         {
             FilteredCharacters.Add(item);
         }
+        FilteredCharacterCountText = FilteredCharacters.Count.ToString();
+        bool isEndfield = _currentResult.IsEndfield;
+        CharacterGridVisibility = ToVisibility(!isEndfield || FilteredCharacters.Count > 0);
+        CharacterEmptyVisibility = ToVisibility(isEndfield && FilteredCharacters.Count == 0);
     }
 
 
