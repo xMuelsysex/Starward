@@ -6,6 +6,7 @@ During the development of this project, we have benefited from several outstandi
 -  [grpc-dotnet](https://github.com/grpc/grpc-dotnet)
 -  [HDiffPatch](https://github.com/sisong/HDiffPatch)
 -  [H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon)
+-  [HoYoShade-Hub](https://github.com/DuolaD/HoYoShade-Hub) — MIT; native shader-management workflow reference. License: [`Assets/Licenses/HoYoShade-Hub.txt`](../src/Starward/Assets/Licenses/HoYoShade-Hub.txt).
 -  [MiniExcel](https://github.com/mini-software/MiniExcel)
 -  [Polly](https://github.com/App-vNext/Polly)
 -  [Serilog](https://github.com/serilog/serilog)

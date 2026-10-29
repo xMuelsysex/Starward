@@ -1,0 +1,338 @@
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Starward.Frameworks;
+using Starward.Helpers;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace Starward.Features.Shade;
+
+public sealed partial class ShadePage : PageBase
+{
+    private readonly ShadeService _service = AppConfig.GetService<ShadeService>();
+    private readonly ShadeInstallService _installer = AppConfig.GetService<ShadeInstallService>();
+    private readonly ShadeNetworkService _network = AppConfig.GetService<ShadeNetworkService>();
+    private readonly ShadeToolService _tools = AppConfig.GetService<ShadeToolService>();
+    private readonly ILogger<ShadePage> _logger = AppConfig.GetLogger<ShadePage>();
+    private CancellationTokenSource? _operation;
+    private CancellationTokenSource? _automaticTime;
+    private ShadeProfile _profile = new();
+
+    public bool IsBusy { get; set => SetProperty(ref field, value); }
+    public bool IsIdle => !IsBusy;
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusText);
+    public string StatusText { get; set => SetProperty(ref field, value); } = "";
+    public InfoBarSeverity StatusSeverity { get; set => SetProperty(ref field, value); }
+    public double ProgressValue { get; set => SetProperty(ref field, value); }
+    public bool IsProgressIndeterminate { get; set => SetProperty(ref field, value); } = true;
+    public string ProgressText { get; set => SetProperty(ref field, value); } = "";
+    public bool IsFirstSetup { get; set => SetProperty(ref field, value); }
+    public string ImportVersion { get; set => SetProperty(ref field, value); } = "";
+    public bool ShowPreview { get; set => SetProperty(ref field, value); }
+    public IReadOnlyList<ShadeFramework> Frameworks => ShadeSettings.Current.Frameworks;
+    public ShadeFramework? SelectedFramework
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value)) { Releases = []; SelectedRelease = null; }
+        }
+    }
+    public bool InstallToBothFrameworks { get; set => SetProperty(ref field, value); }
+    public IReadOnlyList<ShadeRelease> Releases { get; set => SetProperty(ref field, value); } = [];
+    public ShadeRelease? SelectedRelease { get; set => SetProperty(ref field, value); }
+    public IReadOnlyList<ShadePackage> Packages { get; set => SetProperty(ref field, value); } = [];
+    public IReadOnlyList<ShadePreset> Presets { get; set => SetProperty(ref field, value); } = [];
+    public IReadOnlyList<ShadeCatalogItem> Catalog { get; set => SetProperty(ref field, value); } = [];
+    public IReadOnlyList<ShadeGameBackup> GameBackups { get; set => SetProperty(ref field, value); } = [];
+    public ShadePreset? SelectedPreset { get; set => SetProperty(ref field, value); }
+    public ShadeGameBackup? SelectedBackup { get; set => SetProperty(ref field, value); }
+    public string PackageStatus { get; set => SetProperty(ref field, value); } = "尚未安装框架。";
+    public string? ReShadeDll { get; set => SetProperty(ref field, value); }
+    public IReadOnlyList<string> ReShadeVersions { get; set => SetProperty(ref field, value); } = [];
+    public string ReShadeVersion { get; set => SetProperty(ref field, value); } = "";
+    public bool ReShadeAddon { get; set => SetProperty(ref field, value); } = true;
+    public bool EnableForGame { get; set => SetProperty(ref field, value); }
+    public string StoragePath => _service.Root;
+    public IReadOnlyList<ShadeLaunchOption> LaunchOptions { get; } = [new(ShadeLaunchMode.Game, "着色器 + 游戏"), new(ShadeLaunchMode.InjectorOnly, "仅启动注入器"), new(ShadeLaunchMode.CustomProcess, "自定义目标进程"), new(ShadeLaunchMode.Photography, "着色器 + 摄影插件"), new(ShadeLaunchMode.PhotographyOnly, "仅摄影插件"), new(ShadeLaunchMode.ExternalStarward, "着色器 + 外部 Starward")];
+    public IReadOnlyList<ShadePolicyOption> PresetPolicies { get; } = [new(ShadePresetPolicy.Versioned, "按版本保留"), new(ShadePresetPolicy.Keep, "保留旧预设"), new(ShadePresetPolicy.Replace, "更新覆盖同名预设")];
+    public ShadeLaunchOption? SelectedLaunch { get; set => SetProperty(ref field, value); }
+    public ShadePolicyOption? SelectedPolicy { get; set => SetProperty(ref field, value); }
+    public string? PluginDirectory { get; set => SetProperty(ref field, value); }
+    public string? CustomProcess { get; set => SetProperty(ref field, value); }
+    public string? ExternalStarward { get; set => SetProperty(ref field, value); }
+    public bool PopupWindow { get; set => SetProperty(ref field, value); }
+    public bool DirectX12 { get; set => SetProperty(ref field, value); }
+    public bool UseNtp { get; set => SetProperty(ref field, value); } = true;
+    public bool AutomaticTime
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CanStartAutomaticTime));
+        }
+    }
+    public bool CanStartAutomaticTime => !AutomaticTime;
+    public string TimeStatus { get; set => SetProperty(ref field, value); } = "校时需要系统权限，只在本页面开启期间按授权运行。";
+    public string Report { get; set => SetProperty(ref field, value); } = "";
+    public IReadOnlyList<ShadeEndpoint> Sources => ShadeSettings.Current.DownloadSources;
+    public IReadOnlyList<ShadeEndpoint> DohProviders => ShadeSettings.Current.DohProviders;
+    public ShadeEndpoint? SelectedSource { get; set => SetProperty(ref field, value); }
+    public ShadeEndpoint? SelectedDoh { get; set => SetProperty(ref field, value); }
+    public string DownloadSource { get; set => SetProperty(ref field, value); } = "";
+    public string? ProxyUrl { get; set => SetProperty(ref field, value); }
+    public string? DohUrl { get; set => SetProperty(ref field, value); }
+    public bool EnableEch { get; set => SetProperty(ref field, value); }
+    public string? CurlPath { get; set => SetProperty(ref field, value); }
+    public bool CheckUpdatesOnOpen { get; set => SetProperty(ref field, value); }
+    public bool CheckHoYoShadeUpdates { get; set => SetProperty(ref field, value); } = true;
+    public bool CheckOpenHoYoShadeUpdates { get; set => SetProperty(ref field, value); } = true;
+    public string NetworkStatus { get; set => SetProperty(ref field, value); } = "";
+    public ShadePackage? SelectedPackage
+    {
+        get;
+        set
+        {
+            if (!SetProperty(ref field, value)) return;
+            Presets = value is null ? [] : _service.GetPresets(CurrentGameBiz, value);
+            SelectedPreset = Presets.FirstOrDefault(item => item.RelativePath == _profile.Preset);
+            PackageStatus = value is null ? "尚未安装框架。" : _service.GetPackageStatus(value);
+        }
+    }
+
+    public ShadePage() { InitializeComponent(); SelectedFramework = Frameworks[0]; SelectedPolicy = PresetPolicies[0]; }
+    protected override void OnLoaded() => _ = RunAsync(async token =>
+    {
+        Reload();
+        if (CheckUpdatesOnOpen) { Releases = await _installer.GetReleasesAsync(ShowPreview, token, SelectedFramework); SelectedRelease = Releases.FirstOrDefault(); }
+    }, "配置已读取。运行时兼容性以实际运行日志为准。");
+    protected override void OnUnloaded() { _operation?.Cancel(); _automaticTime?.Cancel(); AutomaticTime = false; }
+
+    private void Reload()
+    {
+        _profile = _service.GetProfile(CurrentGameBiz);
+        ReloadPackages(_profile.PackageId);
+        EnableForGame = _profile.Enabled; ReShadeDll = _profile.ReShadeDll;
+        SelectedLaunch = LaunchOptions.Single(item => item.Mode == _profile.LaunchMode);
+        PluginDirectory = _profile.PluginDirectory; CustomProcess = _profile.CustomProcess; ExternalStarward = _profile.ExternalStarward;
+        PopupWindow = _profile.PopupWindow; DirectX12 = _profile.DirectX12;
+        GameBackups = _service.GetGameBackups(CurrentGameBiz); SelectedBackup = GameBackups.FirstOrDefault();
+        var network = _network.GetOptions(); DownloadSource = network.DownloadSource; ProxyUrl = network.ProxyUrl; DohUrl = network.DohUrl;
+        EnableEch = network.EnableEch; CurlPath = network.CurlPath; CheckUpdatesOnOpen = network.CheckUpdatesOnOpen;
+        ShowPreview = network.IncludePreviewUpdates; CheckHoYoShadeUpdates = network.CheckHoYoShadeUpdates;
+        CheckOpenHoYoShadeUpdates = network.CheckOpenHoYoShadeUpdates;
+    }
+    private void ReloadPackages(string? id)
+    {
+        Packages = _service.GetPackages(); IsFirstSetup = Packages.Count == 0;
+        SelectedPackage = Packages.FirstOrDefault(package => package.Id == id);
+    }
+    private ShadePackage Package => SelectedPackage ?? throw new InvalidOperationException("请先选择已安装框架。");
+    private IProgress<ShadeProgress> Progress => new Progress<ShadeProgress>(value => { ProgressValue = value.Percent; IsProgressIndeterminate = value.Total is null; ProgressText = value.Message + " · " + value.Detail; });
+    private async Task RunAsync(Func<CancellationToken, Task> action, string success)
+    {
+        if (IsBusy) return;
+        IsBusy = true; OnPropertyChanged(nameof(IsIdle)); _operation = new();
+        ProgressText = "正在处理"; IsProgressIndeterminate = true;
+        try { await action(_operation.Token); StatusSeverity = InfoBarSeverity.Success; StatusText = success; }
+        catch (OperationCanceledException) { StatusSeverity = InfoBarSeverity.Informational; StatusText = "操作已取消，已完成的版本和下载部分文件已保留。"; }
+        catch (Exception ex) { _logger.LogError(ex, "Shade operation {GameBiz}", CurrentGameBiz); StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; }
+        finally { _operation.Dispose(); _operation = null; IsBusy = false; OnPropertyChanged(nameof(IsIdle)); OnPropertyChanged(nameof(HasStatus)); }
+    }
+    [RelayCommand] private void Cancel() => _operation?.Cancel();
+    [RelayCommand] private Task RefreshReleasesAsync() => RunAsync(async token => { Releases = await _installer.GetReleasesAsync(ShowPreview, token, SelectedFramework); SelectedRelease = Releases.FirstOrDefault(); }, "版本列表已更新。");
+    [RelayCommand] private Task QuickSetupAsync() => RunAsync(async token =>
+    {
+        var framework = SelectedFramework ?? throw new InvalidOperationException("请选择框架。");
+        var release = (await _installer.GetReleasesAsync(false, token, framework)).FirstOrDefault() ?? throw new InvalidOperationException("没有稳定版本。");
+        var package = await _installer.InstallFrameworkAsync(framework, release, SelectedPolicy!.Policy, Progress, token);
+        ReloadPackages(package.Id);
+        Catalog = await _installer.GetCatalogAsync(token);
+        var items = Catalog.Where(item => item.IncludeInFullInstall).ToArray();
+        if (items.Length > 0) package = await _installer.InstallComponentsAsync(package, items, Progress, token);
+        ReloadPackages(package.Id);
+    }, "初始化完成：稳定框架、全部可下载效果包与已启用 Addon 已安装。请选择预设并保存区服配置。");
+    [RelayCommand] private Task InstallReleaseAsync() => RunAsync(async token =>
+    {
+        var package = await _installer.InstallFrameworkAsync(SelectedFramework ?? throw new InvalidOperationException("请选择框架。"), SelectedRelease ?? throw new InvalidOperationException("请选择版本。"), SelectedPolicy!.Policy, Progress, token);
+        ReloadPackages(package.Id);
+    }, "框架已安装，旧版保留。请确认预设并保存游戏配置。");
+    [RelayCommand] private async Task ImportPackageAsync()
+    {
+        string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("Framework ZIP", ".zip")); if (path is null) return;
+        await RunAsync(async token => { var package = await _service.ImportPackageAsync(path, ImportVersion, SelectedFramework!.Name, SelectedPolicy!.Policy, token); ReloadPackages(package.Id); }, "本地框架已导入。");
+    }
+    [RelayCommand] private Task LoadCatalogAsync() => RunAsync(async token => Catalog = await _installer.GetCatalogAsync(token), "效果和Addon清单已更新。");
+    [RelayCommand] private void SelectAllComponents() { foreach (var item in Catalog) item.Selected = item.IncludeInFullInstall; }
+    [RelayCommand] private void SelectBasicComponents() { foreach (var item in Catalog) item.Selected = item.Basic; }
+    [RelayCommand] private Task InstallComponentsAsync() => RunAsync(async token =>
+    {
+        var primary = Package;
+        var targets = InstallToBothFrameworks
+            ? Frameworks.Select(framework => framework.Name == primary.Framework ? primary
+                : Packages.FirstOrDefault(package => package.Framework == framework.Name)
+                  ?? throw new InvalidOperationException($"请先安装 {framework.Name} 框架。")).ToArray()
+            : [primary];
+        var items = Catalog.Where(item => item.Selected).ToArray();
+        string selectedId = primary.Id;
+        foreach (var target in targets)
+        {
+            var package = await _installer.InstallComponentsAsync(target, items, Progress, token);
+            if (target.Id == primary.Id) selectedId = package.Id;
+            ReloadPackages(selectedId);
+        }
+    }, "组件已发布为新版本，旧版保留；请重新确认并保存游戏绑定。");
+    private async void Button_SelectEffects_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: ShadeCatalogItem item }) await SelectEffectsAsync(item);
+    }
+
+    [RelayCommand] private async Task SelectEffectsAsync(ShadeCatalogItem? item)
+    {
+        if (item is null || item.EffectFiles.Length == 0) return;
+        var list = new ListView { ItemsSource = item.EffectFiles, SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 400 };
+        foreach (string effect in item.SelectedEffects) list.SelectedItems.Add(effect);
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = item.Name + " · 效果文件", Content = list, PrimaryButtonText = "保存选择", CloseButtonText = "取消" };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) item.SelectedEffects = list.SelectedItems.Cast<string>().ToArray();
+    }
+    [RelayCommand] private async Task ImportEffectsAsync()
+    {
+        string? file = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("Effects ZIP", ".zip")); if (file is null) return;
+        await RunAsync(async token => { var package = await _service.ImportLocalEffectsAsync(Package, file, true, token); ReloadPackages(package.Id); }, "本地资源已安装为新组件版本。");
+    }
+    [RelayCommand] private async Task ImportEffectFolderAsync()
+    {
+        string? folder = await FileDialogHelper.PickFolderAsync(XamlRoot); if (folder is null) return;
+        await RunAsync(async token => { var package = await _service.ImportLocalEffectsAsync(Package, folder, false, token); ReloadPackages(package.Id); }, "资源目录已导入。");
+    }
+    [RelayCommand] private async Task RemovePackageAsync()
+    {
+        var package = SelectedPackage; if (package is null || !await ConfirmAsync("卸载框架版本", $"将永久删除 {package.DisplayName} 的组件目录；用户预设和其他版本保留。继续？")) return;
+        await RunAsync(async _ => { await _service.RemovePackageAsync(package); ReloadPackages(null); }, "版本已卸载。");
+    }
+    [RelayCommand] private async Task RemoveEffectsAsync()
+    {
+        if (!await ConfirmAsync("清除着色器组件", "创建移除所有效果/纹理/Addon的新版本，原版本保留。继续？")) return;
+        await RunAsync(async token => { var package = await _service.RemoveEffectsAsync(Package, token); ReloadPackages(package.Id); }, "已创建不含效果包的新版本。");
+    }
+    [RelayCommand] private async Task ResetRuntimeAsync()
+    {
+        if (!await ConfirmAsync("重置运行副本配置", "将删除当前区服所有会话副本根目录的 ReShade.ini。游戏配置和预设保留；请先关闭游戏和运行时。继续？")) return;
+        await RunAsync(_ => _service.ResetRuntimeConfigAsync(CurrentGameBiz), "运行副本配置已重置，下次启动重新生成。");
+    }
+    [RelayCommand] private async Task ImportPresetAsync()
+    {
+        string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("Preset", ".ini")); if (path is null) return;
+        await RunAsync(async _ => { var package = Package; var preset = await _service.ImportPresetAsync(CurrentGameBiz, path); Presets = _service.GetPresets(CurrentGameBiz, package); SelectedPreset = Presets.First(item => item.RelativePath == preset.RelativePath); }, "用户预设已导入。");
+    }
+    [RelayCommand] private Task RefreshPresetsAsync() => RunAsync(_ =>
+    {
+        Presets = _service.GetPresets(CurrentGameBiz, Package);
+        SelectedPreset = Presets.FirstOrDefault(item => item.RelativePath == _profile.Preset);
+        return Task.CompletedTask;
+    }, "已重新读取用户预设与历史会话文件。");
+    [RelayCommand] private Task ImportCurrentPresetAsync() => RunAsync(async _ =>
+    {
+        var preset = await _service.ImportCurrentPresetAsync(CurrentGameBiz);
+        Presets = _service.GetPresets(CurrentGameBiz, Package);
+        SelectedPreset = Presets.First(item => item.RelativePath == preset.RelativePath);
+    }, "最近会话当前选中的预设已导入为用户副本，请保存区服配置。");
+    [RelayCommand] private Task EditPresetAsync() => RunAsync(async _ =>
+    {
+        var package = Package; var preset = await _service.CreateEditablePresetAsync(CurrentGameBiz, package, SelectedPreset ?? throw new InvalidOperationException("请选择预设。"));
+        Presets = _service.GetPresets(CurrentGameBiz, package); SelectedPreset = Presets.First(item => item.RelativePath == preset.RelativePath);
+        Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { _service.GetPresetPath(CurrentGameBiz, package, preset) }, UseShellExecute = false });
+    }, "已打开用户预设副本，编辑后保存并重新启动生效。");
+    [RelayCommand] private Task GetReShadeVersionsAsync() => RunAsync(async token => { ReShadeVersions = await _service.GetReShadeVersionsAsync(_network, token); ReShadeVersion = ReShadeVersions.FirstOrDefault() ?? ""; }, "ReShade版本已读取。");
+    [RelayCommand] private Task DownloadReShadeAsync() => RunAsync(async token => ReShadeDll = await _service.DownloadReShadeAsync(_network, ReShadeVersion, ReShadeAddon, Progress, token), "ReShade DLL已提取到管理目录，保存配置后生效。");
+    [RelayCommand] private async Task SelectReShadeAsync()
+    {
+        string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("ReShade64", ".dll")); if (path is not null) await RunAsync(async _ => ReShadeDll = await _service.ImportReShadeAsync(path), "DLL已纳管。");
+    }
+    [RelayCommand] private void UsePackagedReShade() => ReShadeDll = null;
+    [RelayCommand] private Task SaveAsync() => RunAsync(_ =>
+    {
+        var profile = new ShadeProfile { Revision = _profile.Revision, Enabled = EnableForGame, PackageId = SelectedPackage?.Id, Preset = SelectedPreset?.RelativePath, ReShadeDll = ReShadeDll,
+            LaunchMode = SelectedLaunch!.Mode, PluginDirectory = PluginDirectory, CustomProcess = CustomProcess, ExternalStarward = ExternalStarward, PopupWindow = PopupWindow, DirectX12 = DirectX12 };
+        _profile = _service.SaveProfile(CurrentGameBiz, profile); return Task.CompletedTask;
+    }, "当前区服配置已保存；启用后的运行副作用仍需逐次确认。");
+    [RelayCommand] private Task ReloadProfileAsync() => RunAsync(_ => { Reload(); return Task.CompletedTask; }, "已载入磁盘配置，页面未保存的编辑已放弃。");
+    [RelayCommand] private async Task BindPluginAsync()
+    {
+        string? folder = await FileDialogHelper.PickFolderAsync(XamlRoot); if (folder is null) return;
+        await RunAsync(token => { _tools.GetPluginExecutable(CurrentGameBiz, folder); PluginDirectory = folder; return Task.CompletedTask; }, "插件目录已校验，保存配置后生效。");
+    }
+    [RelayCommand] private void UnbindPlugin() => PluginDirectory = null;
+    [RelayCommand] private Task OpenPluginAsync() => RunAsync(token => { string path = PluginDirectory ?? throw new InvalidOperationException("未绑定插件。"); _tools.GetPluginExecutable(CurrentGameBiz, path); Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); return Task.CompletedTask; }, "已打开插件目录。");
+    [RelayCommand] private async Task SelectExternalAsync()
+    {
+        string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("Starward", ".exe")); if (path is not null) ExternalStarward = path;
+    }
+    [RelayCommand] private async Task RepairPluginAsync(string? file)
+    {
+        if (file is null || !await ConfirmAsync("清理摄影插件文件", $"插件：{PluginDirectory}\n文件：{file}\n删除config会重置配置；删除cookies.json可能丢失登录状态。确认永久删除？")) return;
+        await RunAsync(_ => _tools.ResetPluginAsync(CurrentGameBiz, PluginDirectory ?? throw new InvalidOperationException("未绑定插件。"), file), "所选插件文件已清理。");
+    }
+    [RelayCommand] private Task QueryTimeAsync() => RunAsync(async token => { var result = await _tools.GetTimeAsync(UseNtp, token); TimeStatus = $"网络时间：{result.NetworkTime.LocalDateTime:O}\n偏差：{result.Offset.TotalMilliseconds:F0} ms · {result.Source}"; }, "时间查询完成，系统时间保持原样。");
+    [RelayCommand] private async Task SyncTimeAsync()
+    {
+        if (!await ConfirmAsync("修改系统时间", "将通过所选NTP/HTTP服务获取时间并调用Windows接口修改系统UTC时间；需要相应权限。继续？")) return;
+        await RunAsync(async token => { var result = await _tools.SyncTimeAsync(UseNtp, token); TimeStatus = $"已校时：{result.NetworkTime.LocalDateTime:O}"; }, "系统时间已同步。");
+    }
+    [RelayCommand] private void StopAutomaticTime() => _automaticTime?.Cancel();
+    [RelayCommand] private async Task StartAutomaticTimeAsync()
+    {
+        if (_automaticTime is not null) return;
+        if (!await ConfirmAsync("页面内定时校时", $"仅在当前页面打开期间，每 {ShadeSettings.Current.TimeSyncIntervalSeconds} 秒修改系统时间；离页自动停止。继续？")) return;
+        using var cancellation = new CancellationTokenSource();
+        _automaticTime = cancellation; AutomaticTime = true;
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(ShadeSettings.Current.TimeSyncIntervalSeconds));
+            do { var result = await _tools.SyncTimeAsync(UseNtp, cancellation.Token); TimeStatus = $"定时校时：{result.NetworkTime.LocalDateTime:O}"; } while (await timer.WaitForNextTickAsync(cancellation.Token));
+        }
+        catch (OperationCanceledException) { TimeStatus = "定时校时已停止。"; }
+        catch (Exception ex) { _logger.LogError(ex, "Automatic time sync"); TimeStatus = "校时停止：" + ex.Message; }
+        finally { _automaticTime = null; AutomaticTime = false; }
+    }
+    [RelayCommand] private Task BuildReportAsync() => RunAsync(async token => Report = await _tools.BuildReportAsync(CurrentGameBiz, false, token), "本地诊断已生成，分享前检查路径及日志私有内容。");
+    [RelayCommand] private async Task BuildNetworkReportAsync()
+    {
+        if (!await ConfirmAsync("网络诊断", "将访问根参数中的诊断地址，并在报告中包含公网IP、网络状态及代理/DoH配置。继续？")) return;
+        await RunAsync(async token => Report = await _tools.BuildReportAsync(CurrentGameBiz, true, token), "网络诊断完成，分享前检查隐私内容。");
+    }
+    [RelayCommand] private void CopyReport() { var data = new DataPackage(); data.SetText(Report); Clipboard.SetContent(data); }
+    [RelayCommand] private async Task ExportReportAsync()
+    {
+        if (!await ConfirmAsync("导出诊断与日志", "ZIP将包含报告与当前应用完整日志，可能包含路径、IP或账号信息；请在分享前检查。继续？")) return;
+        string? path = await FileDialogHelper.OpenSaveFileDialogAsync(XamlRoot, "Starward-Shade-Diagnostic.zip", ("ZIP", ".zip")); if (path is not null) await RunAsync(_ => _tools.ExportReportAsync(path, Report), "诊断ZIP已导出。");
+    }
+    [RelayCommand] private void ApplySource() { if (SelectedSource is not null) DownloadSource = SelectedSource.Url; }
+    [RelayCommand] private void ApplyDoh() { if (SelectedDoh is not null) DohUrl = SelectedDoh.Url; }
+    [RelayCommand] private async Task SelectCurlAsync() { string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("curl", ".exe")); if (path is not null) CurlPath = path; }
+    [RelayCommand] private Task SaveNetworkAsync() => RunAsync(_ => { _network.SaveOptions(new() { DownloadSource = DownloadSource, ProxyUrl = EmptyToNull(ProxyUrl), DohUrl = EmptyToNull(DohUrl), EnableEch = EnableEch, CurlPath = CurlPath, CheckUpdatesOnOpen = CheckUpdatesOnOpen, IncludePreviewUpdates = ShowPreview, CheckHoYoShadeUpdates = CheckHoYoShadeUpdates, CheckOpenHoYoShadeUpdates = CheckOpenHoYoShadeUpdates }); return Task.CompletedTask; }, "网络选项已保存，仅作用于着色器模块；系统代理和DNS保持原样。");
+    [RelayCommand] private Task ProbeNetworkAsync() => RunAsync(async token => NetworkStatus = await _network.ProbeAsync(token), "网络请求完成。");
+    [RelayCommand] private Task ProbeSourcesAsync() => RunAsync(async token => NetworkStatus = await _network.ProbeSourcesAsync(token), "下载源延迟检查完成。");
+    [RelayCommand] private async Task ExportBackupAsync() { string? path = await FileDialogHelper.OpenSaveFileDialogAsync(XamlRoot, "Starward-Shade-Backup.zip", ("ZIP", ".zip")); if (path is not null) await RunAsync(_ => _service.ExportBackupAsync(path), "管理备份已导出。"); }
+    [RelayCommand] private async Task RestoreBackupAsync()
+    {
+        string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("ZIP", ".zip")); if (path is null || !await ConfirmAsync("恢复管理目录", "当前目录将改名保留；备份成为新目录，所有联动关闭。继续？")) return;
+        await RunAsync(async _ => { await _service.RestoreBackupAsync(path); Reload(); }, "备份已恢复，原目录副本保留。");
+    }
+    [RelayCommand] private async Task RestoreGameConfigAsync()
+    {
+        if (SelectedBackup is not ShadeGameBackup backup || !await ConfirmAsync("恢复游戏 ReShade.ini", $"目标：{backup.Target}\n当前文件先备份；原本不存在的备份会移除当前文件。继续？")) return;
+        await RunAsync(async _ => { await _service.RestoreGameConfigAsync(CurrentGameBiz, backup); GameBackups = _service.GetGameBackups(CurrentGameBiz); SelectedBackup = GameBackups.FirstOrDefault(); }, "游戏INI已恢复。");
+    }
+    [RelayCommand] private Task OpenFolderAsync() => RunAsync(_ => { Directory.CreateDirectory(StoragePath); Process.Start(new ProcessStartInfo(StoragePath) { UseShellExecute = true }); return Task.CompletedTask; }, "已打开管理目录。");
+    private static string? EmptyToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private async Task<bool> ConfirmAsync(string title, string content) => await new ContentDialog { XamlRoot = XamlRoot, Title = title, Content = content, PrimaryButtonText = "继续", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close }.ShowAsync() == ContentDialogResult.Primary;
+}

@@ -126,16 +126,9 @@ public partial class App : Application
         if (args[0].ToLower() is "startgame")
         {
             GameBiz biz = (GameBiz)config.GetValue<string>("biz");
-            GameId? gameId = GameId.FromGameBiz(biz);
+            string? installPath = config.GetValue<string>("install_path");
             var gameLauncherService = AppConfig.GetService<GameLauncherService>();
-            if (gameId is not null)
-            {
-                await gameLauncherService.StartGameAsync(gameId);
-            }
-            else if (GameLauncherService.CanDirectLaunchGame(biz))
-            {
-                await gameLauncherService.StartGameAsync(biz);
-            }
+            await gameLauncherService.StartGameAsync(biz, installPath, shadeConsent: false);
             Environment.Exit(0);
         }
 

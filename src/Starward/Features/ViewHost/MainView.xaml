@@ -117,6 +117,12 @@
                         </Border>
                     </NavigationViewItem.Content>
                 </NavigationViewItem>
+                <NavigationViewItem Name="NavigationViewItem_Shade" Tag="ShadePage" ToolTipService.ToolTip="着色器" Visibility="Collapsed">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE790;" /></NavigationViewItem.Icon>
+                    <NavigationViewItem.Content>
+                        <Border Height="40"><TextBlock VerticalAlignment="Center" Text="着色器" /></Border>
+                    </NavigationViewItem.Content>
+                </NavigationViewItem>
                 <!--  工具箱  -->
                 <NavigationViewItem Name="NavigationViewItem_HoyolabToolbox"
                                     Tag="GameRecordPage"

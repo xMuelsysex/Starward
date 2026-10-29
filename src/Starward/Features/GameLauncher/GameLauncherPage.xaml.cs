@@ -15,6 +15,7 @@ using Starward.Features.CloudGame;
 using Starward.Features.GameInstall;
 using Starward.Features.HoYoPlay;
 using Starward.Features.Overlay;
+using Starward.Features.Shade;
 using Starward.Features.ViewHost;
 using Starward.Frameworks;
 using Starward.Helpers;
@@ -736,33 +737,43 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            if (!IsHoYoPlayGame)
-            {
-                if (!await TrySwitchHypergryphServerAsync())
-                {
-                    return;
-                }
-                var arknightsProcess = await _gameLauncherService.StartGameAsync(CurrentGameBiz);
-                if (arknightsProcess is not null)
-                {
-                    GameState = GameState.GameIsRunning;
-                    GameProcess = arknightsProcess;
-                    WeakReferenceMessenger.Default.Send(new GameStartedMessage());
-                }
-                return;
-            }
+            if (!IsHoYoPlayGame && !await TrySwitchHypergryphServerAsync()) return;
             GameId? currentGameId = CurrentHoYoPlayGameId;
-            if (currentGameId is null)
+            if (IsHoYoPlayGame && currentGameId is null) return;
+            bool shadeConsent = false;
+            if (AppConfig.GetService<ShadeService>().IsEnabled(CurrentGameBiz))
             {
-                return;
+                var result = await new ContentDialog
+                {
+                    XamlRoot = XamlRoot, Title = "确认着色器联动",
+                    Content = "将执行本地 HoYoShade 配置生成器与注入器。第三方运行时可能终止同名进程、改写游戏 ReShade.ini、清理旧 DLL/addon/着色器文件并修改 DLL 权限。\n\nStarward 仅自动备份 ReShade.ini，其他文件与权限请自行备份。运行时需要与游戏匹配的进程权限，兼容性和游戏服务条款需自行确认。继续？",
+                    PrimaryButtonText = "确认并启动", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close,
+                }.ShowAsync();
+                if (result != ContentDialogResult.Primary) return;
+                shadeConsent = true;
             }
-            var process = await _gameLauncherService.StartGameAsync(currentGameId);
+            var process = currentGameId is null
+                ? await _gameLauncherService.StartGameAsync(CurrentGameBiz, null, shadeConsent)
+                : await _gameLauncherService.StartGameAsync(currentGameId, null, shadeConsent);
+            if (process is null && shadeConsent)
+            {
+                var mode = AppConfig.GetService<ShadeService>().GetProfile(CurrentGameBiz).LaunchMode;
+                if (mode is ShadeLaunchMode.InjectorOnly or ShadeLaunchMode.CustomProcess)
+                    InAppToast.MainWindow?.Information("着色器运行时已就绪，正在等待目标进程。详情见运行日志。");
+                else if (mode == ShadeLaunchMode.PhotographyOnly)
+                    InAppToast.MainWindow?.Information("摄影插件已启动，由插件管理游戏启动。");
+            }
             if (process is not null)
             {
                 GameState = GameState.GameIsRunning;
                 GameProcess = process;
                 WeakReferenceMessenger.Default.Send(new GameStartedMessage());
             }
+        }
+        catch (ShadeLaunchException ex)
+        {
+            _logger.LogError(ex, "Start game with HoYoShade");
+            InAppToast.MainWindow?.Error(ex, "着色器联动失败");
         }
         catch (FileNotFoundException)
         {

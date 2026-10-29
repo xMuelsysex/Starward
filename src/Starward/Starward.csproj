@@ -146,6 +146,10 @@
 		</Content>
 	</ItemGroup>
 
+	<ItemGroup>
+		<Content Include="..\..\shade.config.json" Link="shade.config.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+	</ItemGroup>
+
 	<!-- 发布完成后执行的清理目标，用于删除不需要随包分发的 DLL。 -->
 	<Target Name="RemoveDlls" AfterTargets="Publish">
 		<!-- 删除 DirectML.dll，避免发布包携带当前项目不需要的 DirectML 运行库。 -->

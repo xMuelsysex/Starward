@@ -7,6 +7,7 @@ using Starward.Core.HoYoPlay;
 using Starward.Features.GameSetting;
 using Starward.Features.HoYoPlay;
 using Starward.Features.PlayTime;
+using Starward.Features.Shade;
 using Starward.Helpers;
 using System;
 using System.ComponentModel;
@@ -14,6 +15,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using CancellationTokenSource = System.Threading.CancellationTokenSource;
 using System.Threading.Tasks;
 
 namespace Starward.Features.GameLauncher;
@@ -544,12 +546,14 @@ internal partial class GameLauncherService
 
 
 
-    public async Task<Process?> StartGameAsync(GameBiz gameBiz)
+    public Task<Process?> StartGameAsync(GameBiz gameBiz) => StartGameAsync(gameBiz, null, shadeConsent: false);
+
+
+    public async Task<Process?> StartGameAsync(GameBiz gameBiz, string? installPath, bool shadeConsent)
     {
-        if (!CanDirectLaunchGame(gameBiz))
-        {
-            throw new NotSupportedException($"{gameBiz} direct launch is not supported.");
-        }
+        if (GameId.FromGameBiz(gameBiz) is GameId gameId)
+            return await StartGameAsync(gameId, installPath, shadeConsent);
+        EnsureGameBizDirectLaunchSupported(gameBiz);
         const int ERROR_CANCELLED = 0x000004C7;
         try
         {
@@ -557,9 +561,14 @@ internal partial class GameLauncherService
             {
                 throw new Exception($"Game is running: {existingProcess.ProcessName}.exe ({existingProcess.Id}).");
             }
+            var shade = AppConfig.GetService<ShadeService>();
+            bool shadeEnabled = shade.IsEnabled(gameBiz);
+            var shadeLauncher = AppConfig.GetService<ShadeLaunchService>();
+            var standalone = await StartStandaloneShadeModeAsync(gameBiz, shadeEnabled ? shade.GetProfile(gameBiz) : null, shadeConsent);
+            if (standalone.Handled) return standalone.Process;
 
             string? exe = null, arg = null, verb = null;
-            string? installPath = GetGameInstallPath(gameBiz);
+            installPath ??= GetGameInstallPath(gameBiz);
             string? exeName = GetGameExeName(gameBiz);
             bool thirdPartyTool = false;
             if (!string.IsNullOrWhiteSpace(installPath) && !string.IsNullOrWhiteSpace(exeName))
@@ -587,6 +596,8 @@ internal partial class GameLauncherService
                 _logger.LogWarning("Game exe or third party tool not found for game: {GameBiz}", gameBiz);
                 throw new FileNotFoundException("Game exe or third party tool not found", gameBiz);
             }
+            if (shadeEnabled && (thirdPartyTool || AppConfig.StartGameWithCMD))
+                throw new ShadeLaunchException("着色器联动仅支持直接启动游戏，请关闭第三方工具启动和 CMD 中转，或关闭着色器联动。");
             arg = AppConfig.GetStartArgument(gameBiz)?.Trim();
             if (AppConfig.GetUsePopupWindow(gameBiz))
             {
@@ -599,14 +610,18 @@ internal partial class GameLauncherService
                 verb = null;
             }
             _logger.LogInformation("Start game ({biz})\r\npath: {exe}\r\narg: {arg}", gameBiz, exe, arg);
-            Process? process = Process.Start(new ProcessStartInfo
+            var info = new ProcessStartInfo
             {
                 FileName = exe,
                 Arguments = arg,
                 UseShellExecute = true,
                 Verb = verb,
                 WorkingDirectory = Path.GetDirectoryName(exe),
-            });
+            };
+            ShadeLaunchResult? shadeResult = shadeEnabled ? await shadeLauncher.StartAsync(gameBiz, exe, info, shadeConsent) : null;
+            Process? process = shadeEnabled ? shadeResult!.StartedProcess : Process.Start(info);
+            if (shadeResult?.DirectGame == false)
+                return await RegisterShadeGameAsync(gameBiz, shadeLauncher, shadeResult.Session);
             if (process is not null && GameId.FromGameBiz(gameBiz) is null)
             {
                 if (thirdPartyTool || AppConfig.StartGameWithCMD)
@@ -614,6 +629,8 @@ internal partial class GameLauncherService
                     return string.IsNullOrWhiteSpace(exeName) ? null : await _playTimeService.StartProcessToLogAsync(gameBiz);
                 }
                 _playTimeService.StartProcessToLog(gameBiz, process.Id);
+                if (shadeResult?.Session is ShadeLaunchSession session)
+                    _ = shadeLauncher.ObserveGameAsync(process, session, gameBiz);
             }
             return process;
         }
@@ -630,16 +647,28 @@ internal partial class GameLauncherService
     /// 启动游戏
     /// </summary>
     /// <returns></returns>
-    public async Task<Process?> StartGameAsync(GameId gameId, string? installPath = null)
+    public Task<Process?> StartGameAsync(GameId gameId, string? installPath = null)
+    {
+        EnsureHoYoPlayGame(gameId);
+        return StartGameAsync(gameId, installPath, shadeConsent: false);
+    }
+
+
+    public async Task<Process?> StartGameAsync(GameId gameId, string? installPath, bool shadeConsent)
     {
         EnsureHoYoPlayGame(gameId);
         const int ERROR_CANCELLED = 0x000004C7;
         try
         {
+            var shade = AppConfig.GetService<ShadeService>();
+            bool shadeEnabled = shade.IsEnabled(gameId.GameBiz);
+            var shadeLauncher = AppConfig.GetService<ShadeLaunchService>();
             if (await GetGameProcessAsync(gameId) is Process existingProcess)
             {
                 throw new Exception($"Game is running: {existingProcess.ProcessName}.exe ({existingProcess.Id}).");
             }
+            var standalone = await StartStandaloneShadeModeAsync(gameId.GameBiz, shadeEnabled ? shade.GetProfile(gameId.GameBiz) : null, shadeConsent);
+            if (standalone.Handled) return standalone.Process;
             string? exe = null, arg = null, verb = null;
             if (Directory.Exists(installPath))
             {
@@ -677,6 +706,10 @@ internal partial class GameLauncherService
                     throw new FileNotFoundException("Game exe not found", name);
                 }
             }
+            if (shadeEnabled && (thirdPartyTool || AppConfig.StartGameWithCMD))
+                throw new ShadeLaunchException("着色器联动仅支持直接启动游戏，请关闭第三方工具启动和 CMD 中转，或关闭着色器联动。");
+            if (shadeEnabled && !shadeConsent)
+                throw new ShadeLaunchException("请从 Starward 启动页确认着色器联动，或在着色器页关闭联动后使用快捷方式。");
             arg = AppConfig.GetStartArgument(gameId.GameBiz)?.Trim();
             if (AppConfig.EnableLoginAuthTicket is true && GameFeatureConfig.FromGameId(gameId).SupportGameAccountSwitcher)
             {
@@ -709,18 +742,25 @@ internal partial class GameLauncherService
                 Verb = verb,
                 WorkingDirectory = Path.GetDirectoryName(exe),
             };
-            Process? process = Process.Start(info);
+            ShadeLaunchResult? shadeResult = shadeEnabled ? await shadeLauncher.StartAsync(gameId.GameBiz, exe, info, shadeConsent) : null;
+            Process? process = shadeEnabled ? shadeResult!.StartedProcess : Process.Start(info);
             if (process != null)
             {
+                Process? gameProcess;
+                if (shadeResult?.DirectGame == false)
+                    return await RegisterShadeGameAsync(gameId.GameBiz, shadeLauncher, shadeResult.Session);
                 if (thirdPartyTool || AppConfig.StartGameWithCMD)
-                {
-                    return await _playTimeService.StartProcessToLogAsync(gameId);
-                }
+                    gameProcess = await _playTimeService.StartProcessToLogAsync(gameId);
                 else
                 {
                     await _playTimeService.StartProcessToLogAsync(gameId, process.Id);
-                    return process;
+                    gameProcess = process;
                 }
+                if (gameProcess is not null && shadeResult?.Session is ShadeLaunchSession session)
+                    _ = shadeLauncher.ObserveGameAsync(gameProcess, session, gameId.GameBiz);
+                else if (shadeResult?.Session is ShadeLaunchSession pending)
+                    _logger.LogWarning("Game process not detected; shader preset retained at {Runtime}", pending.Runtime);
+                return gameProcess;
             }
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == ERROR_CANCELLED)
@@ -733,6 +773,47 @@ internal partial class GameLauncherService
 
 
 
+
+    private async Task<(bool Handled, Process? Process)> StartStandaloneShadeModeAsync(GameBiz biz, ShadeProfile? profile, bool consent)
+    {
+        if (profile?.LaunchMode is not (ShadeLaunchMode.InjectorOnly or ShadeLaunchMode.CustomProcess or ShadeLaunchMode.PhotographyOnly))
+            return (false, null);
+        string target = "";
+        if (profile.LaunchMode == ShadeLaunchMode.CustomProcess) target = profile.CustomProcess!;
+        else if (profile.LaunchMode == ShadeLaunchMode.InjectorOnly)
+            target = GameId.FromGameBiz(biz) is GameId gameId ? await GetGameExeNameAsync(gameId)
+                : GetGameExeName(biz) ?? throw new InvalidOperationException("当前区服未配置游戏可执行文件名。");
+        var launcher = AppConfig.GetService<ShadeLaunchService>();
+        var result = await launcher.StartAsync(biz, target, new ProcessStartInfo(), consent);
+        return (true, result.WaitingForTarget ? null : await RegisterShadeGameAsync(biz, launcher, result.Session));
+    }
+
+    private async Task<Process?> RegisterShadeGameAsync(GameBiz biz, ShadeLaunchService launcher, ShadeLaunchSession? session)
+    {
+        GameId? gameId = GameId.FromGameBiz(biz);
+        var settings = ShadeSettings.Current;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(settings.GameDetectionTimeoutSeconds));
+        try
+        {
+            while (true)
+            {
+                var process = gameId is null ? await GetGameProcessAsync(biz) : await GetGameProcessAsync(gameId);
+                if (process is not null)
+                {
+                    if (gameId is null) _playTimeService.StartProcessToLog(biz, process.Id);
+                    else await _playTimeService.StartProcessToLogAsync(gameId, process.Id);
+                    if (session is not null) _ = launcher.ObserveGameAsync(process, session, biz);
+                    return process;
+                }
+                await Task.Delay(settings.GameDetectionIntervalMilliseconds, timeout.Token);
+            }
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            _logger.LogWarning("Game not detected after shader/plugin launch for {GameBiz}; session retained at {Runtime}", biz, session?.Runtime);
+            throw new ShadeLaunchException("插件或外部启动器已请求启动，但在配置的等待时间内未找到游戏进程；请检查日志和插件状态。");
+        }
+    }
 
     /// <summary>
     /// 修改游戏安装目录

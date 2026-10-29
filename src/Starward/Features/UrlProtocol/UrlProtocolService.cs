@@ -72,14 +72,7 @@ internal class UrlProtocolService
                         var kvs = HttpUtility.ParseQueryString(uri.Query);
                         string? installPath = kvs["install_path"];
                         var gameLauncherService = AppConfig.GetService<GameLauncherService>();
-                        if (GameId.FromGameBiz(biz) is GameId gameId)
-                        {
-                            await gameLauncherService.StartGameAsync(gameId, installPath);
-                        }
-                        else if (GameLauncherService.CanDirectLaunchGame(biz))
-                        {
-                            await gameLauncherService.StartGameAsync(biz);
-                        }
+                        await gameLauncherService.StartGameAsync(biz, installPath, shadeConsent: false);
                     }
                     else
                     {

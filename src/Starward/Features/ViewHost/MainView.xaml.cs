@@ -19,6 +19,7 @@ using Starward.Features.Screenshot;
 using Starward.Features.SelfQuery;
 using Starward.Features.Setting;
 using Starward.Features.Skland;
+using Starward.Features.Shade;
 using Starward.Features.Update;
 using Starward.Helpers;
 using System;
@@ -75,6 +76,7 @@ public sealed partial class MainView : UserControl
         CheckSystemProxy();
         HotkeyManager.InitializeHotkey(this.XamlRoot.GetWindowHandle());
         _ = CheckUpdateOrShowRecentUpdateContentAsync();
+        _ = CheckShadeUpdatesAsync();
         AppConfig.GetService<RpcService>().TrySetEnviromentAsync();
         LogUploadService.Start();
         if (AppConfig.EnableGamepadController)
@@ -87,6 +89,36 @@ public sealed partial class MainView : UserControl
 
 
 
+
+    private bool _shadeUpdateChecked;
+
+    private async Task CheckShadeUpdatesAsync()
+    {
+        if (_shadeUpdateChecked) return;
+        _shadeUpdateChecked = true;
+        try
+        {
+            if (!AppConfig.GetService<ShadeNetworkService>().GetOptions().CheckUpdatesOnOpen) return;
+            string? updates = await AppConfig.GetService<ShadeInstallService>().GetAvailableUpdatesAsync(CancellationToken.None);
+            if (updates is null) return;
+            var action = new Button { Content = "打开着色器" };
+            action.Click += (_, _) =>
+            {
+                if (ShadeSettings.Current.Supports(CurrentGameBiz)) NavigateTo(typeof(ShadePage), CurrentGameBiz);
+                else InAppToast.MainWindow?.Information("请选择支持的米家游戏，再打开着色器页安装更新。");
+            };
+            InAppToast.MainWindow?.Show(new InfoBar
+            {
+                Title = "着色器框架更新状态", Message = updates,
+                Severity = InfoBarSeverity.Informational, ActionButton = action,
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Check shader framework updates");
+            InAppToast.MainWindow?.Error(ex, "着色器更新检查失败");
+        }
+    }
 
     private void GameSelector_CurrentGameChanged(object? sender, (GameBiz GameBiz, GameId? GameId, bool DoubleTapped) e)
     {
@@ -147,6 +179,7 @@ public sealed partial class MainView : UserControl
         NavigationViewItem_Screenshot.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(ScreenshotPage)).ToVisibility();
         NavigationViewItem_GachaLog.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(GachaLogPage)).ToVisibility();
         NavigationViewItem_Skland.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(SklandPage)).ToVisibility();
+        NavigationViewItem_Shade.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(ShadePage)).ToVisibility();
         NavigationViewItem_HoyolabToolbox.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(GameRecordPage)).ToVisibility();
         NavigationViewItem_SelfQuery.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(SelfQueryPage)).ToVisibility();
         NavigationViewItem_GenshinBeyondGacha.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(GenshinBeyondGachaPage)).ToVisibility();
@@ -202,6 +235,7 @@ public sealed partial class MainView : UserControl
                         nameof(ScreenshotPage) => typeof(ScreenshotPage),
                         nameof(GachaLogPage) => typeof(GachaLogPage),
                         nameof(SklandPage) => typeof(SklandPage),
+                        nameof(ShadePage) => typeof(ShadePage),
                         nameof(GameRecordPage) => typeof(GameRecordPage),
                         nameof(SelfQueryPage) => typeof(SelfQueryPage),
                         nameof(GenshinBeyondGachaPage) => typeof(GenshinBeyondGachaPage),

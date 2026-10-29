@@ -1,0 +1,48 @@
+{
+  "ReadyTimeoutSeconds": 30,
+  "ReadyMarker": "HOYOSHADE_READY:9999",
+  "DirectX12Argument": "-use-d3d12",
+  "SupportedGames": [ "hk4e", "hkrpg", "nap", "bh3", "hyg", "abc" ],
+  "NetworkTimeoutSeconds": 120,
+  "DownloadBufferBytes": 65536,
+  "DiagnosticLogLines": 250,
+  "TimeSyncIntervalSeconds": 300,
+  "MinimumReleaseMajor": 3,
+  "ExcludedReleases": [ "3.0.0-beta.1", "3.0.0-beta.2" ],
+  "ReleasesUrl": "https://api.github.com/repos/DuolaD/HoYoShade/releases?per_page=100",
+  "EffectsUrl": "https://raw.githubusercontent.com/crosire/reshade-shaders/list/EffectPackages.ini",
+  "AddonsUrl": "https://raw.githubusercontent.com/crosire/reshade-shaders/list/Addons.ini",
+  "ReShadeReleasesUrl": "https://api.github.com/repos/crosire/reshade/releases?per_page=100",
+  "ReShadeDownloadTemplate": "https://reshade.me/downloads/ReShade_Setup_{version}.exe",
+  "ReShadeAddonDownloadTemplate": "https://reshade.me/downloads/ReShade_Setup_{version}_Addon.exe",
+  "DiagnosticUrls": [ "https://www.cloudflare.com/cdn-cgi/trace" ],
+  "NetworkProbeUrl": "https://www.cloudflare.com/cdn-cgi/trace",
+  "HttpTimeUrl": "https://www.cloudflare.com/cdn-cgi/trace",
+  "NtpHost": "time.windows.com",
+  "Frameworks": [
+    { "Name": "HoYoShade", "AssetKeyword": "HoYoShade", "ExcludeKeywords": [ "OpenHoYoShade" ] },
+    { "Name": "OpenHoYoShade", "AssetKeyword": "OpenHoYoShade", "ExcludeKeywords": [] }
+  ],
+  "GameDetectionTimeoutSeconds": 300,
+  "GameDetectionIntervalMilliseconds": 1000,
+  "DownloadSources": [
+    { "Name": "官方直连", "Url": "" },
+    { "Name": "上游 Cloudflare", "Url": "https://hoyoshadehub-glasses.pages.dev" },
+    { "Name": "上游腾讯节点", "Url": "https://cdn.green.sea.12ae.tx.storage.hub.hoyosha.de" },
+    { "Name": "上游阿里节点", "Url": "https://cdn.bold.wood.c623.ali.storage.hub.hoyosha.de" }
+  ],
+  "DohProviders": [
+    { "Name": "Cloudflare", "Url": "https://cloudflare-dns.com/dns-query" },
+    { "Name": "Google", "Url": "https://dns.google/dns-query" },
+    { "Name": "阿里", "Url": "https://dns.alidns.com/dns-query" },
+    { "Name": "腾讯", "Url": "https://doh.pub/dns-query" },
+    { "Name": "Quad9", "Url": "https://dns.quad9.net/dns-query" },
+    { "Name": "AdGuard", "Url": "https://dns.adguard-dns.com/dns-query" },
+    { "Name": "CleanBrowsing", "Url": "https://doh.cleanbrowsing.org/doh/family-filter/" },
+    { "Name": "OpenDNS", "Url": "https://doh.opendns.com/dns-query" }
+  ],
+  "Plugins": [
+    { "Game": "hk4e", "Name": "原神 Ex_M / REL Blender", "Executable": "client.exe", "ResetFiles": [ "config", "cookies.json" ] },
+    { "Game": "nap", "Name": "绝区零 Ex_M / REL Blender", "Executable": "loader.exe", "ResetFiles": [ "config", "cookies.json" ] }
+  ]
+}

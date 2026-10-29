@@ -7,9 +7,9 @@
       "chineseName": "星布谷地",
       "traditionalChineseName": "星布穀地",
       "localServers": [
-        { "server": "cn", "name": "China Server", "chineseName": "国服", "traditionalChineseName": "中國服" },
-        { "server": "global", "name": "Global Server", "chineseName": "国际服", "traditionalChineseName": "國際服" },
-        { "server": "cbt1", "name": "First Closed Beta", "chineseName": "首次内测", "traditionalChineseName": "首次內測", "beta": true }
+        { "server": "cn", "name": "China Server", "chineseName": "国服", "traditionalChineseName": "中國服", "executableName": "PetitPlanet.exe" },
+        { "server": "global", "name": "Global Server", "chineseName": "国际服", "traditionalChineseName": "國際服", "executableName": "PetitPlanet.exe" },
+        { "server": "cbt1", "name": "First Closed Beta", "chineseName": "首次内测", "traditionalChineseName": "首次內測", "beta": true, "executableName": "PetitPlanet.exe" }
       ]
     },
     {
@@ -19,16 +19,16 @@
       "chineseName": "崩坏：因缘精灵",
       "traditionalChineseName": "崩壞：因緣精靈",
       "localServers": [
-        { "server": "cn", "name": "China Server", "chineseName": "国服", "traditionalChineseName": "中國服" },
-        { "server": "global", "name": "Global Server", "chineseName": "国际服", "traditionalChineseName": "國際服" },
-        { "server": "cbt1", "name": "First Closed Beta", "chineseName": "首次内测", "traditionalChineseName": "首次內測", "beta": true }
+        { "server": "cn", "name": "China Server", "chineseName": "国服", "traditionalChineseName": "中國服", "executableName": "NexusAnima.exe" },
+        { "server": "global", "name": "Global Server", "chineseName": "国际服", "traditionalChineseName": "國際服", "executableName": "NexusAnima.exe" },
+        { "server": "cbt1", "name": "First Closed Beta", "chineseName": "首次内测", "traditionalChineseName": "首次內測", "beta": true, "executableName": "NexusAnima.exe" }
       ]
     },
     {
       "game": "nap",
       "localServers": [
-        { "server": "beta_prebeta", "name": "Pre-Beta", "chineseName": "先行服", "traditionalChineseName": "先行服", "beta": true, "executableName": "ZenlessZoneZero.exe" },
-        { "server": "beta_postbeta", "name": "Post-Beta", "chineseName": "后行服", "traditionalChineseName": "後行服", "beta": true, "executableName": "ZenlessZoneZero.exe" }
+        { "server": "beta_prebeta", "name": "Pre-Beta", "chineseName": "先行服", "traditionalChineseName": "先行服", "beta": true, "executableName": "ZZZ.exe" },
+        { "server": "beta_postbeta", "name": "Post-Beta", "chineseName": "后行服", "traditionalChineseName": "後行服", "beta": true, "executableName": "ZenlessZoneZeroBeta.exe" }
       ]
     },
     {

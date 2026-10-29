@@ -8,6 +8,7 @@ using Starward.Features.GameRecord;
 using Starward.Features.GameSetting;
 using Starward.Features.Screenshot;
 using Starward.Features.SelfQuery;
+using Starward.Features.Shade;
 using Starward.Features.Skland;
 using System.Collections.Generic;
 
@@ -76,11 +77,9 @@ internal partial class GameFeatureConfig
         {
             return None;
         }
-        if (gameBiz.Value.IsLocalOnly())
-        {
-            return new() { SupportedPages = [nameof(GameLauncherPage)] };
-        }
-        GameFeatureConfig config = gameBiz.Value.Value switch
+        GameFeatureConfig config = gameBiz.Value.IsLocalOnly()
+            ? new() { SupportedPages = [nameof(GameLauncherPage)] }
+            : gameBiz.Value.Value switch
         {
             GameBiz.bh3_cn => bh3_cn,
             GameBiz.bh3_global => bh3_global,
@@ -101,6 +100,18 @@ internal partial class GameFeatureConfig
             GameBiz.endfield_bilibili => endfield_bilibili,
             _ => gameBiz.Value.IsKnown() ? Default : None,
         };
+        if (ShadeSettings.Current.Supports(gameBiz.Value) && !config.SupportedPages.Contains(nameof(ShadePage)))
+        {
+            return new()
+            {
+                SupportedPages = [.. config.SupportedPages, nameof(ShadePage)],
+                InGameNoticesWindow = config.InGameNoticesWindow,
+                SupportHardLink = config.SupportHardLink,
+                SupportCloudGame = config.SupportCloudGame,
+                SupportGameAccountSwitcher = config.SupportGameAccountSwitcher,
+                SupportDailyNote = config.SupportDailyNote,
+            };
+        }
         return config;
     }
 

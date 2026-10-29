@@ -1,0 +1,196 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Starward.Core;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Starward.Features.Shade;
+
+public sealed class ShadeSettings
+{
+    private static readonly Lazy<ShadeSettings> _current = new(() =>
+    {
+        var value = JsonSerializer.Deserialize(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "shade.config.json")), ShadeJsonContext.Default.ShadeSettings)
+                    ?? throw new InvalidDataException("着色器参数文件为空。");
+        if (value.ReadyTimeoutSeconds <= 0 || value.NetworkTimeoutSeconds <= 0 || value.DownloadBufferBytes <= 0
+            || value.GameDetectionTimeoutSeconds <= 0 || value.GameDetectionIntervalMilliseconds <= 0
+            || string.IsNullOrWhiteSpace(value.ReadyMarker) || string.IsNullOrWhiteSpace(value.DirectX12Argument)
+            || value.SupportedGames.Length == 0 || value.Frameworks.Length != 2)
+            throw new InvalidDataException("着色器参数文件缺少协议、网络参数或双框架定义。");
+        return value;
+    });
+    public static ShadeSettings Current => _current.Value;
+    public int ReadyTimeoutSeconds { get; set; }
+    public string ReadyMarker { get; set; } = "";
+    public string DirectX12Argument { get; set; } = "";
+    public string[] SupportedGames { get; set; } = [];
+    public int NetworkTimeoutSeconds { get; set; }
+    public int DownloadBufferBytes { get; set; }
+    public int DiagnosticLogLines { get; set; }
+    public int TimeSyncIntervalSeconds { get; set; }
+    public int GameDetectionTimeoutSeconds { get; set; }
+    public int GameDetectionIntervalMilliseconds { get; set; }
+    public int MinimumReleaseMajor { get; set; }
+    public string[] ExcludedReleases { get; set; } = [];
+    public string ReleasesUrl { get; set; } = "";
+    public string EffectsUrl { get; set; } = "";
+    public string AddonsUrl { get; set; } = "";
+    public string NetworkProbeUrl { get; set; } = "";
+    public string HttpTimeUrl { get; set; } = "";
+    public string NtpHost { get; set; } = "";
+    public string ReShadeReleasesUrl { get; set; } = "";
+    public string ReShadeDownloadTemplate { get; set; } = "";
+    public string ReShadeAddonDownloadTemplate { get; set; } = "";
+    public string[] DiagnosticUrls { get; set; } = [];
+    public ShadeFramework[] Frameworks { get; set; } = [];
+    public ShadeEndpoint[] DownloadSources { get; set; } = [];
+    public ShadeEndpoint[] DohProviders { get; set; } = [];
+    public ShadePluginDefinition[] Plugins { get; set; } = [];
+    public bool Supports(GameBiz gameBiz) => Array.IndexOf(SupportedGames, gameBiz.Game) >= 0;
+}
+
+public sealed class ShadeFramework
+{
+    public string Name { get; set; } = "";
+    public string AssetKeyword { get; set; } = "";
+    public string[] ExcludeKeywords { get; set; } = [];
+}
+public sealed record ShadeEndpoint(string Name, string Url);
+public sealed record ShadePluginDefinition(string Game, string Name, string Executable, string[] ResetFiles);
+
+public enum ShadeLaunchMode { Game, InjectorOnly, CustomProcess, Photography, PhotographyOnly, ExternalStarward }
+public enum ShadePresetPolicy { Replace, Keep, Versioned }
+
+public sealed class ShadePackage
+{
+    // Schema 1 represents the original complete HoYoShade ZIP, which had no framework field.
+    public int SchemaVersion { get; set; } = 1;
+    public string Framework { get; set; } = "HoYoShade";
+    public string Id { get; set; } = "";
+    public string Version { get; set; } = "";
+    public string Source { get; set; } = "";
+    public DateTimeOffset ImportedAt { get; set; }
+    public List<ShadeComponent> Components { get; set; } = [];
+    public string DisplayName => $"{Framework} {Version} · {ImportedAt.LocalDateTime:g}";
+}
+public sealed class ShadeComponent
+{
+    public string Id { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string Version { get; set; } = "";
+    public string Source { get; set; } = "";
+    public string[] Files { get; set; } = [];
+}
+
+public sealed record ShadeProfile
+{
+    public string? Revision { get; set; }
+    public bool Enabled { get; set; }
+    public string? PackageId { get; set; }
+    public string? Preset { get; set; }
+    public string? ReShadeDll { get; set; }
+    public ShadeLaunchMode LaunchMode { get; set; }
+    public string? PluginDirectory { get; set; }
+    public string? CustomProcess { get; set; }
+    public string? ExternalStarward { get; set; }
+    public bool PopupWindow { get; set; }
+    public bool DirectX12 { get; set; }
+}
+
+public sealed class ShadeNetworkOptions
+{
+    public string DownloadSource { get; set; } = "";
+    public string? ProxyUrl { get; set; }
+    public string? DohUrl { get; set; }
+    public bool EnableEch { get; set; }
+    public string? CurlPath { get; set; }
+    public bool CheckUpdatesOnOpen { get; set; }
+    public bool IncludePreviewUpdates { get; set; }
+    public bool CheckHoYoShadeUpdates { get; set; } = true;
+    public bool CheckOpenHoYoShadeUpdates { get; set; } = true;
+}
+
+public sealed record ShadePreset(string RelativePath)
+{
+    public string DisplayName => RelativePath.StartsWith("session/", StringComparison.Ordinal)
+        ? "历史会话 · " + RelativePath[8..] : Path.GetFileNameWithoutExtension(RelativePath);
+}
+public sealed class ShadeGameBackup
+{
+    public string Id { get; set; } = "";
+    public string GameBiz { get; set; } = "";
+    public string Target { get; set; } = "";
+    public bool Existed { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public string DisplayName => CreatedAt.LocalDateTime.ToString("g");
+}
+public sealed class ShadeRelease
+{
+    [JsonPropertyName("tag_name")] public string Tag { get; set; } = "";
+    [JsonPropertyName("prerelease")] public bool Preview { get; set; }
+    [JsonPropertyName("draft")] public bool Draft { get; set; }
+    [JsonPropertyName("published_at")] public DateTimeOffset PublishedAt { get; set; }
+    [JsonPropertyName("assets")] public List<ShadeReleaseAsset> Assets { get; set; } = [];
+    public string DisplayName => Tag + (Preview ? " · 预览版" : " · 正式版");
+}
+public sealed class ShadeReleaseAsset
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("browser_download_url")] public string Url { get; set; } = "";
+}
+public sealed class ShadeCatalogItem : ObservableObject
+{
+    public string Id { get; init; } = "";
+    public string Kind { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Description { get; init; } = "";
+    public string Url { get; init; } = "";
+    public string RepositoryUrl { get; init; } = "";
+    public string InstallPath { get; init; } = "";
+    public string TextureInstallPath { get; init; } = "";
+    public string EffectInstallPath { get; init; } = "";
+    public string[] DeniedEffects { get; init; } = [];
+    public string[] EffectFiles { get; init; } = [];
+    public string[] SelectedEffects { get; set; } = [];
+    public bool Required { get; init; }
+    public bool Enabled { get; init; }
+    public bool CanDownload => !string.IsNullOrWhiteSpace(Url);
+    public bool IncludeInFullInstall => CanDownload && (Kind == "Effect" || Enabled);
+    public bool Basic { get; init; }
+    public bool Selected { get; set { if (CanDownload && (!Required || value)) SetProperty(ref field, value); } }
+    public bool CanChange => CanDownload && !Required;
+}
+public sealed class ShadeTransfer
+{
+    public string Url { get; set; } = "";
+    public string File { get; set; } = "";
+    public string? Validator { get; set; }
+}
+public sealed record ShadeProgress(string Message, long Received = 0, long? Total = null, double BytesPerSecond = 0)
+{
+    public double Percent => Total > 0 ? Math.Clamp(100d * Received / Total.Value, 0, 100) : 0;
+    public string Detail => Total > 0 ? $"{Received / 1048576d:F1} / {Total / 1048576d:F1} MB · {BytesPerSecond / 1048576d:F1} MB/s" : Message;
+}
+public sealed record ShadeLaunchOption(ShadeLaunchMode Mode, string Name);
+public sealed record ShadePolicyOption(ShadePresetPolicy Policy, string Name);
+public sealed record ShadeSourceLatency(string Name, long Milliseconds, string Result);
+public sealed record ShadeTimeResult(DateTimeOffset NetworkTime, TimeSpan Offset, string Source);
+internal sealed record ShadeLaunchSession(string GameBiz, string PackageId, string Runtime, ShadeGameBackup? Backup,
+    string PresetReference, DateTime PresetWrittenAt, DateTimeOffset CreatedAt);
+internal sealed record ShadeLaunchResult(Process? StartedProcess, ShadeLaunchSession? Session, bool DirectGame, bool WaitingForTarget);
+public sealed record ShadeScreenshotDirectoryMessage(GameBiz GameBiz, string Directory);
+
+[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSerializable(typeof(ShadeSettings))]
+[JsonSerializable(typeof(ShadePackage))]
+[JsonSerializable(typeof(ShadeProfile))]
+[JsonSerializable(typeof(ShadeGameBackup))]
+[JsonSerializable(typeof(ShadeNetworkOptions))]
+[JsonSerializable(typeof(ShadeTransfer))]
+[JsonSerializable(typeof(ShadeLaunchSession))]
+[JsonSerializable(typeof(List<ShadeRelease>))]
+internal partial class ShadeJsonContext : JsonSerializerContext { }
+internal sealed class ShadeLaunchException(string message, Exception? innerException = null) : Exception(message, innerException) { }

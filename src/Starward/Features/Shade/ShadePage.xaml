@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<sf:PageBase x:Class="Starward.Features.Shade.ShadePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Starward.Features.Shade"
+             xmlns:sf="using:Starward.Frameworks" x:DefaultBindMode="OneWay">
+    <Page.Resources>
+        <Style x:Key="ShadeCard" TargetType="Border">
+            <Setter Property="Padding" Value="20" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style x:Key="ShadeHelp" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </Page.Resources>
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="44" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
+        <TextBlock Margin="24,0" VerticalAlignment="Center" FontSize="20" FontWeight="Bold" Text="着色器" />
+        <StackPanel Margin="24,0" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+            <Button Command="{x:Bind StopAutomaticTimeCommand}" Content="停止定时校时" Visibility="{x:Bind AutomaticTime, Converter={StaticResource BoolToVisibilityConverter}}" />
+            <Button Command="{x:Bind CancelCommand}" Content="取消当前任务" Visibility="{x:Bind IsBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
+        </StackPanel>
+        <InfoBar Grid.Row="1" Margin="24,8" IsOpen="{x:Bind HasStatus}" IsClosable="False" Severity="{x:Bind StatusSeverity}" Message="{x:Bind StatusText}" />
+        <StackPanel Grid.Row="2" Margin="24,0,24,8" Spacing="4" Visibility="{x:Bind IsBusy, Converter={StaticResource BoolToVisibilityConverter}}">
+            <ProgressBar IsIndeterminate="{x:Bind IsProgressIndeterminate}" Value="{x:Bind ProgressValue}" />
+            <TextBlock Style="{StaticResource ShadeHelp}" Text="{x:Bind ProgressText}" />
+        </StackPanel>
+        <Pivot Grid.Row="3" IsEnabled="{x:Bind IsIdle}">
+            <PivotItem Header="安装与更新">
+                <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,12,24,24" Spacing="16">
+                        <Border Style="{StaticResource ShadeCard}" Visibility="{x:Bind IsFirstSetup, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="24" FontWeight="SemiBold" Text="欢迎使用 HoYoShade" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="为当前游戏准备着色器框架。可以一键安装稳定框架、全部效果包与已启用 Addon，也可以选择版本和组件；安装完成后选择预设并保存启动方式。" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="框架与版本" />
+                                <ComboBox Header="框架" DisplayMemberPath="Name" ItemsSource="{x:Bind Frameworks}" SelectedItem="{x:Bind SelectedFramework, Mode=TwoWay}" MinWidth="220" />
+                                <Button Command="{x:Bind QuickSetupCommand}" Style="{ThemeResource AccentButtonStyle}" Content="一键安装所选框架及全量组件" />
+                                <CheckBox Content="包含预览版本" IsChecked="{x:Bind ShowPreview, Mode=TwoWay}" />
+                                <Button Command="{x:Bind RefreshReleasesCommand}" Content="查询在线版本" />
+                                <ComboBox Header="在线版本" DisplayMemberPath="DisplayName" ItemsSource="{x:Bind Releases}" SelectedItem="{x:Bind SelectedRelease, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                                <ComboBox Header="更新时的预设处理" DisplayMemberPath="Name" ItemsSource="{x:Bind PresetPolicies}" SelectedItem="{x:Bind SelectedPolicy, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                                <Button Command="{x:Bind InstallReleaseCommand}" Content="下载并安装所选版本" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="每次安装发布为新版本，旧框架和用户预设保留。下载可取消；再次安装相同版本将继续支持续传的下载任务。" />
+                                <TextBox Header="本地组件版本" Text="{x:Bind ImportVersion, Mode=TwoWay}" PlaceholderText="填写ZIP中的框架版本" />
+                                <Button Command="{x:Bind ImportPackageCommand}" Content="导入本地框架 ZIP" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="已安装状态" />
+                                <ComboBox Header="选择管理版本" DisplayMemberPath="DisplayName" ItemsSource="{x:Bind Packages}" SelectedItem="{x:Bind SelectedPackage, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="{x:Bind PackageStatus}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind OpenFolderCommand}" Content="打开管理目录" />
+                                    <Button Command="{x:Bind RemovePackageCommand}" Content="卸载所选版本" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="正在被区服配置引用的版本需先解绑。组件文件大小和 ReShade 版本按本地文件读取。" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+            <PivotItem Header="效果与预设">
+                <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,12,24,24" Spacing="16">
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="效果包与 Addon" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="安装目标为“安装与更新”中选择的版本；组件变更会创建新版本。必需包保持选中，单包可进一步选择效果文件。" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind LoadCatalogCommand}" Content="获取组件清单" />
+                                    <Button Command="{x:Bind SelectBasicComponentsCommand}" Content="基础选择" />
+                                    <Button Command="{x:Bind SelectAllComponentsCommand}" Content="全量选择" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{x:Bind Catalog}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="local:ShadeCatalogItem">
+                                            <Grid Padding="0,8" ColumnSpacing="12" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                <StackPanel Spacing="4">
+                                                    <CheckBox Content="{x:Bind Name}" IsChecked="{x:Bind Selected, Mode=TwoWay}" IsEnabled="{x:Bind CanChange}" />
+                                                    <TextBlock FontSize="12" Style="{StaticResource ShadeHelp}" Text="{x:Bind Description}" />
+                                                    <TextBlock FontSize="12" Style="{StaticResource ShadeHelp}" Text="{x:Bind Kind}" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" VerticalAlignment="Center" Click="Button_SelectEffects_Click" Content="效果文件" Tag="{x:Bind}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <CheckBox Content="同时安装到两个框架（另一框架使用最近安装的版本）" IsChecked="{x:Bind InstallToBothFrameworks, Mode=TwoWay}" />
+                                <Button Command="{x:Bind InstallComponentsCommand}" Style="{ThemeResource AccentButtonStyle}" Content="安装选中的组件" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind ImportEffectsCommand}" Content="导入资源 ZIP" />
+                                    <Button Command="{x:Bind ImportEffectFolderCommand}" Content="导入资源目录" />
+                                    <Button Command="{x:Bind RemoveEffectsCommand}" Content="移除效果组件" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="当前游戏预设" />
+                                <ComboBox Header="预设" DisplayMemberPath="DisplayName" ItemsSource="{x:Bind Presets}" SelectedItem="{x:Bind SelectedPreset, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind ImportPresetCommand}" Content="导入 INI" />
+                                    <Button Command="{x:Bind EditPresetCommand}" Content="编辑预设副本" />
+                                    <Button Command="{x:Bind RefreshPresetsCommand}" Content="刷新历史会话" />
+                                </StackPanel>
+                                <Button Command="{x:Bind ImportCurrentPresetCommand}" Content="恢复最近会话当前预设" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="预设绑定在“启动与插件”中保存。历史会话中的另存 INI 可直接选择；组件和历史预设在下次启动或编辑时生成用户副本。应用提前退出后，可恢复最近会话的当前预设；外部另存文件同样按当前 PresetPath 读取。" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="ReShade" />
+                                <Button Command="{x:Bind GetReShadeVersionsCommand}" Content="查询 ReShade 版本" />
+                                <ComboBox Header="下载版本" ItemsSource="{x:Bind ReShadeVersions}" SelectedItem="{x:Bind ReShadeVersion, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                                <CheckBox Content="完整 Addon 支持版" IsChecked="{x:Bind ReShadeAddon, Mode=TwoWay}" />
+                                <Button Command="{x:Bind DownloadReShadeCommand}" Content="下载并提取 DLL" />
+                                <TextBox Header="当前自选 DLL" Text="{x:Bind ReShadeDll}" IsReadOnly="True" PlaceholderText="使用组件自带版本" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind SelectReShadeCommand}" Content="选择本地 DLL" />
+                                    <Button Command="{x:Bind UsePackagedReShadeCommand}" Content="恢复组件 DLL" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+            <PivotItem Header="启动与插件">
+                <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,12,24,24" Spacing="16">
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="当前区服启动配置" />
+                                <ToggleSwitch Header="从启动页启用联动" IsOn="{x:Bind EnableForGame, Mode=TwoWay}" />
+                                <ComboBox Header="启动方式" DisplayMemberPath="Name" ItemsSource="{x:Bind LaunchOptions}" SelectedItem="{x:Bind SelectedLaunch, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                                <TextBox Header="自定义目标进程" PlaceholderText="例如 Game.exe，只填进程名" Text="{x:Bind CustomProcess, Mode=TwoWay}" />
+                                <TextBox Header="外部 Starward" IsReadOnly="True" Text="{x:Bind ExternalStarward}" />
+                                <Button Command="{x:Bind SelectExternalCommand}" Content="选择其他 Starward.exe" />
+                                <CheckBox Content="直接启动游戏使用无边框窗口参数" IsChecked="{x:Bind PopupWindow, Mode=TwoWay}" />
+                                <CheckBox Content="直接启动游戏使用 DirectX 12 参数" IsChecked="{x:Bind DirectX12, Mode=TwoWay}" />
+                                <InfoBar IsOpen="True" IsClosable="False" Severity="Warning" Title="第三方运行时副作用" Message="启动前逐次确认。注入器可能终止同名进程、改写游戏 ReShade.ini、清理旧 DLL/addon/着色器并修改 DLL 权限。自动恢复仅覆盖 INI。" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind SaveCommand}" Style="{ThemeResource AccentButtonStyle}" Content="保存当前游戏配置" />
+                                    <Button Command="{x:Bind ReloadProfileCommand}" Content="放弃编辑并重新载入" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="摄影插件" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="原神使用 client.exe，绝区零使用 loader.exe，仅支持非 Beta 客户端。插件由用户提供；仅摄影插件模式由插件自管，不生成着色器会话。独立注入与自定义进程等待用户启动目标，状态及效果结果见日志。绑定后保存当前区服配置。" />
+                                <TextBox Header="插件目录" Text="{x:Bind PluginDirectory}" IsReadOnly="True" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind BindPluginCommand}" Content="绑定目录" />
+                                    <Button Command="{x:Bind OpenPluginCommand}" Content="打开目录" />
+                                    <Button Command="{x:Bind UnbindPluginCommand}" Content="解除绑定" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+            <PivotItem Header="诊断与修复">
+                <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,12,24,24" Spacing="16">
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="诊断报告" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind BuildReportCommand}" Content="生成本地诊断" />
+                                    <Button Command="{x:Bind BuildNetworkReportCommand}" Content="加入网络诊断" />
+                                    <Button Command="{x:Bind CopyReportCommand}" Content="复制报告" />
+                                    <Button Command="{x:Bind ExportReportCommand}" Content="导出 ZIP" />
+                                </StackPanel>
+                                <TextBox Text="{x:Bind Report}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="200" MaxHeight="480" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="报告及日志可能包含路径、IP和账号相关信息；分享前请检查。" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="插件与运行配置修复" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind RepairPluginCommand}" CommandParameter="config" Content="清理插件 config" />
+                                    <Button Command="{x:Bind RepairPluginCommand}" CommandParameter="cookies.json" Content="清理插件 Cookie" />
+                                    <Button Command="{x:Bind ResetRuntimeCommand}" Content="重置运行副本 INI" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="删除或重置前分别确认，清理Cookie可能使插件退出登录。" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="系统校时" />
+                                <CheckBox Content="使用 NTP（关闭时使用 HTTP 时间）" IsChecked="{x:Bind UseNtp, Mode=TwoWay}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind QueryTimeCommand}" Content="仅查询偏差" />
+                                    <Button Command="{x:Bind SyncTimeCommand}" Content="手动校时" />
+                                    <Button Command="{x:Bind StartAutomaticTimeCommand}" Content="开启页面内定时校时" IsEnabled="{x:Bind CanStartAutomaticTime}" />
+                                    <Button Command="{x:Bind StopAutomaticTimeCommand}" Content="停止校时" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="{x:Bind TimeStatus}" />
+                                <CheckBox Content="定时校时运行中" IsEnabled="False" IsChecked="{x:Bind AutomaticTime}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+            <PivotItem Header="网络">
+                <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,12,24,24" Spacing="16">
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="模块网络与更新" />
+                                <CheckBox Content="应用启动时检查框架更新，打开此页时查询版本" IsChecked="{x:Bind CheckUpdatesOnOpen, Mode=TwoWay}" />
+                                <CheckBox Content="自动检查 HoYoShade" IsChecked="{x:Bind CheckHoYoShadeUpdates, Mode=TwoWay}" />
+                                <CheckBox Content="自动检查 OpenHoYoShade" IsChecked="{x:Bind CheckOpenHoYoShadeUpdates, Mode=TwoWay}" />
+                                <CheckBox Content="检查时包含预览版本（与安装页共用）" IsChecked="{x:Bind ShowPreview, Mode=TwoWay}" />
+                                <ComboBox Header="预置下载源" DisplayMemberPath="Name" ItemsSource="{x:Bind Sources}" SelectedItem="{x:Bind SelectedSource, Mode=TwoWay}" />
+                                <Button Command="{x:Bind ApplySourceCommand}" Content="使用所选下载源" />
+                                <TextBox Header="下载代理前缀（空白为官方直连）" Text="{x:Bind DownloadSource, Mode=TwoWay}" />
+                                <TextBox Header="HTTP / HTTPS 代理 URL（空白跟随系统）" Text="{x:Bind ProxyUrl, Mode=TwoWay}" />
+                                <ComboBox Header="预置 DoH" DisplayMemberPath="Name" ItemsSource="{x:Bind DohProviders}" SelectedItem="{x:Bind SelectedDoh, Mode=TwoWay}" />
+                                <Button Command="{x:Bind ApplyDohCommand}" Content="使用所选 DoH" />
+                                <TextBox Header="DoH 地址（空白使用系统 DNS）" Text="{x:Bind DohUrl, Mode=TwoWay}" />
+                                <CheckBox Content="使用 ECH curl 传输" IsChecked="{x:Bind EnableEch, Mode=TwoWay}" />
+                                <TextBox Header="支持 ECH 的 curl.exe" Text="{x:Bind CurlPath}" IsReadOnly="True" />
+                                <Button Command="{x:Bind SelectCurlCommand}" Content="选择 curl.exe" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="选项仅作用于着色器模块，系统DNS/代理保持原样。ECH需用户提供支持 --ech 的curl，能力不匹配会报告错误。标准传输的显式代理与本地DoH分别选择。" />
+                                <Button Command="{x:Bind SaveNetworkCommand}" Style="{ThemeResource AccentButtonStyle}" Content="保存模块网络选项" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind ProbeNetworkCommand}" Content="延迟与网络状态" />
+                                    <Button Command="{x:Bind ProbeSourcesCommand}" Content="检查下载源延迟" />
+                                </StackPanel>
+                                <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource ShadeHelp}" Text="{x:Bind NetworkStatus}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+            <PivotItem Header="备份">
+                <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,12,24,24" Spacing="16">
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="管理目录与游戏配置" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind ExportBackupCommand}" Content="导出管理目录 ZIP" />
+                                    <Button Command="{x:Bind RestoreBackupCommand}" Content="恢复管理目录 ZIP" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="恢复保留原目录副本并关闭联动；此备份包含纳管组件、网络设置、预设与DLL，分享前检查内容。" />
+                                <ComboBox Header="游戏 ReShade.ini 自动备份" DisplayMemberPath="DisplayName" ItemsSource="{x:Bind GameBackups}" SelectedItem="{x:Bind SelectedBackup, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                                <Button Command="{x:Bind RestoreGameConfigCommand}" Content="恢复所选游戏配置" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="{x:Bind StoragePath}" />
+                                <Button Command="{x:Bind OpenFolderCommand}" Content="打开管理目录" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Style="{StaticResource ShadeHelp}" Text="工作流参考 HoYoShade-Hub（MIT，DuolaD）。运行时、ReShade、效果、字体和插件遵循各自许可证与游戏服务条款。" />
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+        </Pivot>
+    </Grid>
+</sf:PageBase>

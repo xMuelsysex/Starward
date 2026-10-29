@@ -1,6 +1,8 @@
 // 文件说明：ScreenshotPage 页面的代码后置，负责数据加载、事件处理和界面状态同步。
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Starward.Features.Shade;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -71,14 +73,21 @@ public sealed partial class ScreenshotPage : PageBase
 
     protected override async void OnLoaded()
     {
+        _isActive = true;
+        WeakReferenceMessenger.Default.Register<ShadeScreenshotDirectoryMessage>(this, (recipient, message) =>
+        {
+            if (message.GameBiz == CurrentGameBiz) DispatcherQueue.TryEnqueue(() => AddShadeDirectory(message.Directory));
+        });
         await Task.Delay(16);
-        Initialize();
+        if (_isActive) Initialize();
     }
 
 
 
     protected override void OnUnloaded()
     {
+        _isActive = false;
+        WeakReferenceMessenger.Default.Unregister<ShadeScreenshotDirectoryMessage>(this);
         try
         {
             foreach (var item in _watchers)
@@ -112,11 +121,13 @@ public sealed partial class ScreenshotPage : PageBase
     public string SelectCountText { get; set => SetProperty(ref field, value); }
 
 
+    private bool _isActive;
+
     private List<FileSystemWatcher> _watchers = new();
 
     private List<ScreenshotFolder> _folders = new();
 
-    private Dictionary<string, ScreenshotItem> _screenshotDict = new();
+    private Dictionary<string, ScreenshotItem> _screenshotDict = new(StringComparer.OrdinalIgnoreCase);
 
     private ObservableCollection<ScreenshotItem>? _screenshotItems;
 
@@ -133,6 +144,7 @@ public sealed partial class ScreenshotPage : PageBase
             {
                 item.Dispose();
             }
+            _watchers.Clear();
             _folders.Clear();
             _screenshotDict.Clear();
             ScreenshotGroups = null!;
@@ -178,14 +190,21 @@ public sealed partial class ScreenshotPage : PageBase
                 }
             }
 
+            foreach (string folder in AppConfig.GetService<Starward.Features.Shade.ShadeService>().GetScreenshotDirectories(CurrentGameBiz))
+            {
+                if (_folders.Any(item => item.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase))) continue;
+                _watchers.Add(CreateFileSystemWatcher(folder));
+                _folders.Add(new(folder));
+            }
+
             List<ScreenshotItem> screenshots = new();
             foreach (var folderItem in _folders)
             {
                 var files = Directory.GetFiles(folderItem.Folder);
                 foreach (var file in files)
                 {
-                    string name = Path.GetFileName(file);
-                    if (_screenshotDict.ContainsKey(name))
+                    string path = Path.GetFullPath(file);
+                    if (_screenshotDict.ContainsKey(path))
                     {
                         continue;
                     }
@@ -194,7 +213,7 @@ public sealed partial class ScreenshotPage : PageBase
                     {
                         var item = new ScreenshotItem(file);
                         screenshots.Add(item);
-                        _screenshotDict[name] = item;
+                        _screenshotDict[path] = item;
                     }
                 }
             }
@@ -255,6 +274,15 @@ public sealed partial class ScreenshotPage : PageBase
     }
 
 
+    private void AddShadeDirectory(string folder)
+    {
+        if (!_isActive || _screenshotItems is null || _folders.Any(item => item.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase))) return;
+        _folders.Add(new(folder));
+        _watchers.Add(CreateFileSystemWatcher(folder));
+        foreach (string file in Directory.EnumerateFiles(folder))
+            if (ScreenshotHelper.IsSupportedExtension(file)) FileSystemWatcher_Created(this, new FileSystemEventArgs(WatcherChangeTypes.Created, folder, Path.GetFileName(file)));
+    }
+
     private FileSystemWatcher CreateFileSystemWatcher(string folder)
     {
         var watcher = new FileSystemWatcher(folder);
@@ -276,16 +304,18 @@ public sealed partial class ScreenshotPage : PageBase
         {
             if (e.ChangeType == WatcherChangeTypes.Created)
             {
-                string name = Path.GetFileName(e.FullPath);
-                if (_screenshotDict.ContainsKey(name))
+                if (!_isActive) return;
+                string path = Path.GetFullPath(e.FullPath);
+                if (_screenshotDict.ContainsKey(path))
                 {
                     return;
                 }
                 if (ScreenshotHelper.IsSupportedExtension(e.FullPath) && File.Exists(e.FullPath))
                 {
                     await ScreenshotHelper.WaitForFileReleaseAsync(e.FullPath, CancellationToken.None);
+                    if (!_isActive) return;
                     var item = new ScreenshotItem(e.FullPath);
-                    _screenshotDict[name] = item;
+                    _screenshotDict[path] = item;
                     DispatcherQueue.TryEnqueue(() =>
                     {
                         ScreenshotGroups ??= new();
@@ -316,8 +346,9 @@ public sealed partial class ScreenshotPage : PageBase
     {
         try
         {
-            string name = Path.GetFileName(e.FullPath);
-            if (_screenshotDict.TryGetValue(name, out ScreenshotItem? item))
+            if (!_isActive) return;
+            string path = Path.GetFullPath(e.FullPath);
+            if (_screenshotDict.TryGetValue(path, out ScreenshotItem? item))
             {
                 if (e.FullPath == item.FilePath)
                 {
@@ -325,7 +356,7 @@ public sealed partial class ScreenshotPage : PageBase
                     {
                         if (group.Contains(item))
                         {
-                            _screenshotDict.Remove(item.Name);
+                            _screenshotDict.Remove(path);
                             DispatcherQueue.TryEnqueue(() =>
                             {
                                 _screenshotItems?.Remove(item);
@@ -660,7 +691,7 @@ public sealed partial class ScreenshotPage : PageBase
                     {
                         if (group.Remove(item))
                         {
-                            _screenshotDict.Remove(item.FileName);
+                            _screenshotDict.Remove(Path.GetFullPath(item.FilePath));
                             if (group.Count == 0)
                             {
                                 ScreenshotGroups.Remove(group);
@@ -681,7 +712,7 @@ public sealed partial class ScreenshotPage : PageBase
                 {
                     if (group.Remove(item))
                     {
-                        _screenshotDict.Remove(item.FileName);
+                        _screenshotDict.Remove(Path.GetFullPath(item.FilePath));
                         if (group.Count == 0)
                         {
                             ScreenshotGroups.Remove(group);
