@@ -1,0 +1,56 @@
+{
+  "games": [
+    {
+      "game": "hyg",
+      "aliases": ["pp"],
+      "name": "Petit Planet",
+      "chineseName": "星布谷地",
+      "traditionalChineseName": "星布穀地",
+      "localServers": [
+        { "server": "cn", "name": "China Server", "chineseName": "国服", "traditionalChineseName": "中國服" },
+        { "server": "global", "name": "Global Server", "chineseName": "国际服", "traditionalChineseName": "國際服" },
+        { "server": "cbt1", "name": "First Closed Beta", "chineseName": "首次内测", "traditionalChineseName": "首次內測", "beta": true }
+      ]
+    },
+    {
+      "game": "abc",
+      "aliases": ["hna"],
+      "name": "Honkai: Nexus Anima",
+      "chineseName": "崩坏：因缘精灵",
+      "traditionalChineseName": "崩壞：因緣精靈",
+      "localServers": [
+        { "server": "cn", "name": "China Server", "chineseName": "国服", "traditionalChineseName": "中國服" },
+        { "server": "global", "name": "Global Server", "chineseName": "国际服", "traditionalChineseName": "國際服" },
+        { "server": "cbt1", "name": "First Closed Beta", "chineseName": "首次内测", "traditionalChineseName": "首次內測", "beta": true }
+      ]
+    },
+    {
+      "game": "nap",
+      "localServers": [
+        { "server": "beta_prebeta", "name": "Pre-Beta", "chineseName": "先行服", "traditionalChineseName": "先行服", "beta": true, "executableName": "ZenlessZoneZero.exe" },
+        { "server": "beta_postbeta", "name": "Post-Beta", "chineseName": "后行服", "traditionalChineseName": "後行服", "beta": true, "executableName": "ZenlessZoneZero.exe" }
+      ]
+    },
+    {
+      "game": "hkrpg",
+      "localServers": [
+        { "server": "beta", "name": "Beta Server", "chineseName": "内测服", "traditionalChineseName": "內測服", "beta": true, "executableName": "StarRail.exe" }
+      ]
+    },
+    {
+      "game": "hk4e",
+      "localServers": [
+        { "server": "cn_beta", "name": "China Beta", "chineseName": "国服内测", "traditionalChineseName": "中國服內測", "beta": true, "executableName": "YuanShen.exe" },
+        { "server": "os_beta", "name": "Global Beta", "chineseName": "国际服内测", "traditionalChineseName": "國際服內測", "beta": true, "executableName": "GenshinImpact.exe" }
+      ]
+    },
+    {
+      "game": "bh3",
+      "localServers": [
+        { "server": "beta", "name": "Beta Server", "chineseName": "内测服", "traditionalChineseName": "內測服", "beta": true, "executableName": "BH3.exe" }
+      ]
+    },
+    { "game": "arknights" },
+    { "game": "endfield" }
+  ]
+}

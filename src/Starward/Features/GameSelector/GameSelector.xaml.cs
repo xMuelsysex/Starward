@@ -200,7 +200,7 @@ public sealed partial class GameSelector : UserControl
                 if (GameBiz.TryParse(str, out GameBiz biz) && IsSelectableGameBiz(biz))
                 {
                     // 已知的 GameBiz
-                    GameBizIcons.Add(new GameBizIcon(biz));
+                    GameBizIcons.Add(new GameBizIcon(biz, FindPresentation(gameInfos, biz)));
                 }
                 else if (IsSelectableGameBiz(biz) && gameInfos.FirstOrDefault(x => x.GameBiz == biz) is GameInfo info)
                 {
@@ -219,7 +219,7 @@ public sealed partial class GameSelector : UserControl
             }
             else if (lastSelectedGameBiz.IsKnown() && IsSelectableGameBiz(lastSelectedGameBiz))
             {
-                CurrentGameBizIcon = new GameBizIcon(lastSelectedGameBiz);
+                CurrentGameBizIcon = new GameBizIcon(lastSelectedGameBiz, FindPresentation(gameInfos, lastSelectedGameBiz));
                 CurrentGameBizIcon.IsSelected = true;
                 CurrentGameBiz = lastSelectedGameBiz;
             }
@@ -582,6 +582,34 @@ public sealed partial class GameSelector : UserControl
     public List<GameBizDisplay> GameBizDisplays { get; set => SetProperty(ref field, value); }
 
 
+    public bool ShowBetaServers
+    {
+        get => AppConfig.ShowBetaServers;
+        set
+        {
+            if (value == AppConfig.ShowBetaServers)
+            {
+                return;
+            }
+            AppConfig.ShowBetaServers = value;
+            OnPropertyChanged();
+            InitializeGameServerArea(GetCachedGameInfos());
+            InitializeInstalledGamesCommand.Execute(null);
+        }
+    }
+
+
+    private static string GetGameFamily(GameBiz gameBiz) => GameSelectorCatalog.Current.FindGame(gameBiz)?.Game ?? gameBiz.Game;
+
+
+    private static GameInfo? FindPresentation(List<GameInfo> gameInfos, GameBiz gameBiz)
+    {
+        string family = GetGameFamily(gameBiz);
+        string server = LanguageUtil.FilterLanguage(CultureInfo.CurrentUICulture.Name) is "zh-cn" ? "cn" : "global";
+        return gameInfos.FirstOrDefault(x => x.GameBiz == gameBiz)
+            ?? gameInfos.FirstOrDefault(x => GetGameFamily(x.GameBiz) == family && x.GameBiz.Server == server)
+            ?? gameInfos.FirstOrDefault(x => GetGameFamily(x.GameBiz) == family);
+    }
 
 
     /// <summary>
@@ -589,64 +617,46 @@ public sealed partial class GameSelector : UserControl
     /// </summary>
     private void InitializeGameServerArea(List<GameInfo> gameInfos)
     {
-        try
+        var catalog = GameSelectorCatalog.Current;
+        var games = catalog.Games.Select(x => x.Game)
+            .Concat(gameInfos.Where(x => IsSelectableGameBiz(x.GameBiz)).Select(x => GetGameFamily(x.GameBiz)))
+            .Distinct();
+        var list = new List<GameBizDisplay>();
+        string preferredServer = LanguageUtil.FilterLanguage(CultureInfo.CurrentUICulture.Name) is "zh-cn" ? "cn" : "global";
+
+        foreach (string game in games)
         {
-            var list = new List<GameBizDisplay>();
-
-            if (LanguageUtil.FilterLanguage(CultureInfo.CurrentUICulture.Name) is "zh-cn")
+            var entry = catalog.FindGame(game);
+            GameBiz preferredBiz = game + "_" + preferredServer;
+            GameInfo? presentation = FindPresentation(gameInfos, preferredBiz);
+            var serverBizs = new[] { "cn", "global", "bilibili" }.Select(x => (GameBiz)(game + "_" + x))
+                .Concat(gameInfos.Where(x => GetGameFamily(x.GameBiz) == game)
+                    .Select(x => (GameBiz)(game + "_" + x.GameBiz.Server)))
+                .Concat(entry?.LocalServers.Select(x => (GameBiz)(game + "_" + x.Server)) ?? [])
+                .Distinct()
+                .Where(x => IsSelectableGameBiz(x)
+                    && (x.IsKnown() || gameInfos.Any(info => info.GameBiz == x))
+                    && (ShowBetaServers || !x.IsBetaServer()))
+                .ToList();
+            if (serverBizs.Count == 0)
             {
-                // 当前语言为简体中文时，游戏信息显示从中国官服获取的内容
-                foreach (var info in gameInfos)
-                {
-                    if (info.GameBiz.IsChinaServer() && !info.IsBilibiliServer() && IsSelectableGameBiz(info.GameBiz))
-                    {
-                        list.Add(new GameBizDisplay { GameBiz = info.GameBiz, GameInfo = info });
-                    }
-                }
+                continue;
             }
-            else
+            var item = new GameBizDisplay
             {
-                // 当前语言不为简体中文时，游戏信息显示从国际服获取的内容
-                foreach (var info in gameInfos)
-                {
-                    if (info.GameBiz.IsGlobalServer() && IsSelectableGameBiz(info.GameBiz))
-                    {
-                        list.Add(new GameBizDisplay { GameBiz = info.GameBiz, GameInfo = info });
-                    }
-                }
-            }
-
-            list.Add(new GameBizDisplay { GameBiz = GameBiz.arknights_cn });
-            list.Add(new GameBizDisplay { GameBiz = GameBiz.endfield_cn });
-
-            // 分类每个游戏的服务器信息
-            foreach (var item in list)
+                GameBiz = serverBizs.Contains(preferredBiz) ? preferredBiz : serverBizs[0],
+                GameInfo = presentation,
+            };
+            foreach (GameBiz biz in serverBizs)
             {
-                string game = item.GameBiz.Game;
-                foreach (string suffix in (string[])["_cn", "_global", "_bilibili"])
+                item.Servers.Add(new GameBizIcon(biz, FindPresentation(gameInfos, biz))
                 {
-                    GameBiz biz = game + suffix;
-                    if (biz.IsKnown() && IsSelectableGameBiz(biz))
-                    {
-                        var server = new GameBizIcon(biz)
-                        {
-                            IsPinned = GameBizIcons.Any(x => x.GameBiz == biz),
-                        };
-                        item.Servers.Add(server);
-                    }
-                    else if (IsSelectableGameBiz(biz) && gameInfos.FirstOrDefault(x => x.GameBiz == biz) is GameInfo info)
-                    {
-                        var server = new GameBizIcon(info)
-                        {
-                            IsPinned = GameBizIcons.Any(x => x.GameBiz == biz),
-                        };
-                        item.Servers.Add(server);
-                    }
-                }
+                    IsPinned = GameBizIcons.Any(x => x.GameBiz == biz),
+                });
             }
-            GameBizDisplays = new(list);
+            list.Add(item);
         }
-        catch { }
+        GameBizDisplays = list;
     }
 
 
@@ -661,17 +671,9 @@ public sealed partial class GameSelector : UserControl
         {
             List<GameInfo> gameInfos = await _hoyoplayService.UpdateGameInfoListAsync();
             InitializeGameServerArea(gameInfos);
-            foreach (GameBizIcon icon in GameBizIcons)
+            foreach (GameBizIcon icon in GameBizIcons.Append(CurrentGameBizIcon).OfType<GameBizIcon>().Distinct())
             {
-                if (icon.GameBiz.IsKnown())
-                {
-                    icon.UpdateInfo();
-                }
-                else if (icon.GameId is not null)
-                {
-                    GameInfo info = await _hoyoplayService.GetGameInfoAsync(icon.GameId);
-                    icon.UpdateInfo(info);
-                }
+                icon.UpdateInfo(FindPresentation(gameInfos, icon.GameBiz));
             }
             await InitializeInstalledGamesCommand.ExecuteAsync(null);
         }
@@ -1016,7 +1018,8 @@ public sealed partial class GameSelector : UserControl
     private static bool TryGetCustomLaunchPath(GameBiz gameBiz, out string? customLaunchPath)
     {
         customLaunchPath = null;
-        if (!GameLauncherService.IsHypergryphGame(gameBiz) || !AppConfig.GetEnableCustomLaunch(gameBiz))
+        if (!(GameLauncherService.IsHypergryphGame(gameBiz) || gameBiz.IsLocalOnly())
+            || !AppConfig.GetEnableCustomLaunch(gameBiz))
         {
             return false;
         }

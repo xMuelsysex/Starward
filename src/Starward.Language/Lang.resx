@@ -1922,6 +1922,9 @@ Do you accept the risk and continue to use it?</value>
   <data name="GameLauncherSettingDialog_UseVersionPoster" xml:space="preserve">
     <value>Use Version Poster</value>
   </data>
+  <data name="GameSelector_ShowBetaServers" xml:space="preserve">
+    <value>Show Beta Servers</value>
+  </data>
   <data name="GameSelector_ActualSizeOfInstalledGames" xml:space="preserve">
     <value>Actual Size of Installed Games</value>
   </data>

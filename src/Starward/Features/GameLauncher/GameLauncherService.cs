@@ -67,7 +67,7 @@ internal partial class GameLauncherService
 
     private static void EnsureGameBizDirectLaunchSupported(GameBiz gameBiz)
     {
-        if (!IsHypergryphGame(gameBiz))
+        if (!(IsHypergryphGame(gameBiz) || gameBiz.IsLocalOnly()))
         {
             throw new NotSupportedException($"{gameBiz} direct launch is not supported.");
         }
@@ -120,7 +120,7 @@ internal partial class GameLauncherService
         {
             return true;
         }
-        if (!IsHypergryphGame(gameBiz))
+        if (!(IsHypergryphGame(gameBiz) || gameBiz.IsLocalOnly()))
         {
             return false;
         }
@@ -147,7 +147,7 @@ internal partial class GameLauncherService
         {
             return installPath;
         }
-        string? exeName = HypergryphGameRegistry.FromGameBiz(gameBiz)?.LocalIdentity?.ExecutableName;
+        string? exeName = GetGameExeName(gameBiz);
         if (!string.IsNullOrWhiteSpace(exeName) && File.Exists(Path.Join(installPath, exeName)))
         {
             return installPath;
@@ -158,9 +158,9 @@ internal partial class GameLauncherService
 
     public static bool ShouldConfigureCustomLaunch(GameBiz gameBiz)
     {
-        return IsHypergryphGame(gameBiz)
+        return (IsHypergryphGame(gameBiz) || gameBiz.IsLocalOnly())
             && !CanInstallGamePackage(gameBiz)
-            && HypergryphGameRegistry.FromGameBiz(gameBiz)?.LocalIdentity?.ExecutableName is null;
+            && GetGameExeName(gameBiz) is null;
     }
 
 
@@ -413,6 +413,10 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? GetGameExeName(GameBiz gameBiz)
     {
+        if (gameBiz.IsLocalOnly())
+        {
+            return GameSelectorCatalog.Current.FindLocalServer(gameBiz)!.ExecutableName;
+        }
         if (HypergryphGameRegistry.FromGameBiz(gameBiz)?.LocalIdentity?.ExecutableName is string hypergryphExeName)
         {
             return hypergryphExeName;

@@ -117,7 +117,13 @@ public record struct GameBiz
 
 
 
-    public bool IsKnown() => Value switch
+    public bool IsLocalOnly() => GameSelectorCatalog.Current.FindLocalServer(this) is not null;
+
+
+    public bool IsBetaServer() => GameSelectorCatalog.Current.FindLocalServer(this)?.Beta == true;
+
+
+    public bool IsKnown() => IsLocalOnly() || (Value switch
     {
         bh3_cn or bh3_global => true,
         hk4e_cn or hk4e_global or hk4e_bilibili => true,
@@ -127,7 +133,7 @@ public record struct GameBiz
         arknights_cn or arknights_global or arknights_bilibili => true,
         endfield_cn or endfield_global or endfield_bilibili => true,
         _ => false,
-    };
+    });
 
 
     public bool IsChinaServer() => Server is "cn";
@@ -151,17 +157,17 @@ public record struct GameBiz
         nap => CoreLang.Game_ZZZ,
         arknights => CoreLang.Game_Arknights,
         endfield => CoreLang.Game_Endfield,
-        _ => "",
+        _ => GameSelectorCatalog.Current.FindGame(this)?.DisplayName ?? "",
     };
 
 
-    public string ToGameServerName() => Server switch
+    public string ToGameServerName() => GameSelectorCatalog.Current.FindLocalServer(this)?.DisplayName ?? (Server switch
     {
         "cn" => CoreLang.GameServer_ChinaServer,
         "global" => CoreLang.GameServer_GlobalServer,
         "bilibili" => CoreLang.GameServer_Bilibili,
         _ => "",
-    };
+    });
 
 
     public string GetGameRegistryKey() => Value switch

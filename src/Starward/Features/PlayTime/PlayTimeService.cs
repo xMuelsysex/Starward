@@ -49,13 +49,14 @@ internal class PlayTimeService
 
     private static bool IsGameBizPlayTimeWorkerSupported(GameBiz gameBiz)
     {
-        return GameLauncherService.IsHoYoPlayGame(gameBiz) || GameLauncherService.IsHypergryphGame(gameBiz);
+        return GameLauncherService.IsHoYoPlayGame(gameBiz)
+            || GameLauncherService.IsHypergryphGame(gameBiz) || gameBiz.IsLocalOnly();
     }
 
 
-    private static void EnsureHypergryphGameBizPlayTimeSupported(GameBiz gameBiz)
+    private static void EnsureLocalGameBizPlayTimeSupported(GameBiz gameBiz)
     {
-        if (!GameLauncherService.IsHypergryphGame(gameBiz))
+        if (!(GameLauncherService.IsHypergryphGame(gameBiz) || gameBiz.IsLocalOnly()))
         {
             throw new NotSupportedException($"{gameBiz} playtime is not supported.");
         }
@@ -127,7 +128,7 @@ internal class PlayTimeService
         {
             return true;
         }
-        if (!GameLauncherService.IsHypergryphGame(biz))
+        if (!(GameLauncherService.IsHypergryphGame(biz) || biz.IsLocalOnly()))
         {
             _logger.LogWarning("Game process ({biz}, {gamePid}) is not a supported GameBiz.", biz, process.Id);
             return false;
@@ -498,7 +499,7 @@ internal class PlayTimeService
     {
         try
         {
-            EnsureHypergryphGameBizPlayTimeSupported(gameBiz);
+            EnsureLocalGameBizPlayTimeSupported(gameBiz);
             string name = GetGameExeNameWithoutExtension(gameBiz);
             return await StartProcessToLogAsync(gameBiz, name);
         }
@@ -585,7 +586,7 @@ internal class PlayTimeService
     {
         try
         {
-            EnsureHypergryphGameBizPlayTimeSupported(gameBiz);
+            EnsureLocalGameBizPlayTimeSupported(gameBiz);
             string name = GetGameExeNameWithoutExtension(gameBiz);
             StartProcessToLog(gameBiz, name, pid);
         }

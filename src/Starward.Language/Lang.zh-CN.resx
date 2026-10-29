@@ -1922,6 +1922,9 @@
   <data name="GameLauncherSettingDialog_UseVersionPoster" xml:space="preserve">
     <value>使用版本海报</value>
   </data>
+  <data name="GameSelector_ShowBetaServers" xml:space="preserve">
+    <value>显示内测服</value>
+  </data>
   <data name="GameSelector_ActualSizeOfInstalledGames" xml:space="preserve">
     <value>已安装游戏实际占用空间</value>
   </data>

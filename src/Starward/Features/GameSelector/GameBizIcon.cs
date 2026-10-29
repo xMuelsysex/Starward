@@ -72,49 +72,27 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
 
 
 
-    public GameBizIcon(GameBiz gameBiz)
+    public GameBizIcon(GameBiz gameBiz, GameInfo? presentation = null)
     {
         GameBiz = gameBiz;
-        GameId = GameId.FromGameBiz(gameBiz);
-        GameIcon = GameBizToIcon(gameBiz);
-        ServerIcon = GameBizToServerIcon(gameBiz);
-        GameName = gameBiz.ToGameName();
-        ServerName = gameBiz.ToGameServerName();
+        UpdateInfo(presentation);
     }
 
 
-
-    public GameBizIcon(GameInfo gameInfo)
+    public GameBizIcon(GameInfo gameInfo) : this(gameInfo.GameBiz, gameInfo)
     {
-        GameId = GameId.NormalizeHoYoPlayGameId(gameInfo);
-        GameBiz = gameInfo.GameBiz;
-        GameIcon = gameInfo.Display.Icon.Url;
-        ServerIcon = GameBizToServerIcon(gameInfo.GameBiz);
-        GameName = gameInfo.Display.Name;
-        ServerName = gameInfo.GameBiz.ToGameServerName();
     }
 
 
-
-    public void UpdateInfo()
+    public void UpdateInfo(GameInfo? presentation = null)
     {
-        GameIcon = GameBizToIcon(GameBiz);
+        // Local servers share artwork while retaining their own identity and launch settings.
+        GameId = GameBiz.IsLocalOnly() ? null : GameId.FromGameBiz(GameBiz)
+            ?? (presentation?.GameBiz == GameBiz ? GameId.NormalizeHoYoPlayGameId(presentation) : null);
+        GameIcon = presentation?.Display.Icon.Url ?? GameBizToIcon(GameBiz);
         ServerIcon = GameBizToServerIcon(GameBiz);
-        GameName = GameBiz.ToGameName();
+        GameName = presentation?.Display.Name ?? GameBiz.ToGameName();
         ServerName = GameBiz.ToGameServerName();
-        OnPropertyChanged(nameof(ShowServerTextBadge));
-        OnPropertyChanged(nameof(ServerTextBadge));
-    }
-
-
-    public void UpdateInfo(GameInfo gameInfo)
-    {
-        GameId = GameId.NormalizeHoYoPlayGameId(gameInfo);
-        GameBiz = gameInfo.GameBiz;
-        GameIcon = gameInfo.Display.Icon.Url;
-        ServerIcon = GameBizToServerIcon(gameInfo.GameBiz);
-        GameName = gameInfo.Display.Name;
-        ServerName = gameInfo.GameBiz.ToGameServerName();
         OnPropertyChanged(nameof(ShowServerTextBadge));
         OnPropertyChanged(nameof(ServerTextBadge));
     }

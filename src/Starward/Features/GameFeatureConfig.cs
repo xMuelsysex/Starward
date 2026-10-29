@@ -76,6 +76,10 @@ internal partial class GameFeatureConfig
         {
             return None;
         }
+        if (gameBiz.Value.IsLocalOnly())
+        {
+            return new() { SupportedPages = [nameof(GameLauncherPage)] };
+        }
         GameFeatureConfig config = gameBiz.Value.Value switch
         {
             GameBiz.bh3_cn => bh3_cn,

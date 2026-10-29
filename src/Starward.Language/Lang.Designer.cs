@@ -3719,6 +3719,15 @@ namespace Starward.Language {
         }
         
         /// <summary>
+        ///   查找类似 Show Beta Servers 的本地化字符串。
+        /// </summary>
+        public static string GameSelector_ShowBetaServers {
+            get {
+                return ResourceManager.GetString("GameSelector_ShowBetaServers", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   查找类似 Storage Space Saved by Hard Links 的本地化字符串。
         /// </summary>
         public static string GameSelector_StorageSpaceSavedByHardLinks {

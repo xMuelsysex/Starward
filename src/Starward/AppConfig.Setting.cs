@@ -195,6 +195,12 @@ public static partial class AppConfig
         set => SetValue(value);
     }
 
+    public static bool ShowBetaServers
+    {
+        get => GetValue<bool>();
+        set => SetValue(value);
+    }
+
     public static string? DefaultGameInstallationPath
     {
         get => GetValue<string>();
