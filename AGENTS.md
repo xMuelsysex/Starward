@@ -10,6 +10,7 @@ Starward 是基于 C#/.NET 10、WinUI 3 和 XAML 的 Windows 第三方游戏启�
 - 工程知识库入口：`docs/knowledge/00-Index.md`。
 - 历史研究、PRD、实现和验证附件：`.pi/project/tasks/`。
 - 原 Trellis、Serena、Claude、Codex 框架已移除，不运行历史资料中的旧工具命令。
+- Magic Context 配置、自动历史压缩与排障依据见 `.pi/project/spec/magic-context.md`。
 
 ## 常用命令
 
