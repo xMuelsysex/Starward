@@ -1,15 +1,17 @@
 # HoYoShade-Hub 静态对照审计
 
-日期：2026-10-30；本文件包含第二轮全入口复核，作为合并后的唯一发现清单。范围：现有工作区实现、Git 交付范围及已有便携包证据。业务源码保持原样；全部测试、重新构建、应用启动、注入、组件安装、日志采集和系统操作均未执行。
+日期：2026-10-30；本文件包含第三轮全能力复核，作为合并后的唯一发现清单；逐项覆盖见[能力台账](./capability-ledger.md)。范围：现有工作区实现、Git 交付范围及已有便携包证据。业务源码保持原样；全部测试、重新构建、应用启动、注入、组件安装、日志采集和系统操作均未执行。
 
 ## 结论与证据口径
 
-现有实现覆盖了此前盘点的 13 个功能组的主要入口；功能等价性仍有明确缺口。此前“全功能接入”的表述应收紧为“主要入口已接入、存在下述差异、真实行为待验”。第二轮保留 D1、F1–F10，补充 F11、F12，合计 1 项交付缺口、12 项功能/语义差异（3 项 P1、10 项 P2）；另将权限前提及既定适配单列。本报告中的代码事实经主会话回读；影响属于静态推断，未做运行复现。
+静态清单已经闭合：228 个审阅条目全部分类（74 对应、96 差异、41 适配、17 本地增量），合并为 D1、F1–F25 共 26 项根因，其中 3 项 P1、16 项 P2、7 项 P3；R1 权限边界独立保留。条目计数包含跨入口重复根因及共享功能，只说明清单覆盖。现有实现的主要入口已接入，完整等价性与真实运行仍有下列缺口。四路全入口阅读、三路争议专项补核与状态复核结果均已回收；主会话回读关键源码、XAML 和 runtime 文本，纠正了原始探子的误报。实际行为均未运行复现。
 
 - 上游：`DuolaD/HoYoShade-Hub`，HEAD/main `92fd08aa006e3da87526059f5bde162f08969d9e`；只读副本 `C:/Users/Muelsyse/.x-repo/github.com/DuolaD/HoYoShade-Hub`。该提交与原矩阵相同。
 - 本地：首轮核对时 main/origin/main 均为 `421048c34dde1a1bf220c135c3d3544e90be2acf`。第二轮核对时 main 为 `b21856ded950def86e09a8ebc87f70efceda6aca`（首轮报告提交），origin/main 仍为 `421048c34dde1a1bf220c135c3d3544e90be2acf`，本地领先 1 个提交。下文行号对应审计时工作区；后续文档提交独立记录，不改变业务代码的交付状态。
 - 包体：`build/Starward_1.0.0_x64.zip`，107892063 bytes、786 项。既有完整 x64 Release 构建与打包均 exit 0；`local-data/build/2026-10-29-release-repackage/package-summary.json` 记录参数副本一致、运行数据条目为零。包体取自包含未提交改动的工作区。
-- 优先级：P1 为交付或核心使用链路缺口，P2 为能力/语义差异及有条件的运行风险，P3 为诊断与体验差异。修复负责人均为后续实现任务；本轮仅审计，修复授权待主人确认。
+- 第三轮本地基线：main `17734047384726d0cf848e4f650a053d25ca1f5b`；origin/main 仍为 `421048c34dde1a1bf220c135c3d3544e90be2acf`。审计结束前 `git diff --binary -- src/` 与开始时基线逐字相同，九个 Shade 源码文件及根参数共十份内容逐字节相同；此前其他工作区改动全部保留。
+- Runtime 参考：`DuolaD/HoYoShade` 当前可取得源码 `b0c9938ae3bf5c6738c2b195c99ab12cd25cdac8`；已读 inject_mod.cpp、LauncherResource/INIBuild.cpp、Sample.ini、FileList.txt、AddonWhitelist.txt。历史引用 `379a30319e7a7f8480b20d013d4ca30b23ce021b` 未取得，与当前参考分开记录；实际下载包内二进制与源码对应关系保持未验。
+- 优先级：P1 为交付或核心使用链路缺口，P2 为能力/语义差异及有条件的状态风险，P3 为诊断、管理与体验粒度差异。主人已要求“在完成全部核查之后再进行功能的追加”；本报告关闭审计阶段，后续由主会话按依赖实施。测试、重新构建、推送及系统执行继续分开授权。
 
 ## 已确认发现
 
@@ -94,46 +96,84 @@
 
 **影响**：已有安装再次点击一键安装后，新包预设列表缺少只存在于旧包内的预设。旧包及独立用户预设仍保留；已绑定旧包的 profile 也继续指向旧包。一键入口固定稳定版/Versioned 属现行约定，本项聚焦同名“版本保留”在两个安装入口中的继承差异，后续需明确首次初始化与再次安装的产品语义。
 
-### F12 · P2 · 已有游戏 INI 只更新五个路径键，新模板其余字段缺少同步
+### F12 · P2 · 已有游戏 INI 缺少 DisabledAddons 等模板计算字段的更新
 
-**本地证据**：`src/Starward/Features/Shade/ShadeService.cs:209-221` 每次运行 INIBuild 并读取新生成的 session/ReShade.ini；`src/Starward/Features/Shade/ShadeService.cs:224-234` 在游戏 INI 已存在时以旧文件为底，仅写 PresetPath、EffectSearchPaths、TextureSearchPaths、AddonPath、SavePath。成功保存后后续启动继续走旧文件分支。`src/Starward/Features/Shade/ShadeIniFile.cs:11-37` 保留未触及行。
+**本地证据**：`src/Starward/Features/Shade/ShadeService.cs:209-234` 运行会话根 INIBuild 后，已有游戏 INI 以旧文件为底，仅写 PresetPath、EffectSearchPaths、TextureSearchPaths、AddonPath、SavePath。`src/Starward/Features/Shade/ShadeIniFile.cs:11-37` 保留其他内容。
 
-**上游参照**：`src/HoYoShadeHub/Features/Setting/ResetReShadeIniDialog.xaml.cs:56-93` 直接在固定框架目录运行 INIBuild；本地额外引入游戏目录 INI 的合并层。
+**Runtime 交叉核准**：HoYoShade `LauncherResource/INIBuild.cpp:200-370` 的无参流程读取 Sample.ini，替换 `{{ROOT_PATH}}` 和 `{{DISABLED_ADDONS}}`；后者来自 Addons 与 AddonWhitelist.txt。`LauncherResource/INIBuild.cpp:370-595` 的目标目录流程维护路径、字体与深度参数，并受 `HoYoShade_BypassEffectCheck=1` / `HoYoShade_BypassDepthCheck=1` 控制；该流程没有重新计算 DisabledAddons。`inject_mod.cpp` 调用目标目录维护，成功注入后也有 `perform_cleanup`。
 
-**影响与证据缺口**：切换包/组件后，游戏 INI 五键以外的内容仍是旧值；新模板新增或计算出的字段没有进入该合并层。DisabledAddons 等具体字段是否受影响、ReShade 最终读取哪份 INI、哪些字段应保留为用户设置，均需要实际运行时资源及文件读写证据。本机缺少 Sample.ini/INIBuild 的实体或源码，本项确认合并机制与更新传播缺口，运行后果保持待验；直接全量覆盖也会损失用户设置，审计没有指定修复实现。
+**影响收紧**：当前游戏 INI 合并层确实漏掉新会话计算的 DisabledAddons，切换组件后的禁用清单可能继续沿用旧值。字体与深度字段存在 runtime 后续维护，撤回“全部必然永久失效”的泛化推断；ROOT_PATH 是模板占位符。后续实现须把受管字段规则放在一处，保留用户设置及 bypass 语义。实际 DLL 读写与加载结果保持未验。
+
+### F13 · P2 · 单一安装路径缺少上游多客户端目录选择
+
+上游 `src/HoYoShadeHub/Features/GameLauncher/GameLauncherSettingDialog.xaml.cs:1192-1308` 与 `GameInstallPathItemDialog.cs` 提供添加、选择、删除安装目录，并通过 AppConfig 的选中索引持久化。本地 `src/Starward/Features/GameLauncher/GameLauncherSettingDialog.xaml.cs:247,347,495` 仅一个 InstallPath。多副本选择缺少用户入口；F5 是将已选路径交给外部程序的独立问题。后续仍以 GameBiz 为持久化身份，复用同一所选目录来源。
+
+### F14 · P2 · 第三方工具缺少注入命令及 DLL 路径导出
+
+上游 `src/HoYoShadeHub/Features/GameLauncher/GameLauncherSettingDialog.xaml.cs:955-1159`、对应 XAML `642-935` 提供两框架注入命令与 ReShade64.dll 路径、四个复制按钮。本地启动设置仅有第三方工具路径；`src/Starward/Features/GameLauncher/GameLauncherService.cs:700-705` 在 Shade 联动时明确拒绝 CMD/第三方工具。现有失败清晰可见，缺口为外部集成所需的显式命令/路径工作流。
+
+### F15 · P2 · 页面旧 profile 可能覆盖启动时提升后的预设引用
+
+`src/Starward/Features/Shade/ShadeService.cs:35-49` 的 SaveProfile 整对象写回，`src/Starward/Features/Shade/ShadeService.cs:194-202` 启动时把 package/ 预设提升为 user/ 并保存；`src/Starward/Features/Shade/ShadePage.xaml.cs:119,245-250` 页面只在 Reload 读取 profile，保存时重建对象。存活页面持有旧快照时可覆回 package/。常规导航默认创建新实例，故限定为旧实例与启动写入交错的状态风险。后续以当前持久化引用作为保存基线，避免增设第二份同步状态。
+
+### F16 · P2 · 更新候选按发布时间首条选择，非最大语义版本
+
+`src/Starward/Features/Shade/ShadeInstallService.cs:15-49` 确实使用 NuGetVersion 解析/比较本地版本；原“3.10 与 3.9 词典比较”误报撤回。真实问题是 releases 先按 PublishedAt 排序，再 FirstOrDefault 匹配框架；新发布的旧版可挡住集合中的更高版本。手填非语义版本的本地包也被 continue 跳过。后续在匹配资产的候选集内按 NuGetVersion 选最大，无法比较的版本应显示明确状态。
+
+### F17 · P2 · 下载缺少独立任务的暂停、继续与停止清理
+
+`src/Starward/Features/Shade/ShadeNetworkService.cs` 已有续传元数据和部分文件，`src/Starward/Features/Shade/ShadePage.xaml.cs:146` 只取消当前操作，离页亦取消。上游下载页提供暂停/继续/停止并清理及批次进度。当前后续下载可继续同一部分文件，缺少显式持续任务状态与用户选择清理入口；下载按失败保留的现行约定仍有效。
+
+### F18 · P3 · 框架安装来源、版本意图与管理粒度不足
+
+`src/Starward/Features/Shade/ShadeService.cs:54-77` 导入时强制验证 runtime 和 FileList，版本仍手填、来源仅文件名；`src/Starward/Features/Shade/ShadeInstallService.cs:128-149,278-305` 支持多版本、包删除、效果移除及重置。真实差异为首次双框架安装需两轮、同版/降版缺意图提示、GUID 预设目录可读性、Shade 会话/下载/旧根缺分类占用和显式管理、只读/占用的逐项结果粒度。上游 `HoYoShadeDownloadView.xaml.cs:1078-1243` 文件名/release/资产对照可以作为来源展示参照；新增 sha 校验继续受明确边界排除。一般数据库备份和缓存清理已存在，整包 RemovePackage 可用，撤回“完全无法卸载”与“无数据库备份”。
+
+### F19 · P3 · 诊断与网络状态缺少上游结构化字段及操作粒度
+
+`src/Starward/Features/Shade/ShadeToolService.cs:87-150` 已有应用、系统、游戏、包、日志以及可选 trace；`src/Starward/Features/Shade/ShadePage.xaml.cs:290-304` 已有生成/复制/导出和网络/源延迟。上游 `src/HoYoShadeHub/Features/Toolbox/DiagnosticService.cs` 的 Hardware/Network 模型、`DiagnosticToolWindow.xaml.cs:812-1271`、`GeneralSetting.xaml.cs:191-337,583-589` 另有结构化硬件/IPv6/地区/ASN/代理、带宽测速、日志目录及限流专门提示。后续可补显式采集/复测；上游自动三级探测、DoH 救援与 ECH 回落受本地手选源/严格失败约束，保持排除。
+
+### F20 · P3 · 启动器自更新偏好、源选择与状态展示不足
+
+上游 `src/HoYoShadeHub/Features/Setting/AboutSetting.xaml.cs`、`src/HoYoShadeHub/Features/Update/UpdateWindow.xaml:116-128` 与 AppConfig 提供启动器 AutoCheckLauncherUpdateOnStartup、LauncherUpdateDownloadServer、源延迟及版本状态。本地 `src/Starward/Features/Setting/AboutSetting.xaml.cs:67-76` 手动更新存在，`src/Starward/Features/Update/UpdateService.cs:77` 保留 1h/6h 节流，缺对应可选控制。主进程下载/差量更新均存在；RPC 位置差异为适配。模块源与 F7 框架更新分别归属，后续复用统一根参数端点，保持品牌与现有更新校验。
+
+### F21 · P3 · 首次欢迎缺少语言和网络预配置流程
+
+上游 `src/HoYoShadeHub/Features/ViewHost/WelcomeView.xaml.cs` 的语言、代理、测速、DoH/ECH 预配置及进入 QuickSetup，与 OOBE 完成偏好在本地缺对应首次流程。本地 `src/Starward/Features/ViewHost/WelcomeWindow.xaml.cs` 数据目录/写权限/依赖提示已有，设置页语言与 Shade 网络/一键安装亦已有。需补首次引导关联与持久化完成状态，避免复制现有业务逻辑；问候动画属于视觉体验差异。
+
+### F22 · P3 · 缺少默认停止视频背景的用户偏好
+
+上游 `src/HoYoShadeHub/AppConfig.cs:484`、`src/HoYoShadeHub/Features/Background/BackgroundService.cs:165` 与 GeneralSetting 控制 DefaultDisableVideoBackgroundPlayback。本地 `src/Starward/Features/Background/BackgroundService.cs:261-265` 仅停止旧背景，缺新背景默认停止开关。后续接入现有 AppConfig 偏好与背景状态，保留当前默认体验的迁移规则。
+
+### F23 · P2 · Setup 缺静默安装卸载及安装目录级进程筛选
+
+上游 `src/HoYoShadeHub.Setup/Views/WindowBase.cs:13` 解析 /S，InstallWindow/UninstallWindow 有静默退出码路径，`src/HoYoShadeHub.Setup/Services/RegistryHelper.cs:21` 对应静默卸载；本地同名文件没有 SilentMode。上游 CheckProcessAsync(baseFolder) 按安装目录筛选，本地 `src/Starward.Setup/Views/WindowBase.cs` 只按 Starward 进程名处理，可能涉及其他便携副本。后续须将 /S、QuietUninstallString、退出码和目录筛选作为一个 Setup 契约实现；实际安装/卸载及进程终止仍需独立执行授权。
+
+### F24 · P3 · 截图备份缺少跨目录一键汇总
+
+上游 `src/HoYoShadeHub/Features/Screenshot/ScreenshotFolderManageDialog.xaml.cs:112-179` 提供全目录备份，本地同对话框只支持当前目录。图片查看/转换/HDR/自定义分辨率与目录监听已有，撤回大范围截图能力缺失。上游 ScreenshotPage 中 backupFolder 恒 null，不能以该变量作为功能证据；有效入口是管理对话框。
+
+### F25 · P3 · 摄影工具、运行冲突提示与校时粒度差异
+
+`src/Starward/Features/Shade/ShadeToolService.cs:26-85` 及 ShadePage 已有绑定/解绑/打开、config/cookies.json 修复、NTP/HTTP 查询/校时与页面级 300 秒自动任务。上游 `src/HoYoShadeHub/Features/Setting/IntegrationSetting.xaml` 有地区/开发者声明，`BlenderRepairToolWindow.xaml.cs` 有跨游戏逐项修复统计、可选校时间隔与准确时间显示，NTP/HTTP 可选端点更多。`src/Starward/Features/GameLauncher/GameLauncherService.cs:651-663` 的特殊启动模式早于普通运行检测；上游各分支具有特定插件检查，runtime 又会终止同名目标。后续明确展示对应运行冲突与 1001–1004 错误含义，并沿用根参数可选端点，禁止加入隐式服务器回落；实际进程及系统时间操作保持未执行。
 
 ## 权限与执行前提
 
-**R1 · 权限匹配存在独立未验边界**：上游 `src/HoYoShadeHub/Program.cs:31-56` 默认通过 runas 重启 UI（rpc/playtime 分支另行处理）；`src/HoYoShadeHub/Features/GameLauncher/InjectorHelper.cs:61-145` 在当前进程权限下启动注入器。上游安装另有提权 RPC，注入本身沿用 UI 权限。本地 `src/Starward/Program.cs:22-34` 保持普通启动，`src/Starward/Features/Shade/ShadeLaunchService.cs:44-51` 以当前权限启动 inject，普通目标游戏的 `src/Starward/Features/GameLauncher/GameLauncherService.cs:694` 仍配置 runas。标准权限 UI、管理员目标及受保护游戏目录可能产生权限差异；实际注入和文件修改结果未运行。现合约已明确权限匹配前提，本轮保持 Starward 的权限策略。
+**R1 · 权限匹配存在独立未验边界**：上游 `src/HoYoShadeHub/Program.cs:31-56` 默认通过 runas 重启 UI（rpc/playtime 分支另行处理），注入沿用 UI 权限；RPC 单独负责安装。本地 `src/Starward/Program.cs:22-34` 保持普通启动，`src/Starward/Features/Shade/ShadeLaunchService.cs:44-51` 以当前权限启动 inject。`src/Starward/Features/GameLauncher/GameLauncherService.cs:665-694` 在有效 installPath 分支直接执行，配置回退分支才设置 runas，故风险必须限定到实际分支。文件 ACL、目标权限及校时权限都未执行取证，保持 Starward 既有权限策略。
 
-## 已定适配与次要差异
+## 已定适配与误报纠正
 
-这些项目保留现有实现事实；后续产品取舍需独立确认。
+- 品牌、GameBiz 身份、Starward 账号和 Hypergryph 能力保留；独立向导/设置工具页集中为 ShadePage 六分页。菜单缺同名页只说明布局，诊断、摄影绑定/解绑与修复入口实际存在。
+- 手选下载源、严格 ECH、显式失败、标准显式代理与 DoH 互斥、模块级网络作用域继续生效。外置 curl、不可变多版本包、逐次启动同意、READY 等待及失败 INI 回滚均为既定设计。
+- 恢复已校验 PackageId/预设/DLL；旧根完整改名是完整快照。绝对路径字符串保持原值，目录改名本身不会改写字符串。运行数据/旧根保留的管理差异归 F18，恢复选择归 F10。
+- NuGetVersion 已存在；八提供者与源探测已存在；RemovePackage、数据库备份/7z/自动周期、一般缓存清理已存在；addon32 拒绝符合 x64，顶层 fx/fxh/addonfx 真实可导入。
+- 双框架自动更新开关由 CallerMemberName 使用独立键，GetValue(AutoCheckFrameworkUpdateOnStartup) 的实参是默认值。Frame 默认不缓存，常规导航每次创建页面；语言 Bindings.Update 可完成本地导航刷新。旧 ImageViewWindow/ScreenshotPage2 无实际入口，活路径使用 v2。
+- 协议处理内部有异常捕获、日志与 MessageBox，撤回“协议全部崩溃”。CLI 异常传播为两侧共有边界；外部实例启用 Shade 且缺本次同意时的明确失败单独说明。
+- Runtime 已有目标目录 INI 维护及成功后的 perform_cleanup；ROOT_PATH 是模板 token，历史五键问题收紧为 F12 的实际传播缺口。当前参考源码与旧引用、实际资产对应关系分别记录。
 
-- **安装失败语义**：本地 `src/Starward/Features/Shade/ShadeInstallService.cs:68-81` 先完成所选组件下载再派生发布，一项下载失败可终止本目标批次。上游 `src/HoYoShadeHub.RPC/HoYoShadeInstall/HoYoShadeInstallService.cs:639-689` 逐项累计成功/失败。现合约要求失败显式呈现；按成功批次数量描述结果即可。
-- **网络策略**：本地为手选下载源、严格 ECH、标准代理与本地 DoH 互斥、网络选项只作用 Shade 模块；上游有自动选源、ECH 回落和更广泛的网络适用范围。本轮没有扩大网络范围或新增回落的授权。
-- **会话生命周期**：每次全量复制运行包，旧会话、截图和失败暂存保留，磁盘按会话数量增长；成功退出和关闭联动后游戏 INI 仍保留会话路径，恢复走显式命令。使用说明已列出保留与手动恢复边界。其是否满足期望属于待决设计问题，清理/回滚均未新增执行。
-- **摄影与错误说明**：上游 `src/HoYoShadeHub/Features/GameLauncher/GameLauncherPage.xaml.cs:1329-1352` 在 launchingBlenderPlugin 分支检查已运行插件，本地对应模式缺少该检查；单独启动 Shade 的上游路径也有自己的边界。本地 `src/Starward/Features/Shade/ShadeLaunchService.cs:103-108` 对上游 1001/1002/1003/1004 错误只给通用说明。前者影响并发插件启动处置，后者降低诊断定位精度；冲突/退出码均未实测。
-- **工具粒度与布局**：本地诊断字段、日志数量、DoH/带宽测速、地区/代理展示、校时端点数量和空间占用分类较少。下载进度/速度、源延迟、NTP/HTTP 查询、显式校时确有实现。双框架的选择/启用在 Shade profile 页集中管理；启动页保留逐次确认。自动校时为根参数配置的 300 秒页面任务，离页即取消。
-- **原生信息架构**：欢迎卡片、一键安装、集中到 ShadePage 的六个分页替代独立向导/多设置页。OOBE 文案动画与首次网络状态属于体验/信息粒度差异。
-- **任务和安装规则**：本地离页取消当前任务并保留部分下载；采用不可变多版本包与 GUID 预设目录；双框架组件批次要求两个框架已安装。单一 ZIP 资产匹配、结构验证、显式失败均沿用现合约。上游相应的任务管理、版本门禁、可读版本目录、多资产/额外校验流程属于适配差异，本轮没有改变这些规则。
-- **重置边界**：本地 `src/Starward/Features/Shade/ShadeInstallService.cs:296-304` 只删会话根 INI，页面已说明游戏配置保留、下次启动重新生成；上游重置立即运行 INIBuild。配置合并的后续传播由 F12 单列，重置入口本身按现有明确范围描述。
+## 覆盖、证据与后续实施
 
-## 第二轮覆盖与收敛记录
+[228 项能力台账](./capability-ledger.md) 覆盖设置/持久化、安装/组件/预设/ReShade/备份、所有启动模式及退出恢复、截图/图形/时长、欢迎/更新/Setup/RPC 与品牌许可。之前将外围一概排除的口径已撤回；本地共有能力及既定边界也逐项记载。四份原表的错误结论经过三路专项与状态补核纠正，原始材料保留于 Git 忽略的 local-data/audit/2026-10-30-hoyoshade-capability-closure/。
 
-入口清单静态扫描包含 107 个源/标记文件，其中 31 个 XAML 文件含事件/命令；清单只证明检索范围。四路独立复核分别负责长下载与 RPC、预设/ReShade/备份/截图、设置/工具入口、旧发现反驳与生命周期；主会话回读本地 9 个 Shade 文件、根参数及相关调用链，并复核关键上游分支。各探子均已回收。
+清单检索、探子完整阅读、主会话关键文件/XAML/模板回读与运行证据分别记载。107 个文件及 31 个含命令/事件的 XAML 是第二轮检索范围，228 是第三轮审阅条目；均不能推导全部源码逐行阅读。当前无待分类条目；运行证据缺口明确列在台账口径与 R1，未以静态闭合声称实际兼容。
 
-| 领域 | 本轮补核的上游文件/链路 | 本地落点与收敛 |
-| --- | --- | --- |
-| 框架初始化/下载 | HoYoShadeDownloadView.xaml.cs（1893 行）、QuickSetupView.xaml.cs、HoYoShadeInstallController/Service | ShadePage、ShadeInstallService、ShadeNetworkService；F6/F7/F11，其余任务/失败规则分开记录 |
-| 预设/ReShade/组件 | PresetsHandlingDialog、ReShadeCustomSelectionDialog、ReShadeDownloadView.xaml.cs（1438 行）、ReShadePackageModels/Service/IniParser | ShadeService/Install/Page；F3/F6/F11/F12，GUID 目录与显式策略属适配 |
-| 备份/清理/截图 | ShadeBackupRestoreDialog、ShadeBackupRestoreService、FileManageSetting、Reset/Uninstall 对话框、ScreenshotPage | F10；整根快照、历史截图枚举/消息监听、重置时机确有实现 |
-| 启动/身份/恢复 | GameLauncherPage/Service、InjectorHelper、Program、CustomInjectDialog | F1/F2/F4/F5/F12 与 R1；READY 等待、逐次同意、INI 回滚分开确认 |
-| 设置/工具/网络 | General/Advanced/Integration/Toolbox、网络入口、校时/修复与既有诊断/DoH 阅读 | F7/F8/F9；集中布局、严格 ECH、模块作用域和页面校时单列 |
-| 版本与交付 | HoYoShadeVersionService/Manifest、MainView 更新、Git 树及既有包记录 | D1/F7；源码、提交与 ZIP 分阶段取证 |
-
-**排除与纠正**：包有 ImportedAt 且导入时赋值；插件绑定即校验 EXE；恢复保留旧根；双框架目标确有实现；截图目录有历史枚举和加载期消息监听；READY 是等待目标。上游注入沿用已提升 UI 的权限，RPC 单独负责安装。INIBuild 之后本地会读取生成文件，缺文件会直接抛出；探子提出的“完全没有产物存在性反馈”已排除。预设文件继续保留在旧包/会话，报告只描述可达性及继承缺口。
-
-**覆盖边界**：上游 107 个文件并非全部逐行阅读；XAML 的命令扫描、探子完整阅读和主会话抽查分别记录。继承自 Starward 的图片查看/转换、一般账号功能、上游 Setup/更新分发及品牌改造属于本轮 Shade 对照范围之外。INIBuild/Sample.ini 的真实资源、ReShade 读写位置、实际发布资产形态、标准/提升权限、READY 后注入、游戏内另存/插件兼容性及各种网络环境均未执行。静态收敛仍保留运行时发现问题的可能性。
-
-**后续顺序**：先明确 D1 的提交/包体候选范围；集中处理 F1/F2、F3 与 F11 的身份/预设连续性；F12 先取得实际配置来源证据，再决定受管字段与用户字段的合并规则；随后核对 F4/F5/F6，再按产品范围处理 F7–F10。R1 随后续真实运行授权核实权限前提。实际修复、构建、测试、推送及系统操作分别遵循授权。
+优先级清单：P1＝D1/F1/F3；P2＝F2/F4–F17/F23（16 项）；P3＝F18–F22/F24/F25（7 项）。后续负责人为主会话：先统一 GameBiz 路由/目录与预设持久化（F1/F2/F3/F5/F11/F13/F15），再处理受管 INI/启动参数/组件与更新（F4/F6/F7/F12/F14/F16），最后补备份、任务、网络和外围（F8/F9/F10/F17–F25）。D1 在实际逻辑变更集完成后分别取本地提交/远端/包体证据。主人已有核查后追加授权；本阶段业务源码保持原样，测试、重新构建、应用/注入/系统操作与推送未执行。
