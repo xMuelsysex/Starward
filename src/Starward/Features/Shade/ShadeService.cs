@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Messaging;
 using Starward.Core;
+using Starward.Features.GameLauncher;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -49,8 +50,7 @@ internal sealed partial class ShadeService
                 ValidateRuntime(PackagePath(package.Id));
                 if (string.IsNullOrWhiteSpace(profile.Preset)) throw new InvalidOperationException("请选择预设。");
                 _ = PresetPath(biz, package, profile.Preset);
-                if (profile.ReShadeDll is not null && !File.Exists(Child(Root, profile.ReShadeDll)))
-                    throw new FileNotFoundException("选择的 ReShade DLL 不存在。", profile.ReShadeDll);
+                _ = GetReShadeDllPath(package, profile.ReShadeDll);
             }
             ValidateLaunchOptions(biz, profile);
             var saved = profile with { Revision = Guid.NewGuid().ToString("N") };
@@ -118,6 +118,27 @@ internal sealed partial class ShadeService
     });
 
     public string GetPresetPath(GameBiz biz, ShadePackage package, ShadePreset preset) => PresetPath(biz, package, preset.RelativePath);
+
+    public string GetInjectionCommand(GameBiz biz, ShadePackage package, ShadeLaunchMode mode, string? customProcess)
+    {
+        string injector = Path.GetFullPath(Path.Join(PackagePath(package.Id), "inject.exe"));
+        if (!File.Exists(injector)) throw new FileNotFoundException("所选框架缺少 inject.exe。", injector);
+        string target;
+        if (mode == ShadeLaunchMode.CustomProcess)
+        {
+            ValidateCustomProcess(customProcess);
+            target = customProcess!;
+        }
+        else target = GameLauncherService.GetGameExeName(biz) ?? throw new NotSupportedException("当前区服尚未配置目标进程名。");
+        return $"\"{injector}\" \"{target}\"";
+    }
+
+    public string GetReShadeDllPath(ShadePackage package, string? relativePath)
+    {
+        string path = relativePath is null ? Child(PackagePath(package.Id), "ReShade64.dll") : Child(Root, relativePath);
+        if (!File.Exists(path)) throw new FileNotFoundException("选择的 ReShade DLL 不存在。", path);
+        return path;
+    }
 
     public async Task<ShadePreset> CreateEditablePresetAsync(GameBiz biz, ShadePackage package, ShadePreset preset)
     {
@@ -229,7 +250,7 @@ internal sealed partial class ShadeService
         // A fresh session also drops any DLL override used by the previous launch.
         string runtime = Path.GetFullPath(Path.Join(Root, "runtime", biz, Guid.NewGuid().ToString("N")));
         CopyDirectory(source, runtime);
-        if (profile.ReShadeDll is not null) File.Copy(Child(Root, profile.ReShadeDll), Path.Join(runtime, "ReShade64.dll"), overwrite: true);
+        if (profile.ReShadeDll is not null) File.Copy(GetReShadeDllPath(package, profile.ReShadeDll), Path.Join(runtime, "ReShade64.dll"), overwrite: true);
         string template = File.ReadAllText(Path.Join(source, "LauncherResource", "Sample.ini"));
         string deployedPreset = Path.Join(runtime, "Presets", "Starward.ini");
         Directory.CreateDirectory(Path.GetDirectoryName(deployedPreset)!);

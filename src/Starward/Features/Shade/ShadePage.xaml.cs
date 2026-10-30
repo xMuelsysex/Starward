@@ -268,6 +268,20 @@ public sealed partial class ShadePage : PageBase
         _profile = _service.SaveProfile(CurrentGameBiz, profile); return Task.CompletedTask;
     }, "当前区服配置已保存；启用后的运行副作用仍需逐次确认。");
     [RelayCommand] private Task ReloadProfileAsync() => RunAsync(_ => { Reload(); return Task.CompletedTask; }, "已载入磁盘配置，页面未保存的编辑已放弃。");
+    [RelayCommand] private Task CopyInjectionCommandAsync() => RunAsync(_ =>
+    {
+        CopyText(_service.GetInjectionCommand(CurrentGameBiz, Package, SelectedLaunch!.Mode, CustomProcess));
+        return Task.CompletedTask;
+    }, "注入命令已复制，外部执行使用所选组件目录；原生会话配置保持原样。");
+    [RelayCommand] private Task CopyReShadeDllPathAsync() => RunAsync(_ =>
+    {
+        CopyText(_service.GetReShadeDllPath(Package, ReShadeDll));
+        return Task.CompletedTask;
+    }, "ReShade DLL 路径已复制。");
+    private static void CopyText(string text)
+    {
+        var data = new DataPackage(); data.SetText(text); Clipboard.SetContent(data);
+    }
     [RelayCommand] private async Task BindPluginAsync()
     {
         string? folder = await FileDialogHelper.PickFolderAsync(XamlRoot); if (folder is null) return;
@@ -312,7 +326,7 @@ public sealed partial class ShadePage : PageBase
         if (!await ConfirmAsync("网络诊断", "将访问根参数中的诊断地址，并在报告中包含公网IP、网络状态及代理/DoH配置。继续？")) return;
         await RunAsync(async token => Report = await _tools.BuildReportAsync(CurrentGameBiz, true, token), "网络诊断完成，分享前检查隐私内容。");
     }
-    [RelayCommand] private void CopyReport() { var data = new DataPackage(); data.SetText(ShadeToolService.Sanitize(Report)); Clipboard.SetContent(data); }
+    [RelayCommand] private void CopyReport() => CopyText(ShadeToolService.Sanitize(Report));
     [RelayCommand] private async Task ExportReportAsync()
     {
         if (!await ConfirmAsync("导出诊断与日志", "ZIP将包含经脱敏处理的报告与完整日志；已处理已知用户路径、登录凭据和URL认证。IP、自定义路径及其他私有内容仍需分享前检查。继续？")) return;

@@ -362,9 +362,14 @@ internal sealed partial class ShadeService
             if (!File.Exists(Path.Join(profile.PluginDirectory, plugin.Executable))) throw new FileNotFoundException("摄影插件目录中缺少 " + plugin.Executable);
             if (biz.Value.Contains("beta", StringComparison.OrdinalIgnoreCase)) throw new NotSupportedException("摄影插件仅支持非Beta客户端。");
         }
-        if (profile.LaunchMode == ShadeLaunchMode.CustomProcess && (string.IsNullOrWhiteSpace(profile.CustomProcess)
-            || Path.GetFileName(profile.CustomProcess) != profile.CustomProcess || !profile.CustomProcess.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("自定义目标需为进程文件名，例如 Game.exe。");
+        if (profile.LaunchMode == ShadeLaunchMode.CustomProcess) ValidateCustomProcess(profile.CustomProcess);
         if (profile.LaunchMode == ShadeLaunchMode.ExternalStarward && !File.Exists(profile.ExternalStarward)) throw new FileNotFoundException("外部Starward路径不存在。");
+    }
+
+    private static void ValidateCustomProcess(string? process)
+    {
+        if (string.IsNullOrWhiteSpace(process) || process.Length <= 4 || process.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || Path.GetFileName(process) != process || !process.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("自定义目标需为进程文件名，例如 Game.exe。");
     }
 }
