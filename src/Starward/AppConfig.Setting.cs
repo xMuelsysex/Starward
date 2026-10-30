@@ -8,8 +8,10 @@ using Starward.Features.ViewHost;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 namespace Starward;
 
@@ -461,25 +463,35 @@ public static partial class AppConfig
     }
 
 
-    public static string? GetGameInstallPath(GameBiz biz)
-    {
-        return GetValue<string>(default, $"install_path_{biz}");
-    }
-
-    public static void SetGameInstallPath(GameBiz biz, string? value)
-    {
-        SetValue(value, $"install_path_{biz}");
-    }
+    public static string? GetGameInstallPath(GameBiz biz) => GetGameInstallDirectories(biz).SelectedPath;
 
 
     public static bool GetGameInstallPathRemovable(GameBiz biz)
     {
-        return GetValue<bool>(default, $"install_path_removable_{biz}");
+        var state = GetGameInstallDirectories(biz);
+        return state.Directories.FirstOrDefault(x => x.Path == state.SelectedPath)?.Removable == true;
     }
 
-    public static void SetGameInstallPathRemovable(GameBiz biz, bool value)
+
+    internal static GameInstallDirectories GetGameInstallDirectories(GameBiz biz)
     {
-        SetValue(value, $"install_path_removable_{biz}");
+        string? json = GetValue<string>(default, $"install_directories_{biz}");
+        if (json is not null)
+        {
+            return JsonSerializer.Deserialize(json, GameInstallDirectoriesJsonContext.Default.GameInstallDirectories)
+                ?? throw new InvalidDataException($"Empty install-directory state for {biz}.");
+        }
+        // Existing single-directory settings are migrated on the first explicit change.
+        string? path = GetValue<string>(default, $"install_path_{biz}");
+        return string.IsNullOrWhiteSpace(path)
+            ? new([], null)
+            : new([new(path, GetValue<bool>(default, $"install_path_removable_{biz}"))], path);
+    }
+
+
+    internal static void SetGameInstallDirectories(GameBiz biz, GameInstallDirectories state)
+    {
+        SetValue(JsonSerializer.Serialize(state, GameInstallDirectoriesJsonContext.Default.GameInstallDirectories), $"install_directories_{biz}");
     }
 
 

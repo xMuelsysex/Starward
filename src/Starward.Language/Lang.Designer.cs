@@ -3375,6 +3375,33 @@ namespace Starward.Language {
         }
         
         /// <summary>
+        ///   查找类似 Add Client Directory 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherSettingDialog_AddClientDirectory {
+            get {
+                return ResourceManager.GetString("GameLauncherSettingDialog_AddClientDirectory", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 Select a client directory, then choose Select to use it 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherSettingDialog_InstallDirectories {
+            get {
+                return ResourceManager.GetString("GameLauncherSettingDialog_InstallDirectories", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   查找类似 The selected folder does not contain the configured game executable. 的本地化字符串。
+        /// </summary>
+        public static string GameLauncherSettingDialog_GameExecutableNotFound {
+            get {
+                return ResourceManager.GetString("GameLauncherSettingDialog_GameExecutableNotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   查找类似 Relocate Game 的本地化字符串。
         /// </summary>
         public static string GameLauncherSettingDialog_RelocateGame {

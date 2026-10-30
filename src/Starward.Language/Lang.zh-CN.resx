@@ -1895,6 +1895,15 @@
   <data name="GameLauncherPage_Relocate" xml:space="preserve">
     <value>重新定位</value>
   </data>
+  <data name="GameLauncherSettingDialog_AddClientDirectory" xml:space="preserve">
+    <value>添加客户端目录</value>
+  </data>
+  <data name="GameLauncherSettingDialog_InstallDirectories" xml:space="preserve">
+    <value>浏览客户端目录，点击“选择”后生效</value>
+  </data>
+  <data name="GameLauncherSettingDialog_GameExecutableNotFound" xml:space="preserve">
+    <value>所选目录中找不到当前游戏配置的可执行文件。</value>
+  </data>
   <data name="GameLauncherSettingDialog_RelocateGame" xml:space="preserve">
     <value>重新定位游戏</value>
   </data>

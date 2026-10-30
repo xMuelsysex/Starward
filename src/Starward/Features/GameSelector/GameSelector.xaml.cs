@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.Win32;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Features.GameInstall;
 using Starward.Features.GameLauncher;
 using Starward.Features.HoYoPlay;
 using Starward.Features.Setting;
@@ -936,7 +937,7 @@ public sealed partial class GameSelector : UserControl
     /// 从注册表自动搜索已安装的游戏
     /// </summary>
     [RelayCommand]
-    public void AutoSearchInstalledGames()
+    public async Task AutoSearchInstalledGamesAsync()
     {
         try
         {
@@ -982,7 +983,8 @@ public sealed partial class GameSelector : UserControl
                     path = Registry.GetValue(key, "GameInstallPath", null) as string;
                     if (Directory.Exists(path))
                     {
-                        AppConfig.SetGameInstallPath(gameBiz, path);
+                        await AppConfig.GetService<GameInstallService>().StopActiveTaskAsync(gameBiz);
+                        GameLauncherService.ChangeGameInstallPath(gameBiz, path);
                         AddSelectedGameBiz(gameBiz);
                         continue;
                     }
@@ -1011,6 +1013,7 @@ public sealed partial class GameSelector : UserControl
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            InAppToast.MainWindow?.Error(Lang.GameLauncherSettingDialog_AnUnknownErrorOccurredPleaseCheckTheLogs, ex.Message);
         }
     }
 

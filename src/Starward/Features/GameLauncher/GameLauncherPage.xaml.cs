@@ -471,6 +471,11 @@ public sealed partial class GameLauncherPage : PageBase
                 }
                 else
                 {
+                    bool hasExecutable = CurrentHoYoPlayGameId is GameId gameId
+                        ? await _gameLauncherService.IsGameExeExistsAsync(gameId, folder)
+                        : await _gameLauncherService.IsGameExeExistsAsync(CurrentGameBiz, folder);
+                    if (!hasExecutable) throw new FileNotFoundException(Lang.GameLauncherSettingDialog_GameExecutableNotFound);
+                    await _gameInstallService.StopActiveTaskAsync(CurrentGameBiz);
                     if (!IsHoYoPlayGame)
                     {
                         GameLauncherService.ChangeGameInstallPath(CurrentGameBiz, folder);
@@ -492,6 +497,7 @@ public sealed partial class GameLauncherPage : PageBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Locate game");
+            InAppToast.MainWindow?.Error(Lang.GameLauncherSettingDialog_AnUnknownErrorOccurredPleaseCheckTheLogs, ex.Message);
         }
     }
 

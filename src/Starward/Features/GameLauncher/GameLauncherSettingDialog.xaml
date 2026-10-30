@@ -158,7 +158,7 @@
 
                 <!--  基本信息  -->
                 <FlipViewItem>
-                    <StackPanel Spacing="12">
+                    <StackPanel IsEnabled="{x:Bind CanManageInstallDirectories}" Spacing="12">
 
                         <Grid ColumnSpacing="20">
                             <Grid.ColumnDefinitions>
@@ -264,51 +264,30 @@
                                    Visibility="{x:Bind UninstallError, Converter={StaticResource ObjectToVisibilityConverter}}" />
 
 
-                        <!--  游戏安装位置  -->
-                        <Grid Height="40"
-                              CornerRadius="8"
-                              Visibility="{x:Bind InstallPath, Converter={StaticResource ObjectToVisibilityConverter}}">
+                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   IsTextSelectionEnabled="True" Text="{x:Bind InstallPath}" TextTrimming="CharacterEllipsis" />
+
+                        <!--  候选目录通过“选择”成为当前安装目录；移除只更新记录。  -->
+                        <Grid ColumnSpacing="4" Visibility="{x:Bind CanLocateGameInstallFolder, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Button Height="40"
-                                    Padding="0"
-                                    HorizontalAlignment="Stretch"
-                                    HorizontalContentAlignment="Stretch"
-                                    BorderThickness="0"
-                                    Command="{x:Bind OpenInstalGameFolderCommand}"
-                                    CornerRadius="0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Margin="16,0,16,1"
-                                               VerticalAlignment="Center"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               IsTextTrimmedChanged="TextBlock_IsTextTrimmedChanged"
-                                               MaxLines="2"
-                                               Text="{x:Bind InstallPath}"
-                                               TextTrimming="CharacterEllipsis"
-                                               TextWrapping="Wrap" />
-                                    <FontIcon Grid.Column="1"
-                                              Margin="16,0,16,0"
-                                              FontSize="14"
-                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                              Glyph="&#xE8A7;" />
-                                </Grid>
+                            <ComboBox HorizontalAlignment="Stretch"
+                                      ItemsSource="{x:Bind InstallDirectories}"
+                                      PlaceholderText="{x:Bind lang:Lang.GameLauncherSettingDialog_InstallDirectories}"
+                                      SelectedItem="{x:Bind SelectedInstallDirectory, Mode=TwoWay}" />
+                            <Button Grid.Column="1" Command="{x:Bind SelectInstallDirectoryCommand}"
+                                    Content="{x:Bind lang:Lang.Common_Select}" />
+                            <Button Grid.Column="2" Command="{x:Bind OpenInstalGameFolderCommand}"
+                                    ToolTipService.ToolTip="{x:Bind lang:Lang.Common_Open}">
+                                <FontIcon FontSize="14" Glyph="&#xE8A7;" />
                             </Button>
-                            <Button Grid.Column="1"
-                                    Width="40"
-                                    Height="40"
-                                    Padding="0"
-                                    BorderThickness="0"
-                                    Command="{x:Bind DeleteGameInstllPathCommand}"
-                                    CornerRadius="0">
-                                <FontIcon FontSize="14"
-                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                          Glyph="&#xE711;" />
+                            <Button Grid.Column="3" Command="{x:Bind DeleteGameInstllPathCommand}"
+                                    ToolTipService.ToolTip="{x:Bind lang:Lang.Common_Remove}">
+                                <FontIcon FontSize="14" Glyph="&#xE711;" />
                             </Button>
                         </Grid>
 
@@ -327,13 +306,13 @@
                                     <Run Text="{x:Bind GameSize}" />
                                 </TextBlock>
                             </Button>
-                            <!--  重新定位  -->
+                            <!--  添加并选中另一个客户端目录  -->
                             <Button Height="36"
                                     Command="{x:Bind LocateGameCommand}"
                                     CornerRadius="8"
                                     Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
                                     Visibility="{x:Bind RelocateGameButtonVisibility}">
-                                <TextBlock Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Text="{x:Bind lang:Lang.GameLauncherSettingDialog_RelocateGame}" />
+                                <TextBlock Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Text="{x:Bind lang:Lang.GameLauncherSettingDialog_AddClientDirectory}" />
                             </Button>
                             <!--  修复游戏  -->
                             <Button x:Name="Button_RepairGame"

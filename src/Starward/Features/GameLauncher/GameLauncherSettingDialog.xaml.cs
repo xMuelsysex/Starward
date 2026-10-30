@@ -261,6 +261,15 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     private bool CanLocateGameInstallFolder => !GameLauncherService.ShouldConfigureCustomLaunch(CurrentGameBiz);
 
 
+    public IReadOnlyList<string> InstallDirectories { get; set => SetProperty(ref field, value); } = [];
+
+
+    public string? SelectedInstallDirectory { get; set => SetProperty(ref field, value); }
+
+
+    public bool CanManageInstallDirectories { get; private set => SetProperty(ref field, value); } = true;
+
+
     public Visibility LocateGameButtonVisibility => CanLocateGameInstallFolder && string.IsNullOrWhiteSpace(InstallPath) ? Visibility.Visible : Visibility.Collapsed;
 
 
@@ -345,6 +354,9 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
         {
             CurrentGameBizIcon = new GameBizIcon(CurrentGameBiz);
             InstallPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
+            InstallDirectories = GameLauncherService.GetAllGameInstallPaths(CurrentGameBiz);
+            string? selectedPath = AppConfig.GetGameInstallPath(CurrentGameBiz);
+            SelectedInstallDirectory = selectedPath is null ? null : GameLauncherService.GetFullPathIfRelativePath(selectedPath);
             GameSize = GetSize(InstallPath);
             bool storageRemoved = AppConfig.GetGameInstallPathRemovable(CurrentGameBiz) && !Directory.Exists(InstallPath);
             if (GameLauncherService.CanInstallGamePackage(CurrentGameBiz)
@@ -440,13 +452,20 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     {
         try
         {
-            if (Directory.Exists(InstallPath))
+            if (SelectedInstallDirectory is string path)
             {
-                await Launcher.LaunchUriAsync(new Uri(InstallPath));
+                if (!Directory.Exists(path)) throw new DirectoryNotFoundException(path);
+                await Launcher.LaunchUriAsync(new Uri(path));
             }
         }
-        catch { }
+        catch (Exception ex) { ShowInstallDirectoryError(ex); }
     }
+
+
+    [RelayCommand]
+    private Task SelectInstallDirectoryAsync() => SelectedInstallDirectory is string path
+        ? UpdateInstallDirectoryAsync(() => GameLauncherService.SelectGameInstallPath(CurrentGameBiz, path))
+        : Task.CompletedTask;
 
 
     /// <summary>
@@ -454,17 +473,9 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
     /// </summary>
     /// <returns></returns>
     [RelayCommand]
-    private async Task DeleteGameInstllPathAsync()
-    {
-        try
-        {
-            GameLauncherService.ChangeGameInstallPath(CurrentGameBiz, null);
-            WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
-            await InitializeBasicInfoAsync();
-            await TryStopGameInstallTaskAsync();
-        }
-        catch { }
-    }
+    private Task DeleteGameInstllPathAsync() => SelectedInstallDirectory is string path
+        ? UpdateInstallDirectoryAsync(() => GameLauncherService.RemoveGameInstallPath(CurrentGameBiz, path))
+        : Task.CompletedTask;
 
 
 
@@ -481,7 +492,6 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
             {
                 return;
             }
-            string? previousInstallPath = InstallPath;
             string? folder = await FileDialogHelper.PickFolderAsync(this.XamlRoot);
             if (!string.IsNullOrWhiteSpace(folder))
             {
@@ -492,19 +502,17 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
                 else
                 {
                     TextBlock_NetworkDriveWarning.Visibility = Visibility.Collapsed;
-                    GameLauncherService.ChangeGameInstallPath(CurrentGameBiz, folder);
-                    await InitializeBasicInfoAsync();
-                    WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
-                    if (previousInstallPath != folder)
-                    {
-                        await TryStopGameInstallTaskAsync();
-                    }
+                    bool hasExecutable = CurrentHoYoPlayGameId is GameId gameId
+                        ? await _gameLauncherService.IsGameExeExistsAsync(gameId, folder)
+                        : await _gameLauncherService.IsGameExeExistsAsync(CurrentGameBiz, folder);
+                    if (!hasExecutable) throw new FileNotFoundException(Lang.GameLauncherSettingDialog_GameExecutableNotFound);
+                    await UpdateInstallDirectoryAsync(() => GameLauncherService.ChangeGameInstallPath(CurrentGameBiz, folder));
                 }
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Locate game failed {GameBiz}", CurrentGameBiz);
+            ShowInstallDirectoryError(ex);
         }
     }
 
@@ -731,24 +739,26 @@ public sealed partial class GameLauncherSettingDialog : ContentDialog
 
 
 
-    private async Task TryStopGameInstallTaskAsync()
+    private async Task UpdateInstallDirectoryAsync(Action update)
     {
+        CanManageInstallDirectories = false;
         try
         {
-            if (_gameInstallService.GetGameInstallTask(CurrentGameBiz) is GameInstallContext task)
-            {
-                if (task.State is not GameInstallState.Stop and not GameInstallState.Finish)
-                {
-                    await _gameInstallService.StopTaskAsync(task);
-                    await Task.Delay(1000);
-                    CheckCanRepairGame();
-                }
-            }
+            await _gameInstallService.StopActiveTaskAsync(CurrentGameBiz);
+            update();
+            WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
+            await InitializeBasicInfoAsync();
+            CheckCanRepairGame();
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Try stop game install task {GameBiz}", CurrentGameBiz);
-        }
+        catch (Exception ex) { ShowInstallDirectoryError(ex); }
+        finally { CanManageInstallDirectories = true; }
+    }
+
+
+    private void ShowInstallDirectoryError(Exception ex)
+    {
+        _logger.LogError(ex, "Manage game install directories {GameBiz}", CurrentGameBiz);
+        InAppToast.MainWindow?.Error(Lang.GameLauncherSettingDialog_AnUnknownErrorOccurredPleaseCheckTheLogs, ex.Message);
     }
 
 

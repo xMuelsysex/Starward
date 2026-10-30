@@ -1895,6 +1895,15 @@ Do you accept the risk and continue to use it?</value>
   <data name="GameLauncherPage_Relocate" xml:space="preserve">
     <value>Relocate</value>
   </data>
+  <data name="GameLauncherSettingDialog_AddClientDirectory" xml:space="preserve">
+    <value>Add Client Directory</value>
+  </data>
+  <data name="GameLauncherSettingDialog_InstallDirectories" xml:space="preserve">
+    <value>Select a client directory, then choose Select to use it</value>
+  </data>
+  <data name="GameLauncherSettingDialog_GameExecutableNotFound" xml:space="preserve">
+    <value>The selected folder does not contain the configured game executable.</value>
+  </data>
   <data name="GameLauncherSettingDialog_RelocateGame" xml:space="preserve">
     <value>Relocate Game</value>
   </data>

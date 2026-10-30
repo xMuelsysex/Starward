@@ -532,6 +532,17 @@ internal class GameInstallService
 
 
 
+    public async Task StopActiveTaskAsync(GameBiz gameBiz)
+    {
+        if (GetGameInstallTask(gameBiz) is GameInstallContext task
+            && task.State is not GameInstallState.Stop and not GameInstallState.Finish)
+        {
+            await StopTaskAsync(task);
+        }
+    }
+
+
+
     public async Task<bool> StartUninstallAsync(GameId gameId, string installPath)
     {
         gameId = ValidateUninstallTask(gameId);

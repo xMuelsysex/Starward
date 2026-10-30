@@ -11,6 +11,7 @@ using Starward.Features.Shade;
 using Starward.Helpers;
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -203,28 +204,7 @@ internal partial class GameLauncherService
     /// </summary>
     /// <param name="gameId"></param>
     /// <returns></returns>
-    public static string? GetGameInstallPath(GameBiz gameBiz)
-    {
-        var path = AppConfig.GetGameInstallPath(gameBiz);
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return null;
-        }
-        path = GetFullPathIfRelativePath(path);
-        if (Directory.Exists(path))
-        {
-            return Path.GetFullPath(path);
-        }
-        else if (AppConfig.GetGameInstallPathRemovable(gameBiz))
-        {
-            return path;
-        }
-        else
-        {
-            ChangeGameInstallPath(gameBiz, null);
-            return null;
-        }
-    }
+    public static string? GetGameInstallPath(GameBiz gameBiz) => GetGameInstallPath(gameBiz, out _);
 
 
 
@@ -249,27 +229,14 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? GetGameInstallPath(GameBiz gameBiz, out bool storageRemoved)
     {
+        var state = AppConfig.GetGameInstallDirectories(gameBiz);
         storageRemoved = false;
-        var path = AppConfig.GetGameInstallPath(gameBiz);
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return null;
-        }
-        path = GetFullPathIfRelativePath(path);
-        if (Directory.Exists(path))
-        {
-            return path;
-        }
-        else if (AppConfig.GetGameInstallPathRemovable(gameBiz))
-        {
-            storageRemoved = true;
-            return path;
-        }
-        else
-        {
-            ChangeGameInstallPath(gameBiz, null);
-            return null;
-        }
+        if (state.SelectedPath is null) return null;
+        var selected = state.Directories.First(x => x.Path == state.SelectedPath);
+        string path = GetFullPathIfRelativePath(selected.Path);
+        if (Directory.Exists(path)) return path;
+        storageRemoved = selected.Removable;
+        return selected.Removable ? path : null;
     }
 
 
@@ -836,20 +803,61 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? ChangeGameInstallPath(GameBiz gameBiz, string? path)
     {
-        if (Directory.Exists(path))
+        lock (InstallDirectoriesLock)
         {
-            path = Path.GetFullPath(path);
-            string relativePath = GetRelativePathIfInRemovableStorage(path, out bool removable);
-            AppConfig.SetGameInstallPath(gameBiz, relativePath);
-            AppConfig.SetGameInstallPathRemovable(gameBiz, removable);
+            var state = AppConfig.GetGameInstallDirectories(gameBiz);
+            if (path is null)
+            {
+                AppConfig.SetGameInstallDirectories(gameBiz, new(state.Directories.Where(x => x.Path != state.SelectedPath).ToList(), null));
+                return null;
+            }
+            if (!Directory.Exists(path)) throw new DirectoryNotFoundException(path);
+            path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            string storedPath = GetRelativePathIfInRemovableStorage(path, out bool removable);
+            var directories = state.Directories.ToList();
+            int index = directories.FindIndex(x => SameInstallDirectory(x.Path, path));
+            if (index < 0) directories.Add(new(storedPath, removable));
+            else directories[index] = new(storedPath, removable);
+            AppConfig.SetGameInstallDirectories(gameBiz, new(directories, storedPath));
+            return path;
         }
-        else
+    }
+
+
+    private static readonly object InstallDirectoriesLock = new();
+
+
+    private static bool SameInstallDirectory(string left, string right) => string.Equals(
+        Path.TrimEndingDirectorySeparator(GetFullPathIfRelativePath(left)),
+        Path.TrimEndingDirectorySeparator(GetFullPathIfRelativePath(right)), StringComparison.OrdinalIgnoreCase);
+
+
+    public static IReadOnlyList<string> GetAllGameInstallPaths(GameBiz gameBiz) =>
+        AppConfig.GetGameInstallDirectories(gameBiz).Directories.Select(x => GetFullPathIfRelativePath(x.Path)).ToArray();
+
+
+    public static void SelectGameInstallPath(GameBiz gameBiz, string path)
+    {
+        lock (InstallDirectoriesLock)
         {
-            path = null;
-            AppConfig.SetGameInstallPath(gameBiz, null);
-            AppConfig.SetGameInstallPathRemovable(gameBiz, false);
+            var state = AppConfig.GetGameInstallDirectories(gameBiz);
+            var selected = state.Directories.First(x => SameInstallDirectory(x.Path, path));
+            if (!selected.Removable && !Directory.Exists(GetFullPathIfRelativePath(selected.Path)))
+                throw new DirectoryNotFoundException(path);
+            AppConfig.SetGameInstallDirectories(gameBiz, state with { SelectedPath = selected.Path });
         }
-        return path;
+    }
+
+
+    public static void RemoveGameInstallPath(GameBiz gameBiz, string path)
+    {
+        lock (InstallDirectoriesLock)
+        {
+            var state = AppConfig.GetGameInstallDirectories(gameBiz);
+            var removed = state.Directories.First(x => SameInstallDirectory(x.Path, path));
+            AppConfig.SetGameInstallDirectories(gameBiz, new(state.Directories.Where(x => x != removed).ToList(),
+                state.SelectedPath == removed.Path ? null : state.SelectedPath));
+        }
     }
 
 
