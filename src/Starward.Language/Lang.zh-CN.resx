@@ -3006,4 +3006,49 @@
   <data name="NoPermissionWindow_RestartAsAdministrator" xml:space="preserve">
     <value>以管理员身份重启</value>
   </data>
+  <data name="WelcomeView_LanguageDescription" xml:space="preserve">
+    <value>选择界面语言，完成欢迎流程后保存。</value>
+  </data>
+  <data name="WelcomeView_ConfigureShadeNetwork" xml:space="preserve">
+    <value>配置着色器模块网络（可选）</value>
+  </data>
+  <data name="WelcomeView_NetworkDescription" xml:space="preserve">
+    <value>选项作用于着色器下载与探测。代理留空跟随系统，DoH 留空使用系统 DNS；标准代理与自定义 DoH 分别选择。ECH 需要兼容的 curl。草稿探测仅在点击时执行，确定数据目录后保存选项。</value>
+  </data>
+  <data name="WelcomeView_DownloadSource" xml:space="preserve">
+    <value>着色器下载源预置</value>
+  </data>
+  <data name="WelcomeView_DownloadPrefix" xml:space="preserve">
+    <value>下载代理前缀（留空使用发布地址）</value>
+  </data>
+  <data name="WelcomeView_ProxyAddress" xml:space="preserve">
+    <value>HTTP / HTTPS 代理 URL（留空跟随系统）</value>
+  </data>
+  <data name="WelcomeView_DohProvider" xml:space="preserve">
+    <value>DoH 预置</value>
+  </data>
+  <data name="WelcomeView_DohEndpoint" xml:space="preserve">
+    <value>DoH 地址（留空使用系统 DNS）</value>
+  </data>
+  <data name="WelcomeView_DohBootstrapDns" xml:space="preserve">
+    <value>自举 DNS：一个 IPv4 / IPv6 地址（留空由系统解析 DoH 主机）</value>
+  </data>
+  <data name="WelcomeView_EnableEch" xml:space="preserve">
+    <value>使用 ECH curl 传输</value>
+  </data>
+  <data name="WelcomeView_CurlPath" xml:space="preserve">
+    <value>支持 ECH 的 curl 可执行文件完整路径</value>
+  </data>
+  <data name="WelcomeView_ProbeNetwork" xml:space="preserve">
+    <value>探测网络草稿</value>
+  </data>
+  <data name="WelcomeView_ProbeSources" xml:space="preserve">
+    <value>测量下载源延迟</value>
+  </data>
+  <data name="WelcomeView_OpenShadeSetup" xml:space="preserve">
+    <value>选中支持的游戏后打开着色器安装页，安装仍需再次点击</value>
+  </data>
+  <data name="WelcomeView_NetworkProbeRunning" xml:space="preserve">
+    <value>正在探测网络草稿……</value>
+  </data>
 </root>

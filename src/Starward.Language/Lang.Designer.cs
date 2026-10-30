@@ -78,6 +78,22 @@ namespace Starward.Language {
             }
         }
         
+        public static string WelcomeView_LanguageDescription => ResourceManager.GetString("WelcomeView_LanguageDescription", resourceCulture);
+        public static string WelcomeView_ConfigureShadeNetwork => ResourceManager.GetString("WelcomeView_ConfigureShadeNetwork", resourceCulture);
+        public static string WelcomeView_NetworkDescription => ResourceManager.GetString("WelcomeView_NetworkDescription", resourceCulture);
+        public static string WelcomeView_DownloadSource => ResourceManager.GetString("WelcomeView_DownloadSource", resourceCulture);
+        public static string WelcomeView_DownloadPrefix => ResourceManager.GetString("WelcomeView_DownloadPrefix", resourceCulture);
+        public static string WelcomeView_ProxyAddress => ResourceManager.GetString("WelcomeView_ProxyAddress", resourceCulture);
+        public static string WelcomeView_DohProvider => ResourceManager.GetString("WelcomeView_DohProvider", resourceCulture);
+        public static string WelcomeView_DohEndpoint => ResourceManager.GetString("WelcomeView_DohEndpoint", resourceCulture);
+        public static string WelcomeView_DohBootstrapDns => ResourceManager.GetString("WelcomeView_DohBootstrapDns", resourceCulture);
+        public static string WelcomeView_EnableEch => ResourceManager.GetString("WelcomeView_EnableEch", resourceCulture);
+        public static string WelcomeView_CurlPath => ResourceManager.GetString("WelcomeView_CurlPath", resourceCulture);
+        public static string WelcomeView_ProbeNetwork => ResourceManager.GetString("WelcomeView_ProbeNetwork", resourceCulture);
+        public static string WelcomeView_ProbeSources => ResourceManager.GetString("WelcomeView_ProbeSources", resourceCulture);
+        public static string WelcomeView_OpenShadeSetup => ResourceManager.GetString("WelcomeView_OpenShadeSetup", resourceCulture);
+        public static string WelcomeView_NetworkProbeRunning => ResourceManager.GetString("WelcomeView_NetworkProbeRunning", resourceCulture);
+
         public static string AboutSetting_AutoCheckLauncherUpdate => ResourceManager.GetString("AboutSetting_AutoCheckLauncherUpdate", resourceCulture);
         public static string AboutSetting_DownloadSource => ResourceManager.GetString("AboutSetting_DownloadSource", resourceCulture);
         public static string AboutSetting_DownloadPrefix => ResourceManager.GetString("AboutSetting_DownloadPrefix", resourceCulture);

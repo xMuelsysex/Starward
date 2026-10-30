@@ -35,7 +35,7 @@ internal sealed class ShadeNetworkService(ShadeService storage)
         File.WriteAllText(OptionsPath, JsonSerializer.Serialize(options, ShadeJsonContext.Default.ShadeNetworkOptions));
     }
 
-    private static void ValidateOptions(ShadeNetworkOptions options)
+    public static void ValidateOptions(ShadeNetworkOptions options)
     {
         foreach (string? url in new[] { options.ProxyUrl, options.DohUrl, options.DownloadSource })
             if (!string.IsNullOrWhiteSpace(url) && (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")))
@@ -53,11 +53,21 @@ internal sealed class ShadeNetworkService(ShadeService storage)
     {
         var options = GetOptions();
         if (useDownloadSource) url = ApplySource(url, options.DownloadSource);
+        return await GetTextAsync(url, options, token);
+    }
+
+    private static async Task<string> GetTextAsync(string url, ShadeNetworkOptions options, CancellationToken token)
+    {
         if (options.EnableEch)
         {
-            string file = Path.Join(storage.Root, "downloads", Guid.NewGuid().ToString("N") + ".txt");
-            await CurlAsync(url, file, options, token);
-            return await File.ReadAllTextAsync(file, token);
+            // Text probes can run before a user-data directory has been chosen.
+            string file = Path.Join(Path.GetTempPath(), "Starward-Shade-" + Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                await CurlAsync(url, file, options, token);
+                return await File.ReadAllTextAsync(file, token);
+            }
+            finally { if (File.Exists(file)) File.Delete(file); }
         }
         using var client = CreateClient(options);
         return await client.GetStringAsync(url, token);
@@ -145,18 +155,22 @@ internal sealed class ShadeNetworkService(ShadeService storage)
         return final;
     }
 
-    public async Task<string> ProbeAsync(CancellationToken token)
+    public Task<string> ProbeAsync(CancellationToken token) => ProbeAsync(GetOptions(), token);
+
+    public async Task<string> ProbeAsync(ShadeNetworkOptions options, CancellationToken token)
     {
+        ValidateOptions(options);
         var clock = Stopwatch.StartNew();
-        string text = await GetTextAsync(ShadeSettings.Current.NetworkProbeUrl, token);
-        var options = GetOptions();
+        string text = await GetTextAsync(ShadeSettings.Current.NetworkProbeUrl, options, token);
         return ShadeToolService.Sanitize($"请求成功 · {clock.ElapsedMilliseconds} ms\n代理：{options.ProxyUrl ?? "系统默认"}\nDoH：{options.DohUrl ?? "系统DNS"}\n自举 DNS：{options.DohBootstrapDns ?? "系统解析 DoH 主机"}\nECH：{options.EnableEch}\n{text}");
     }
 
-    public async Task<string> ProbeSourcesAsync(CancellationToken token)
+    public Task<string> ProbeSourcesAsync(CancellationToken token) => ProbeSourcesAsync(GetOptions(), token);
+
+    public async Task<string> ProbeSourcesAsync(ShadeNetworkOptions options, CancellationToken token)
     {
+        ValidateOptions(options);
         var result = new StringBuilder();
-        var options = GetOptions();
         foreach (var source in ShadeSettings.Current.DownloadSources)
         {
             string url = ApplySource(ShadeSettings.Current.ReleasesUrl, source.Url);
@@ -165,8 +179,7 @@ internal sealed class ShadeNetworkService(ShadeService storage)
             {
                 if (options.EnableEch)
                 {
-                    string file = Path.Join(storage.Root, "downloads", Guid.NewGuid().ToString("N") + ".txt");
-                    await CurlAsync(url, file, options, token);
+                    await GetTextAsync(url, options, token);
                 }
                 else
                 {
@@ -175,6 +188,10 @@ internal sealed class ShadeNetworkService(ShadeService storage)
                     response.EnsureSuccessStatusCode();
                 }
                 result.AppendLine($"{source.Name}：{clock.ElapsedMilliseconds} ms");
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                result.AppendLine($"{source.Name}：超时 · {ShadeSettings.Current.NetworkTimeoutSeconds} 秒");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -3006,4 +3006,49 @@ Existing target files: {4}. This is local user-provided payload data, not an off
   <data name="NoPermissionWindow_RestartAsAdministrator" xml:space="preserve">
     <value>Restart as Administrator</value>
   </data>
+  <data name="WelcomeView_LanguageDescription" xml:space="preserve">
+    <value>Choose the interface language. This choice is saved when you finish setup.</value>
+  </data>
+  <data name="WelcomeView_ConfigureShadeNetwork" xml:space="preserve">
+    <value>Configure shader-module networking (optional)</value>
+  </data>
+  <data name="WelcomeView_NetworkDescription" xml:space="preserve">
+    <value>These options apply to shader downloads and probes. Empty proxy follows the system proxy; empty DoH uses system DNS. Standard proxy and custom DoH are mutually exclusive. ECH requires a compatible curl. Draft probes run only when clicked; options are saved after the data directory is chosen.</value>
+  </data>
+  <data name="WelcomeView_DownloadSource" xml:space="preserve">
+    <value>Shader download source presets</value>
+  </data>
+  <data name="WelcomeView_DownloadPrefix" xml:space="preserve">
+    <value>Download proxy prefix (empty uses published URLs)</value>
+  </data>
+  <data name="WelcomeView_ProxyAddress" xml:space="preserve">
+    <value>HTTP / HTTPS proxy URL (empty follows system)</value>
+  </data>
+  <data name="WelcomeView_DohProvider" xml:space="preserve">
+    <value>DoH presets</value>
+  </data>
+  <data name="WelcomeView_DohEndpoint" xml:space="preserve">
+    <value>DoH URL (empty uses system DNS)</value>
+  </data>
+  <data name="WelcomeView_DohBootstrapDns" xml:space="preserve">
+    <value>Bootstrap DNS: one IPv4 / IPv6 address (empty uses system resolution)</value>
+  </data>
+  <data name="WelcomeView_EnableEch" xml:space="preserve">
+    <value>Use ECH curl transport</value>
+  </data>
+  <data name="WelcomeView_CurlPath" xml:space="preserve">
+    <value>Full path to a curl executable supporting ECH</value>
+  </data>
+  <data name="WelcomeView_ProbeNetwork" xml:space="preserve">
+    <value>Probe network draft</value>
+  </data>
+  <data name="WelcomeView_ProbeSources" xml:space="preserve">
+    <value>Measure source latency</value>
+  </data>
+  <data name="WelcomeView_OpenShadeSetup" xml:space="preserve">
+    <value>Open shader setup after selecting a supported game; installation requires another click</value>
+  </data>
+  <data name="WelcomeView_NetworkProbeRunning" xml:space="preserve">
+    <value>Probing the network draft…</value>
+  </data>
 </root>

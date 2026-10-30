@@ -37,6 +37,15 @@ public sealed partial class MainView : UserControl
 
     private readonly ILogger<MainView> _logger = AppConfig.GetLogger<MainView>();
 
+    internal static bool ShadeSetupRequested { get; set; }
+
+    private void TryOpenWelcomeShadeSetup()
+    {
+        if (!IsLoaded || !ShadeSetupRequested || !ShadeSettings.Current.Supports(CurrentGameBiz)) return;
+        ShadeSetupRequested = false;
+        NavigateTo(typeof(ShadePage), CurrentGameBiz);
+    }
+
 
     public GameId? CurrentGameId { get; private set => SetProperty(ref field, value); }
 
@@ -73,6 +82,7 @@ public sealed partial class MainView : UserControl
 
     private async void MainView_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
+        TryOpenWelcomeShadeSetup();
         CheckSystemProxy();
         HotkeyManager.InitializeHotkey(this.XamlRoot.GetWindowHandle());
         _ = CheckUpdateOrShowRecentUpdateContentAsync();
@@ -126,6 +136,7 @@ public sealed partial class MainView : UserControl
         CurrentGameId = NormalizeNavigationGameId(e.GameId);
         CurrentGameFeatureConfig = GameFeatureConfig.FromGameBiz(CurrentGameBiz);
         UpdateNavigationView();
+        TryOpenWelcomeShadeSetup();
     }
 
 
