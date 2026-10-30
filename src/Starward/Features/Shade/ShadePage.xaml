@@ -257,6 +257,23 @@
                     <StackPanel Margin="24,12,24,24" Spacing="16">
                         <Border Style="{StaticResource ShadeCard}">
                             <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="内容备份与合并恢复" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="来源为当前区服及所选组件。预设包含组件、用户副本和该组件的历史会话；截图来自其管理目录。配置作为便携模板保存，恢复时重写受管路径及字体，其他私有内容仍需分享前检查。资源及截图同路径覆盖到新派生版本；原组件、用户预设和游戏 INI 保留。" />
+                                <CheckBox Content="预设" IsChecked="{x:Bind BackupPresets, Mode=TwoWay}" />
+                                <CheckBox Content="ReShade 配置" IsChecked="{x:Bind BackupConfiguration, Mode=TwoWay}" />
+                                <CheckBox Content="着色器、材质与 Addon" IsChecked="{x:Bind BackupShaders, Mode=TwoWay}" />
+                                <CheckBox Content="管理目录内截图" IsChecked="{x:Bind BackupScreenshots, Mode=TwoWay}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind ExportContentBackupCommand}" Content="导出所选内容 ZIP / 7z" />
+                                    <Button Command="{x:Bind InspectContentBackupCommand}" Content="选择归档并预览" />
+                                </StackPanel>
+                                <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource ShadeHelp}" Text="{x:Bind ContentBackupDescription}" />
+                                <ComboBox Header="预设冲突策略" DisplayMemberPath="Name" ItemsSource="{x:Bind BackupConflictOptions}" SelectedItem="{x:Bind SelectedBackupConflict, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                                <Button Command="{x:Bind RestoreContentBackupCommand}" Content="合并到新组件版本" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
                                 <TextBlock FontSize="18" FontWeight="SemiBold" Text="管理目录与游戏配置" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Command="{x:Bind ExportBackupCommand}" Content="导出管理目录 ZIP" />

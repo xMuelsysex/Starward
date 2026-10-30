@@ -62,6 +62,23 @@ public sealed partial class ShadePage : PageBase
     public bool ReShadeAddon { get; set => SetProperty(ref field, value); } = true;
     public bool EnableForGame { get; set => SetProperty(ref field, value); }
     public string StoragePath => _service.Root;
+    public bool BackupPresets { get; set => SetProperty(ref field, value); } = true;
+    public bool BackupConfiguration { get; set => SetProperty(ref field, value); } = true;
+    public bool BackupShaders { get; set => SetProperty(ref field, value); }
+    public bool BackupScreenshots { get; set => SetProperty(ref field, value); }
+    public ShadeBackupPreview? ContentBackupPreview
+    {
+        get;
+        set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(ContentBackupDescription)); }
+    }
+    public string ContentBackupDescription => ContentBackupPreview?.Description ?? "请选择 ZIP 或 7z 查看清单；预览保持文件原样。";
+    public IReadOnlyList<ShadeBackupConflictOption> BackupConflictOptions { get; } =
+    [
+        new(ShadeBackupConflict.SeparateFolder, "预设放入独立目录"),
+        new(ShadeBackupConflict.SkipExisting, "保留同名预设，补充缺失项"),
+        new(ShadeBackupConflict.Overwrite, "覆盖同名预设"),
+    ];
+    public ShadeBackupConflictOption? SelectedBackupConflict { get; set => SetProperty(ref field, value); }
     public IReadOnlyList<ShadeLaunchOption> LaunchOptions { get; } = [new(ShadeLaunchMode.Game, "着色器 + 游戏"), new(ShadeLaunchMode.InjectorOnly, "仅启动注入器"), new(ShadeLaunchMode.CustomProcess, "自定义目标进程"), new(ShadeLaunchMode.Photography, "着色器 + 摄影插件"), new(ShadeLaunchMode.PhotographyOnly, "仅摄影插件"), new(ShadeLaunchMode.ExternalStarward, "着色器 + 外部 Starward")];
     public IReadOnlyList<ShadePolicyOption> PresetPolicies { get; } = [new(ShadePresetPolicy.Versioned, "按版本保留"), new(ShadePresetPolicy.Keep, "保留旧预设"), new(ShadePresetPolicy.Replace, "更新覆盖同名预设")];
     public ShadeLaunchOption? SelectedLaunch { get; set => SetProperty(ref field, value); }
@@ -109,7 +126,7 @@ public sealed partial class ShadePage : PageBase
         }
     }
 
-    public ShadePage() { InitializeComponent(); SelectedFramework = Frameworks[0]; SelectedPolicy = PresetPolicies[0]; }
+    public ShadePage() { InitializeComponent(); SelectedFramework = Frameworks[0]; SelectedPolicy = PresetPolicies[0]; SelectedBackupConflict = BackupConflictOptions[0]; }
     protected override void OnLoaded() => _ = RunAsync(async token =>
     {
         Reload();
@@ -138,7 +155,7 @@ public sealed partial class ShadePage : PageBase
         SelectedPackage = Packages.FirstOrDefault(package => package.Id == id);
     }
     private ShadePackage Package => SelectedPackage ?? throw new InvalidOperationException("请先选择已安装框架。");
-    private IProgress<ShadeProgress> Progress => new Progress<ShadeProgress>(value => { ProgressValue = value.Percent; IsProgressIndeterminate = value.Total is null; ProgressText = value.Message + " · " + value.Detail; });
+    private IProgress<ShadeProgress> Progress => new Progress<ShadeProgress>(value => { ProgressValue = value.Percent; IsProgressIndeterminate = value.Total is null && value.CompletionPercent is null; ProgressText = value.Message + " · " + value.Detail; });
     private async Task RunAsync(Func<CancellationToken, Task> action, string success)
     {
         if (IsBusy) return;
@@ -342,6 +359,33 @@ public sealed partial class ShadePage : PageBase
     [RelayCommand] private Task SaveNetworkAsync() => RunAsync(_ => { _network.SaveOptions(new() { DownloadSource = DownloadSource, ProxyUrl = EmptyToNull(ProxyUrl), DohUrl = EmptyToNull(DohUrl), DohBootstrapDns = EmptyToNull(DohBootstrapDns), EnableEch = EnableEch, CurlPath = CurlPath, CheckUpdatesOnOpen = CheckUpdatesOnOpen, IncludePreviewUpdates = ShowPreview, CheckHoYoShadeUpdates = CheckHoYoShadeUpdates, CheckOpenHoYoShadeUpdates = CheckOpenHoYoShadeUpdates }); return Task.CompletedTask; }, "网络选项已保存，仅作用于着色器模块；系统代理和DNS保持原样。");
     [RelayCommand] private Task ProbeNetworkAsync() => RunAsync(async token => NetworkStatus = await _network.ProbeAsync(token), "网络请求完成。");
     [RelayCommand] private Task ProbeSourcesAsync() => RunAsync(async token => NetworkStatus = await _network.ProbeSourcesAsync(token), "下载源延迟检查完成。");
+    [RelayCommand] private async Task ExportContentBackupAsync()
+    {
+        string? path = await FileDialogHelper.OpenSaveFileDialogAsync(XamlRoot, "Starward-Shade-Content", ("ZIP", ".zip"), ("7z", ".7z"));
+        if (path is null) return;
+        await RunAsync(token => _service.ExportContentBackupAsync(CurrentGameBiz, Package, path,
+            new(BackupPresets, BackupConfiguration, BackupShaders, BackupScreenshots), Progress, token), "内容备份已导出，分享前检查内容。");
+    }
+    [RelayCommand] private async Task InspectContentBackupAsync()
+    {
+        string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("ZIP", ".zip"), ("7z", ".7z"));
+        if (path is null) return;
+        ContentBackupPreview = null;
+        await RunAsync(async token => ContentBackupPreview = await _service.InspectContentBackupAsync(path, token), "内容清单已读取，文件保持原样。");
+    }
+    [RelayCommand] private async Task RestoreContentBackupAsync()
+    {
+        if (ContentBackupPreview is not { } preview) { StatusSeverity = InfoBarSeverity.Warning; StatusText = "请先选择并预览内容归档。"; OnPropertyChanged(nameof(HasStatus)); return; }
+        var target = SelectedPackage;
+        if (target is null) { StatusSeverity = InfoBarSeverity.Warning; StatusText = "请先选择用于恢复的已安装组件。"; OnPropertyChanged(nameof(HasStatus)); return; }
+        var conflict = SelectedBackupConflict ?? throw new InvalidOperationException("请选择预设冲突策略。");
+        if (!await ConfirmAsync("合并内容到新组件版本", $"来源：{preview.Description}\n目标：{target.DisplayName}\n{conflict.Name}。资源和截图同路径覆盖，配置写入新组件模板。原组件和游戏文件保留；完成后选择预设并保存当前游戏配置。继续？")) return;
+        await RunAsync(async token =>
+        {
+            var restored = await _service.RestoreContentBackupAsync(target, preview, conflict.Conflict, Progress, token);
+            ReloadPackages(restored.Id);
+        }, "内容已合并到新组件，原版本保留；选择预设并保存后生效。");
+    }
     [RelayCommand] private async Task ExportBackupAsync() { string? path = await FileDialogHelper.OpenSaveFileDialogAsync(XamlRoot, "Starward-Shade-Backup.zip", ("ZIP", ".zip")); if (path is not null) await RunAsync(_ => _service.ExportBackupAsync(path), "管理备份已导出。"); }
     [RelayCommand] private async Task RestoreBackupAsync()
     {

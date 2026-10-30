@@ -129,6 +129,29 @@ public sealed class ShadeGameBackup
     public DateTimeOffset CreatedAt { get; set; }
     public string DisplayName => CreatedAt.LocalDateTime.ToString("g");
 }
+public enum ShadeBackupConflict { SeparateFolder, SkipExisting, Overwrite }
+public sealed record ShadeBackupConflictOption(ShadeBackupConflict Conflict, string Name);
+public sealed record ShadeBackupOptions(bool Presets, bool Configuration, bool Shaders, bool Screenshots);
+public sealed class ShadeBackupManifest
+{
+    [JsonPropertyName("manifest_version")] public int ManifestVersion { get; set; }
+    [JsonPropertyName("source_framework")] public string SourceFramework { get; set; } = "";
+    [JsonPropertyName("framework_version")] public string FrameworkVersion { get; set; } = "";
+    [JsonPropertyName("reshade_version")] public string ReShadeVersion { get; set; } = "";
+    [JsonPropertyName("created_at")] public DateTimeOffset CreatedAt { get; set; }
+    [JsonPropertyName("includes_presets")] public bool IncludesPresets { get; set; }
+    [JsonPropertyName("preset_count")] public int PresetCount { get; set; }
+    [JsonPropertyName("includes_reshade_ini")] public bool IncludesReShadeIni { get; set; }
+    [JsonPropertyName("includes_shaders")] public bool IncludesShaders { get; set; }
+    [JsonPropertyName("includes_screenshots")] public bool IncludesScreenshots { get; set; }
+    [JsonIgnore] public bool HasContent => IncludesPresets || IncludesReShadeIni || IncludesShaders || IncludesScreenshots;
+}
+public sealed record ShadeBackupPreview(string ArchivePath, string Prefix, ShadeBackupManifest Manifest, int PresetCount,
+    int ShaderFiles, int ScreenshotFiles, long ArchiveLength, DateTime ArchiveWrittenAt)
+{
+    public string Description => $"{Manifest.SourceFramework} {Manifest.FrameworkVersion} · ReShade {(string.IsNullOrEmpty(Manifest.ReShadeVersion) ? "未声明" : Manifest.ReShadeVersion)} · {Manifest.CreatedAt.LocalDateTime:g}\n"
+        + $"预设 {PresetCount} 项 · 配置 {(Manifest.IncludesReShadeIni ? "有" : "无")} · 资源 {ShaderFiles} 文件 · 截图 {ScreenshotFiles} 文件\n{ArchivePath}";
+}
 public sealed class ShadeRelease
 {
     [JsonPropertyName("tag_name")] public string Tag { get; set; } = "";
@@ -171,10 +194,12 @@ public sealed class ShadeTransfer
     public string File { get; set; } = "";
     public string? Validator { get; set; }
 }
-public sealed record ShadeProgress(string Message, long Received = 0, long? Total = null, double BytesPerSecond = 0)
+public sealed record ShadeProgress(string Message, long Received = 0, long? Total = null, double BytesPerSecond = 0, double? CompletionPercent = null)
 {
-    public double Percent => Total > 0 ? Math.Clamp(100d * Received / Total.Value, 0, 100) : 0;
-    public string Detail => Total > 0 ? $"{Received / 1048576d:F1} / {Total / 1048576d:F1} MB · {BytesPerSecond / 1048576d:F1} MB/s" : Message;
+    public double Percent => CompletionPercent is double percent ? Math.Clamp(percent, 0, 100)
+        : Total > 0 ? Math.Clamp(100d * Received / Total.Value, 0, 100) : 0;
+    public string Detail => CompletionPercent.HasValue ? $"{Percent:F0}%"
+        : Total > 0 ? $"{Received / 1048576d:F1} / {Total / 1048576d:F1} MB · {BytesPerSecond / 1048576d:F1} MB/s" : Message;
 }
 public sealed record ShadeLaunchOption(ShadeLaunchMode Mode, string Name);
 public sealed record ShadePolicyOption(ShadePresetPolicy Policy, string Name);
@@ -193,6 +218,7 @@ public sealed record ShadeScreenshotDirectoryMessage(GameBiz GameBiz, string Dir
 [JsonSerializable(typeof(ShadeNetworkOptions))]
 [JsonSerializable(typeof(ShadeTransfer))]
 [JsonSerializable(typeof(ShadeLaunchSession))]
+[JsonSerializable(typeof(ShadeBackupManifest))]
 [JsonSerializable(typeof(List<ShadeRelease>))]
 internal partial class ShadeJsonContext : JsonSerializerContext { }
 internal sealed class ShadeLaunchException(string message, Exception? innerException = null) : Exception(message, innerException) { }
