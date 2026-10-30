@@ -34,6 +34,8 @@ public sealed partial class ShadePage : PageBase
     public double ProgressValue { get; set => SetProperty(ref field, value); }
     public bool IsProgressIndeterminate { get; set => SetProperty(ref field, value); } = true;
     public string ProgressText { get; set => SetProperty(ref field, value); } = "";
+    public IReadOnlyList<ShadeDownloadTask> DownloadTasks { get; set => SetProperty(ref field, value); } = [];
+    public ShadeDownloadTask? SelectedDownloadTask { get; set => SetProperty(ref field, value); }
     public bool IsFirstSetup { get; set => SetProperty(ref field, value); }
     public string ImportVersion { get; set => SetProperty(ref field, value); } = "";
     public bool ShowPreview { get; set => SetProperty(ref field, value); }
@@ -127,12 +129,25 @@ public sealed partial class ShadePage : PageBase
     }
 
     public ShadePage() { InitializeComponent(); SelectedFramework = Frameworks[0]; SelectedPolicy = PresetPolicies[0]; SelectedBackupConflict = BackupConflictOptions[0]; }
-    protected override void OnLoaded() => _ = RunAsync(async token =>
+    protected override void OnLoaded()
     {
-        Reload();
-        if (CheckUpdatesOnOpen) { Releases = await _installer.GetReleasesAsync(ShowPreview, token, SelectedFramework); SelectedRelease = Releases.FirstOrDefault(); }
-    }, "配置已读取。运行时兼容性以实际运行日志为准。");
-    protected override void OnUnloaded() { _operation?.Cancel(); _automaticTime?.Cancel(); AutomaticTime = false; }
+        _network.DownloadTasksChanged += OnDownloadTasksChanged;
+        _ = RunAsync(async token =>
+        {
+            Reload();
+            RefreshDownloadTasks();
+            if (CheckUpdatesOnOpen) { Releases = await _installer.GetReleasesAsync(ShowPreview, token, SelectedFramework); SelectedRelease = Releases.FirstOrDefault(); }
+        }, "配置已读取。运行时兼容性以实际运行日志为准。");
+    }
+    protected override void OnUnloaded()
+    {
+        _network.DownloadTasksChanged -= OnDownloadTasksChanged;
+        _operation?.Cancel(); _automaticTime?.Cancel(); AutomaticTime = false;
+    }
+    private void OnDownloadTasksChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (IsLoaded) RefreshDownloadTasks();
+    });
 
     private void Reload()
     {
@@ -162,12 +177,53 @@ public sealed partial class ShadePage : PageBase
         IsBusy = true; OnPropertyChanged(nameof(IsIdle)); _operation = new();
         ProgressText = "正在处理"; IsProgressIndeterminate = true;
         try { await action(_operation.Token); StatusSeverity = InfoBarSeverity.Success; StatusText = success; }
+        catch (ShadeDownloadInterruptedException ex) { StatusSeverity = InfoBarSeverity.Informational; StatusText = ex.Message; }
         catch (OperationCanceledException) when (_operation.IsCancellationRequested) { StatusSeverity = InfoBarSeverity.Informational; StatusText = "操作已取消，已完成的版本和下载部分文件已保留。"; }
         catch (OperationCanceledException ex) { _logger.LogError(ex, "Shade network timeout {GameBiz}", CurrentGameBiz); StatusSeverity = InfoBarSeverity.Error; StatusText = "网络请求超时，已完成的版本和下载部分文件已保留。"; }
         catch (Exception ex) { _logger.LogError(ex, "Shade operation {GameBiz}", CurrentGameBiz); StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; }
-        finally { _operation.Dispose(); _operation = null; IsBusy = false; OnPropertyChanged(nameof(IsIdle)); OnPropertyChanged(nameof(HasStatus)); }
+        finally { _operation.Dispose(); _operation = null; IsBusy = false; OnPropertyChanged(nameof(IsIdle)); RefreshDownloadTasks(); OnPropertyChanged(nameof(HasStatus)); }
     }
     [RelayCommand] private void Cancel() => _operation?.Cancel();
+    [RelayCommand] private void RefreshDownloadTasks()
+    {
+        try
+        {
+            string? selected = SelectedDownloadTask?.Name;
+            DownloadTasks = _network.GetDownloadTasks();
+            SelectedDownloadTask = DownloadTasks.FirstOrDefault(task => task.Name == selected) ?? DownloadTasks.FirstOrDefault();
+        }
+        catch (Exception ex) { _logger.LogError(ex, "Read Shade download tasks"); StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; OnPropertyChanged(nameof(HasStatus)); }
+    }
+    [RelayCommand] private void PauseDownload()
+    {
+        try
+        {
+            var task = SelectedDownloadTask ?? throw new InvalidOperationException("请选择下载任务。");
+            _network.PauseDownload(task.Name);
+            StatusSeverity = InfoBarSeverity.Informational; StatusText = "已请求暂停，正在等待传输释放文件；部分下载保留。";
+        }
+        catch (Exception ex) { _logger.LogError(ex, "Pause Shade download"); StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; }
+        OnPropertyChanged(nameof(HasStatus));
+    }
+    [RelayCommand] private Task ResumeDownloadAsync() => RunAsync(async token =>
+    {
+        var task = SelectedDownloadTask ?? throw new InvalidOperationException("请选择下载任务。");
+        await _network.ResumeDownloadAsync(task.Name, Progress, token);
+    }, "下载文件已完成；通过原安装或 DLL 提取入口应用，将复用该文件。");
+    [RelayCommand] private async Task StopDownloadAsync()
+    {
+        var task = SelectedDownloadTask;
+        if (task is null) return;
+        if (!await ConfirmAsync("停止并清理下载任务", $"停止 {task.Name} 并清理该任务的部分文件、请求头和记录。已完成的下载和已发布版本保留。继续？")) return;
+        try
+        {
+            await _network.StopDownloadAsync(task.Name);
+            StatusSeverity = InfoBarSeverity.Success; StatusText = "任务已停止，对应部分文件及记录已清理。";
+        }
+        catch (Exception ex) { _logger.LogError(ex, "Stop Shade download"); StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; }
+        OnPropertyChanged(nameof(HasStatus));
+        RefreshDownloadTasks();
+    }
     [RelayCommand] private Task RefreshReleasesAsync() => RunAsync(async token => { Releases = await _installer.GetReleasesAsync(ShowPreview, token, SelectedFramework); SelectedRelease = Releases.FirstOrDefault(); }, "版本列表已更新。");
     [RelayCommand] private Task QuickSetupAsync() => RunAsync(async token =>
     {

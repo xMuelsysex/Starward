@@ -80,11 +80,14 @@ internal sealed class ShadeInstallService(ShadeService storage, ShadeNetworkServ
     {
         if (items.Count == 0) throw new InvalidOperationException("请选择至少一个效果包或Addon。");
         var files = new List<(ShadeCatalogItem Item, string File)>();
-        foreach (var item in items)
+        for (int index = 0; index < items.Count; index++)
         {
+            var item = items[index];
             if (string.IsNullOrWhiteSpace(item.Url)) throw new InvalidOperationException($"{item.Name} 没有可下载地址，请通过本地导入。");
-            progress.Report(new("正在下载：" + item.Name));
-            string file = await network.DownloadAsync(item.Url, SafeFileName(item.Kind + "-" + item.Id) + Path.GetExtension(new Uri(item.Url).AbsolutePath), progress, token);
+            string label = $"组件 {index + 1}/{items.Count} · {item.Name}";
+            IProgress<ShadeProgress> batch = new Progress<ShadeProgress>(value => progress.Report(value with { Message = label + " · " + value.Message }));
+            progress.Report(new(label));
+            string file = await network.DownloadAsync(item.Url, SafeFileName(item.Kind + "-" + item.Id) + Path.GetExtension(new Uri(item.Url).AbsolutePath), batch, token);
             files.Add((item, file));
         }
         return await Task.Run(() => storage.DerivePackage(package, files, token), token);

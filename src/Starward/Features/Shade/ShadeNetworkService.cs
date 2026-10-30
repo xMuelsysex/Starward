@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 
 namespace Starward.Features.Shade;
 
-internal sealed class ShadeNetworkService(ShadeService storage)
+internal sealed partial class ShadeNetworkService(ShadeService storage)
 {
     private string OptionsPath => Path.Join(storage.Root, "network.json");
     public ShadeNetworkOptions GetOptions()
@@ -73,10 +73,10 @@ internal sealed class ShadeNetworkService(ShadeService storage)
         return await client.GetStringAsync(url, token);
     }
 
-    public async Task<string> DownloadAsync(string url, string name, IProgress<ShadeProgress> progress, CancellationToken token)
+    private async Task<string> DownloadCoreAsync(string url, string name, IProgress<ShadeProgress> progress, CancellationToken token)
     {
         var options = GetOptions();
-        string folder = Path.Join(storage.Root, "downloads");
+        string folder = DownloadsFolder;
         Directory.CreateDirectory(folder);
         // URL, validator and partial length are the authority for resumption. Names are never URL paths.
         string metadata = Path.Join(folder, name + ".json");
@@ -84,21 +84,28 @@ internal sealed class ShadeNetworkService(ShadeService storage)
         string final = Path.Join(folder, name);
         if (File.Exists(metadata))
         {
-            var transfer = JsonSerializer.Deserialize(File.ReadAllText(metadata), ShadeJsonContext.Default.ShadeTransfer)
-                           ?? throw new InvalidDataException("下载记录为空。");
+            var transfer = ReadTransfer(name);
             if (transfer.Url != url)
             {
                 // Mutable catalogs may keep the component name while changing its download URL.
                 string retained = Path.Join(folder, Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(retained);
-                foreach (string path in new[] { metadata, partial, final })
-                    if (File.Exists(path)) File.Move(path, Path.Join(retained, Path.GetFileName(path)));
+                lock (_transferLock)
+                    foreach (string path in TransferFiles(name))
+                        if (File.Exists(path)) File.Move(path, Path.Join(retained, Path.GetFileName(path)));
                 progress.Report(new("下载地址已更新，原任务已保留，新地址从头下载。"));
             }
         }
-        var record = new ShadeTransfer { Url = url, File = partial };
-        if (File.Exists(metadata)) record = JsonSerializer.Deserialize(File.ReadAllText(metadata), ShadeJsonContext.Default.ShadeTransfer)!;
-        File.WriteAllText(metadata, JsonSerializer.Serialize(record, ShadeJsonContext.Default.ShadeTransfer));
+        var record = File.Exists(metadata) ? ReadTransfer(name) : new ShadeTransfer { Url = url };
+        if (IsTransferComplete(name, record))
+        {
+            long completed = record.CompletedLength!.Value;
+            progress.Report(new("复用已完成下载", completed, completed));
+            return final;
+        }
+        record.CompletedLength = null;
+        SaveTransfer(name, record);
+        progress.Report(new("正在下载：" + name));
         string source = ApplySource(url, options.DownloadSource);
         if (options.EnableEch)
         {
@@ -109,7 +116,7 @@ internal sealed class ShadeNetworkService(ShadeService storage)
             long offset = File.Exists(partial) && validator is not null && record.Validator == validator ? new FileInfo(partial).Length : 0;
             long? total = remote.ContentLength;
             record.Validator = validator;
-            File.WriteAllText(metadata, JsonSerializer.Serialize(record, ShadeJsonContext.Default.ShadeTransfer));
+            SaveTransfer(name, record);
             if (total != offset || offset == 0)
                 await CurlAsync(source, partial, options, token, progress, headers, offset, expectedTotal: total);
             if (offset > 0 && total != offset && ReadHeaders(headers).RangeStart != offset)
@@ -134,7 +141,7 @@ internal sealed class ShadeNetworkService(ShadeService storage)
                 throw new IOException("下载服务器返回了不匹配的续传位置。");
             if (!append) offset = 0;
             record.Validator = response.Headers.ETag?.ToString() ?? response.Content.Headers.LastModified?.ToString("R");
-            File.WriteAllText(metadata, JsonSerializer.Serialize(record, ShadeJsonContext.Default.ShadeTransfer));
+            SaveTransfer(name, record);
             long? total = response.Content.Headers.ContentLength is long length ? length + offset : null;
             await using var input = await response.Content.ReadAsStreamAsync(token);
             await using var output = new FileStream(partial, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read);
@@ -150,8 +157,14 @@ internal sealed class ShadeNetworkService(ShadeService storage)
             }
             if (total is long expected && count != expected) throw new IOException("下载长度与服务器声明不一致，部分文件已保留。");
         }
-        File.Move(partial, final, overwrite: true);
-        progress.Report(new("下载完成", new FileInfo(final).Length, new FileInfo(final).Length));
+        lock (_transferLock)
+        {
+            token.ThrowIfCancellationRequested();
+            File.Move(partial, final, overwrite: true);
+            record.CompletedLength = new FileInfo(final).Length;
+            SaveTransfer(name, record);
+        }
+        progress.Report(new("下载完成", record.CompletedLength.Value, record.CompletedLength));
         return final;
     }
 
@@ -412,8 +425,8 @@ internal sealed class ShadeNetworkService(ShadeService storage)
             info.ArgumentList.Add("--header"); info.ArgumentList.Add("If-Range: " + GetValidator(remote));
         }
         using var process = Process.Start(info) ?? throw new IOException("无法启动curl。");
-        Task<string> error = process.StandardError.ReadToEndAsync(token);
-        Task<string> output = process.StandardOutput.ReadToEndAsync(token);
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
         using var monitorStop = CancellationTokenSource.CreateLinkedTokenSource(token);
         async Task MonitorAsync()
         {
@@ -437,6 +450,9 @@ internal sealed class ShadeNetworkService(ShadeService storage)
         finally
         {
             monitorStop.Cancel();
+            // Complete cancellation only after curl releases the partial file and both pipes.
+            await process.WaitForExitAsync(CancellationToken.None);
+            await Task.WhenAll(error, output);
             try { await monitor; }
             catch (OperationCanceledException) when (monitorStop.IsCancellationRequested) { }
             catch (Exception ex) when (failure is not null) { throw new AggregateException("ECH 请求与进度监控均失败。", failure, ex); }

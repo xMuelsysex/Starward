@@ -191,8 +191,12 @@ public sealed class ShadeCatalogItem : ObservableObject
 public sealed class ShadeTransfer
 {
     public string Url { get; set; } = "";
-    public string File { get; set; } = "";
     public string? Validator { get; set; }
+    public long? CompletedLength { get; set; }
+}
+public sealed record ShadeDownloadTask(string Name, long Received, string Status, bool Active, bool Completed)
+{
+    public string DisplayName => $"{Name} · {Received / 1048576d:F1} MB · {Status}";
 }
 public sealed record ShadeProgress(string Message, long Received = 0, long? Total = null, double BytesPerSecond = 0, double? CompletionPercent = null)
 {
@@ -222,3 +226,4 @@ public sealed record ShadeScreenshotDirectoryMessage(GameBiz GameBiz, string Dir
 [JsonSerializable(typeof(List<ShadeRelease>))]
 internal partial class ShadeJsonContext : JsonSerializerContext { }
 internal sealed class ShadeLaunchException(string message, Exception? innerException = null) : Exception(message, innerException) { }
+internal sealed class ShadeDownloadInterruptedException(string message, Exception innerException) : Exception(message, innerException) { }

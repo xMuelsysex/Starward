@@ -18,7 +18,7 @@
         </Style>
     </Page.Resources>
     <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="44" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="44" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
         <TextBlock Margin="24,0" VerticalAlignment="Center" FontSize="20" FontWeight="Bold" Text="着色器" />
         <StackPanel Margin="24,0" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
             <Button Command="{x:Bind StopAutomaticTimeCommand}" Content="停止定时校时" Visibility="{x:Bind AutomaticTime, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -29,7 +29,19 @@
             <ProgressBar IsIndeterminate="{x:Bind IsProgressIndeterminate}" Value="{x:Bind ProgressValue}" />
             <TextBlock Style="{StaticResource ShadeHelp}" Text="{x:Bind ProgressText}" />
         </StackPanel>
-        <Pivot Grid.Row="3" IsEnabled="{x:Bind IsIdle}">
+        <Expander Grid.Row="3" Margin="24,0,24,8" Header="下载任务" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <StackPanel Spacing="8">
+                <TextBlock Style="{StaticResource ShadeHelp}" Text="刷新查看活动及保留任务。暂停保留部分文件；继续只完成下载，随后通过原安装／DLL 提取入口应用。停止清理等待传输退出，已完成文件和已发布版本保留。离开页面会取消本页操作并保留进度。" />
+                <ComboBox ItemsSource="{x:Bind DownloadTasks}" DisplayMemberPath="DisplayName" SelectedItem="{x:Bind SelectedDownloadTask, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Command="{x:Bind RefreshDownloadTasksCommand}" Content="刷新任务" />
+                    <Button Command="{x:Bind PauseDownloadCommand}" Content="暂停所选下载" />
+                    <Button Command="{x:Bind ResumeDownloadCommand}" Content="继续下载" IsEnabled="{x:Bind IsIdle}" />
+                    <Button Command="{x:Bind StopDownloadCommand}" Content="停止并清理部分文件" />
+                </StackPanel>
+            </StackPanel>
+        </Expander>
+        <Pivot Grid.Row="4" IsEnabled="{x:Bind IsIdle}">
             <PivotItem Header="安装与更新">
                 <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="24,12,24,24" Spacing="16">
@@ -49,7 +61,7 @@
                                 <ComboBox Header="在线版本" DisplayMemberPath="DisplayName" ItemsSource="{x:Bind Releases}" SelectedItem="{x:Bind SelectedRelease, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                                 <ComboBox Header="更新时的预设处理" DisplayMemberPath="Name" ItemsSource="{x:Bind PresetPolicies}" SelectedItem="{x:Bind SelectedPolicy, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                                 <Button Command="{x:Bind InstallReleaseCommand}" Content="下载并安装所选版本" />
-                                <TextBlock Style="{StaticResource ShadeHelp}" Text="每次安装发布为新版本，旧框架和用户预设保留。下载可取消；再次安装相同版本将继续支持续传的下载任务。" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="每次安装发布为新版本，旧框架和用户预设保留。可在下载任务中暂停、继续或停止清理；再次安装相同版本会续传部分文件或复用已完成文件。" />
                                 <TextBox Header="本地组件版本" Text="{x:Bind ImportVersion, Mode=TwoWay}" PlaceholderText="填写ZIP中的框架版本" />
                                 <Button Command="{x:Bind ImportPackageCommand}" Content="导入本地框架 ZIP" />
                             </StackPanel>
