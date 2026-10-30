@@ -183,7 +183,7 @@
                                     <Button Command="{x:Bind ExportReportCommand}" Content="导出 ZIP" />
                                 </StackPanel>
                                 <TextBox Text="{x:Bind Report}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="200" MaxHeight="480" ScrollViewer.VerticalScrollBarVisibility="Auto" />
-                                <TextBlock Style="{StaticResource ShadeHelp}" Text="报告及日志可能包含路径、IP和账号相关信息；分享前请检查。" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="生成、复制及导出统一处理已知用户路径、登录凭据和URL认证；IP、自定义路径及其他私有内容仍需分享前检查。" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource ShadeCard}">
@@ -231,10 +231,11 @@
                                 <ComboBox Header="预置 DoH" DisplayMemberPath="Name" ItemsSource="{x:Bind DohProviders}" SelectedItem="{x:Bind SelectedDoh, Mode=TwoWay}" />
                                 <Button Command="{x:Bind ApplyDohCommand}" Content="使用所选 DoH" />
                                 <TextBox Header="DoH 地址（空白使用系统 DNS）" Text="{x:Bind DohUrl, Mode=TwoWay}" />
+                                <TextBox Header="DoH 自举 DNS（一个 IPv4/IPv6 地址，空白由系统解析 DoH 主机）" Text="{x:Bind DohBootstrapDns, Mode=TwoWay}" />
                                 <CheckBox Content="使用 ECH curl 传输" IsChecked="{x:Bind EnableEch, Mode=TwoWay}" />
                                 <TextBox Header="支持 ECH 的 curl.exe" Text="{x:Bind CurlPath}" IsReadOnly="True" />
                                 <Button Command="{x:Bind SelectCurlCommand}" Content="选择 curl.exe" />
-                                <TextBlock Style="{StaticResource ShadeHelp}" Text="选项仅作用于着色器模块，系统DNS/代理保持原样。ECH需用户提供支持 --ech 的curl，能力不匹配会报告错误。标准传输的显式代理与本地DoH分别选择。" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="选项仅作用于着色器模块，系统DNS/代理保持原样。DoH并发查询A/AAAA；设置自举时先以该DNS解析DoH主机（UDP 53），失败直接报告。IPv6-only网络请填可达IPv6自举地址。ECH需用户提供支持 --ech 和 --resolve 的curl；标准传输的显式代理与本地DoH分别选择。" />
                                 <Button Command="{x:Bind SaveNetworkCommand}" Style="{ThemeResource AccentButtonStyle}" Content="保存模块网络选项" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Command="{x:Bind ProbeNetworkCommand}" Content="延迟与网络状态" />

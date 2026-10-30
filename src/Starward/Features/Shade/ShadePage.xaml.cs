@@ -84,12 +84,13 @@ public sealed partial class ShadePage : PageBase
     public string TimeStatus { get; set => SetProperty(ref field, value); } = "校时需要系统权限，只在本页面开启期间按授权运行。";
     public string Report { get; set => SetProperty(ref field, value); } = "";
     public IReadOnlyList<ShadeEndpoint> Sources => ShadeSettings.Current.DownloadSources;
-    public IReadOnlyList<ShadeEndpoint> DohProviders => ShadeSettings.Current.DohProviders;
+    public IReadOnlyList<ShadeDohEndpoint> DohProviders => ShadeSettings.Current.DohProviders;
     public ShadeEndpoint? SelectedSource { get; set => SetProperty(ref field, value); }
-    public ShadeEndpoint? SelectedDoh { get; set => SetProperty(ref field, value); }
+    public ShadeDohEndpoint? SelectedDoh { get; set => SetProperty(ref field, value); }
     public string DownloadSource { get; set => SetProperty(ref field, value); } = "";
     public string? ProxyUrl { get; set => SetProperty(ref field, value); }
     public string? DohUrl { get; set => SetProperty(ref field, value); }
+    public string? DohBootstrapDns { get; set => SetProperty(ref field, value); }
     public bool EnableEch { get; set => SetProperty(ref field, value); }
     public string? CurlPath { get; set => SetProperty(ref field, value); }
     public bool CheckUpdatesOnOpen { get; set => SetProperty(ref field, value); }
@@ -126,6 +127,7 @@ public sealed partial class ShadePage : PageBase
         PopupWindow = _profile.PopupWindow; DirectX12 = _profile.DirectX12;
         GameBackups = _service.GetGameBackups(CurrentGameBiz); SelectedBackup = GameBackups.FirstOrDefault();
         var network = _network.GetOptions(); DownloadSource = network.DownloadSource; ProxyUrl = network.ProxyUrl; DohUrl = network.DohUrl;
+        DohBootstrapDns = network.DohBootstrapDns;
         EnableEch = network.EnableEch; CurlPath = network.CurlPath; CheckUpdatesOnOpen = network.CheckUpdatesOnOpen;
         ShowPreview = network.IncludePreviewUpdates; CheckHoYoShadeUpdates = network.CheckHoYoShadeUpdates;
         CheckOpenHoYoShadeUpdates = network.CheckOpenHoYoShadeUpdates;
@@ -143,7 +145,8 @@ public sealed partial class ShadePage : PageBase
         IsBusy = true; OnPropertyChanged(nameof(IsIdle)); _operation = new();
         ProgressText = "正在处理"; IsProgressIndeterminate = true;
         try { await action(_operation.Token); StatusSeverity = InfoBarSeverity.Success; StatusText = success; }
-        catch (OperationCanceledException) { StatusSeverity = InfoBarSeverity.Informational; StatusText = "操作已取消，已完成的版本和下载部分文件已保留。"; }
+        catch (OperationCanceledException) when (_operation.IsCancellationRequested) { StatusSeverity = InfoBarSeverity.Informational; StatusText = "操作已取消，已完成的版本和下载部分文件已保留。"; }
+        catch (OperationCanceledException ex) { _logger.LogError(ex, "Shade network timeout {GameBiz}", CurrentGameBiz); StatusSeverity = InfoBarSeverity.Error; StatusText = "网络请求超时，已完成的版本和下载部分文件已保留。"; }
         catch (Exception ex) { _logger.LogError(ex, "Shade operation {GameBiz}", CurrentGameBiz); StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; }
         finally { _operation.Dispose(); _operation = null; IsBusy = false; OnPropertyChanged(nameof(IsIdle)); OnPropertyChanged(nameof(HasStatus)); }
     }
@@ -309,16 +312,20 @@ public sealed partial class ShadePage : PageBase
         if (!await ConfirmAsync("网络诊断", "将访问根参数中的诊断地址，并在报告中包含公网IP、网络状态及代理/DoH配置。继续？")) return;
         await RunAsync(async token => Report = await _tools.BuildReportAsync(CurrentGameBiz, true, token), "网络诊断完成，分享前检查隐私内容。");
     }
-    [RelayCommand] private void CopyReport() { var data = new DataPackage(); data.SetText(Report); Clipboard.SetContent(data); }
+    [RelayCommand] private void CopyReport() { var data = new DataPackage(); data.SetText(ShadeToolService.Sanitize(Report)); Clipboard.SetContent(data); }
     [RelayCommand] private async Task ExportReportAsync()
     {
-        if (!await ConfirmAsync("导出诊断与日志", "ZIP将包含报告与当前应用完整日志，可能包含路径、IP或账号信息；请在分享前检查。继续？")) return;
+        if (!await ConfirmAsync("导出诊断与日志", "ZIP将包含经脱敏处理的报告与完整日志；已处理已知用户路径、登录凭据和URL认证。IP、自定义路径及其他私有内容仍需分享前检查。继续？")) return;
         string? path = await FileDialogHelper.OpenSaveFileDialogAsync(XamlRoot, "Starward-Shade-Diagnostic.zip", ("ZIP", ".zip")); if (path is not null) await RunAsync(_ => _tools.ExportReportAsync(path, Report), "诊断ZIP已导出。");
     }
     [RelayCommand] private void ApplySource() { if (SelectedSource is not null) DownloadSource = SelectedSource.Url; }
-    [RelayCommand] private void ApplyDoh() { if (SelectedDoh is not null) DohUrl = SelectedDoh.Url; }
+    [RelayCommand] private void ApplyDoh()
+    {
+        if (SelectedDoh is null) return;
+        DohUrl = SelectedDoh.Url; DohBootstrapDns = SelectedDoh.BootstrapDns;
+    }
     [RelayCommand] private async Task SelectCurlAsync() { string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("curl", ".exe")); if (path is not null) CurlPath = path; }
-    [RelayCommand] private Task SaveNetworkAsync() => RunAsync(_ => { _network.SaveOptions(new() { DownloadSource = DownloadSource, ProxyUrl = EmptyToNull(ProxyUrl), DohUrl = EmptyToNull(DohUrl), EnableEch = EnableEch, CurlPath = CurlPath, CheckUpdatesOnOpen = CheckUpdatesOnOpen, IncludePreviewUpdates = ShowPreview, CheckHoYoShadeUpdates = CheckHoYoShadeUpdates, CheckOpenHoYoShadeUpdates = CheckOpenHoYoShadeUpdates }); return Task.CompletedTask; }, "网络选项已保存，仅作用于着色器模块；系统代理和DNS保持原样。");
+    [RelayCommand] private Task SaveNetworkAsync() => RunAsync(_ => { _network.SaveOptions(new() { DownloadSource = DownloadSource, ProxyUrl = EmptyToNull(ProxyUrl), DohUrl = EmptyToNull(DohUrl), DohBootstrapDns = EmptyToNull(DohBootstrapDns), EnableEch = EnableEch, CurlPath = CurlPath, CheckUpdatesOnOpen = CheckUpdatesOnOpen, IncludePreviewUpdates = ShowPreview, CheckHoYoShadeUpdates = CheckHoYoShadeUpdates, CheckOpenHoYoShadeUpdates = CheckOpenHoYoShadeUpdates }); return Task.CompletedTask; }, "网络选项已保存，仅作用于着色器模块；系统代理和DNS保持原样。");
     [RelayCommand] private Task ProbeNetworkAsync() => RunAsync(async token => NetworkStatus = await _network.ProbeAsync(token), "网络请求完成。");
     [RelayCommand] private Task ProbeSourcesAsync() => RunAsync(async token => NetworkStatus = await _network.ProbeSourcesAsync(token), "下载源延迟检查完成。");
     [RelayCommand] private async Task ExportBackupAsync() { string? path = await FileDialogHelper.OpenSaveFileDialogAsync(XamlRoot, "Starward-Shade-Backup.zip", ("ZIP", ".zip")); if (path is not null) await RunAsync(_ => _service.ExportBackupAsync(path), "管理备份已导出。"); }

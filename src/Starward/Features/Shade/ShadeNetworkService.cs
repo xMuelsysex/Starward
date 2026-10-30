@@ -19,21 +19,34 @@ namespace Starward.Features.Shade;
 internal sealed class ShadeNetworkService(ShadeService storage)
 {
     private string OptionsPath => Path.Join(storage.Root, "network.json");
-    public ShadeNetworkOptions GetOptions() => File.Exists(OptionsPath)
-        ? JsonSerializer.Deserialize(File.ReadAllText(OptionsPath), ShadeJsonContext.Default.ShadeNetworkOptions)
-          ?? throw new InvalidDataException("网络配置为空。") : new();
+    public ShadeNetworkOptions GetOptions()
+    {
+        var options = File.Exists(OptionsPath)
+            ? JsonSerializer.Deserialize(File.ReadAllText(OptionsPath), ShadeJsonContext.Default.ShadeNetworkOptions)
+              ?? throw new InvalidDataException("网络配置为空。") : new();
+        ValidateOptions(options);
+        return options;
+    }
 
     public void SaveOptions(ShadeNetworkOptions options)
+    {
+        ValidateOptions(options);
+        Directory.CreateDirectory(storage.Root);
+        File.WriteAllText(OptionsPath, JsonSerializer.Serialize(options, ShadeJsonContext.Default.ShadeNetworkOptions));
+    }
+
+    private static void ValidateOptions(ShadeNetworkOptions options)
     {
         foreach (string? url in new[] { options.ProxyUrl, options.DohUrl, options.DownloadSource })
             if (!string.IsNullOrWhiteSpace(url) && (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")))
                 throw new InvalidDataException("网络地址需使用完整 HTTP/HTTPS URL。");
+        if (!string.IsNullOrWhiteSpace(options.DohBootstrapDns)
+            && (string.IsNullOrWhiteSpace(options.DohUrl) || !IPAddress.TryParse(options.DohBootstrapDns, out _)))
+            throw new InvalidDataException("DoH 自举 DNS 需填写一个 IPv4/IPv6 地址，并同时设置 DoH URL。");
         if (options.EnableEch && (string.IsNullOrWhiteSpace(options.DohUrl) || !File.Exists(options.CurlPath)))
             throw new InvalidOperationException("ECH 需要选择支持 ECH 的 curl.exe 和 DoH 地址。");
         if (!string.IsNullOrWhiteSpace(options.ProxyUrl) && !string.IsNullOrWhiteSpace(options.DohUrl) && !options.EnableEch)
             throw new InvalidOperationException("标准 HTTP 传输的显式代理与本地 DoH 互斥，请选择一种或使用支持两者的 ECH curl。");
-        Directory.CreateDirectory(storage.Root);
-        File.WriteAllText(OptionsPath, JsonSerializer.Serialize(options, ShadeJsonContext.Default.ShadeNetworkOptions));
     }
 
     public async Task<string> GetTextAsync(string url, CancellationToken token, bool useDownloadSource = false)
@@ -88,7 +101,7 @@ internal sealed class ShadeNetworkService(ShadeService storage)
             record.Validator = validator;
             File.WriteAllText(metadata, JsonSerializer.Serialize(record, ShadeJsonContext.Default.ShadeTransfer));
             if (total != offset || offset == 0)
-                await CurlAsync(source, partial, options, token, progress, headers, offset);
+                await CurlAsync(source, partial, options, token, progress, headers, offset, expectedTotal: total);
             if (offset > 0 && total != offset && ReadHeaders(headers).RangeStart != offset)
                 throw new IOException("ECH下载返回了不匹配的续传位置。");
             if (total is long expected && new FileInfo(partial).Length != expected)
@@ -137,7 +150,7 @@ internal sealed class ShadeNetworkService(ShadeService storage)
         var clock = Stopwatch.StartNew();
         string text = await GetTextAsync(ShadeSettings.Current.NetworkProbeUrl, token);
         var options = GetOptions();
-        return $"请求成功 · {clock.ElapsedMilliseconds} ms\n代理：{options.ProxyUrl ?? "系统默认"}\nDoH：{options.DohUrl ?? "系统DNS"}\nECH：{options.EnableEch}\n{text}";
+        return ShadeToolService.Sanitize($"请求成功 · {clock.ElapsedMilliseconds} ms\n代理：{options.ProxyUrl ?? "系统默认"}\nDoH：{options.DohUrl ?? "系统DNS"}\n自举 DNS：{options.DohBootstrapDns ?? "系统解析 DoH 主机"}\nECH：{options.EnableEch}\n{text}");
     }
 
     public async Task<string> ProbeSourcesAsync(CancellationToken token)
@@ -173,17 +186,15 @@ internal sealed class ShadeNetworkService(ShadeService storage)
 
     private static HttpClient CreateClient(ShadeNetworkOptions options)
     {
-        var handler = new SocketsHttpHandler();
+        var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(ShadeSettings.Current.NetworkTimeoutSeconds) };
         if (!string.IsNullOrWhiteSpace(options.ProxyUrl)) handler.Proxy = new WebProxy(options.ProxyUrl);
         if (!string.IsNullOrWhiteSpace(options.DohUrl))
         {
             handler.UseProxy = false;
             handler.ConnectCallback = async (context, token) =>
             {
-                IPAddress[] addresses = await ResolveAsync(context.DnsEndPoint.Host, options.DohUrl, token);
-                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
-                try { await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, token); return new NetworkStream(socket, ownsSocket: true); }
-                catch { socket.Dispose(); throw; }
+                IPAddress[] addresses = await ResolveAsync(context.DnsEndPoint.Host, options, token);
+                return await ConnectAsync(addresses, context.DnsEndPoint.Port, token);
             };
         }
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(ShadeSettings.Current.NetworkTimeoutSeconds) };
@@ -191,47 +202,139 @@ internal sealed class ShadeNetworkService(ShadeService storage)
         return client;
     }
 
-    // RFC 8484 wire-format DNS keeps provider choice independent of JSON resolver conventions.
-    private static async Task<IPAddress[]> ResolveAsync(string host, string endpoint, CancellationToken token)
+    private static async Task<NetworkStream> ConnectAsync(IPAddress[] addresses, int port, CancellationToken token)
+    {
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+        try { await socket.ConnectAsync(addresses, port, token); return new NetworkStream(socket, ownsSocket: true); }
+        catch { socket.Dispose(); throw; }
+    }
+
+    // Resolve the HTTPS hostname through the chosen DNS server while preserving its TLS identity.
+    private static HttpClient CreateDohClient(ShadeNetworkOptions options)
+    {
+        var handler = new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(ShadeSettings.Current.NetworkTimeoutSeconds) };
+        if (!string.IsNullOrWhiteSpace(options.DohBootstrapDns))
+        {
+            handler.ConnectCallback = async (context, token) =>
+            {
+                IPAddress[] addresses = IPAddress.TryParse(context.DnsEndPoint.Host, out var literal) ? [literal]
+                    : await ResolveBootstrapAsync(context.DnsEndPoint.Host, options.DohBootstrapDns, token);
+                return await ConnectAsync(addresses, context.DnsEndPoint.Port, token);
+            };
+        }
+        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(ShadeSettings.Current.NetworkTimeoutSeconds) };
+    }
+
+    // RFC 8484 wire format is shared with bootstrap DNS; A and AAAA NODATA are valid independently.
+    private static async Task<IPAddress[]> ResolveAsync(string host, ShadeNetworkOptions options, CancellationToken token)
     {
         if (IPAddress.TryParse(host, out var literal)) return [literal];
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(ShadeSettings.Current.NetworkTimeoutSeconds) };
+        using var client = CreateDohClient(options);
+        async Task<IPAddress[]> QueryAsync(ushort type)
+        {
+            byte[] query = CreateDnsQuery(host, type);
+            using var content = new ByteArrayContent(query);
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
+            using var response = await client.PostAsync(options.DohUrl, content, token);
+            response.EnsureSuccessStatusCode();
+            return ReadDnsResponse(await response.Content.ReadAsByteArrayAsync(token), query, type);
+        }
+        var results = await Task.WhenAll(QueryAsync(1), QueryAsync(28));
+        return RequireAddresses(host, results.SelectMany(addresses => addresses).Distinct().ToArray());
+    }
+
+    private static async Task<IPAddress[]> ResolveBootstrapAsync(string host, string server, CancellationToken token)
+    {
+        var address = IPAddress.Parse(server);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(ShadeSettings.Current.NetworkTimeoutSeconds));
+        async Task<IPAddress[]> QueryAsync(ushort type)
+        {
+            using var udp = new UdpClient(address.AddressFamily);
+            udp.Connect(new IPEndPoint(address, 53));
+            byte[] query = CreateDnsQuery(host, type);
+            await udp.SendAsync(query, timeout.Token);
+            var response = await udp.ReceiveAsync(timeout.Token);
+            return ReadDnsResponse(response.Buffer, query, type);
+        }
+        try
+        {
+            var results = await Task.WhenAll(QueryAsync(1), QueryAsync(28));
+            return RequireAddresses(host, results.SelectMany(addresses => addresses).Distinct().ToArray());
+        }
+        catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
+        {
+            throw new TimeoutException($"自举 DNS {server} 查询 {host} 超时。", ex);
+        }
+    }
+
+    private static IPAddress[] RequireAddresses(string host, IPAddress[] addresses) => addresses.Length > 0 ? addresses
+        : throw new IOException($"DNS 未返回 {host} 的 A/AAAA 地址记录。");
+
+    private static byte[] CreateDnsQuery(string host, ushort type)
+    {
         using var query = new MemoryStream();
-        query.Write(new byte[] { 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0 });
-        foreach (string label in host.Split('.')) { byte[] bytes = Encoding.ASCII.GetBytes(label); query.WriteByte(checked((byte)bytes.Length)); query.Write(bytes); }
-        query.Write(new byte[] { 0, 0, 1, 0, 1 });
-        using var content = new ByteArrayContent(query.ToArray());
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
-        using var response = await client.PostAsync(endpoint, content, token);
-        response.EnsureSuccessStatusCode();
-        byte[] data = await response.Content.ReadAsByteArrayAsync(token);
-        if (data.Length < 12 || (data[3] & 15) != 0) throw new IOException("DoH返回DNS错误。");
-        int pos = 12;
+        byte[] header = [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+        BinaryPrimitives.WriteUInt16BigEndian(header, (ushort)Random.Shared.Next(ushort.MaxValue + 1));
+        query.Write(header);
+        foreach (string label in new IdnMapping().GetAscii(host.TrimEnd('.')).Split('.'))
+        {
+            byte[] bytes = Encoding.ASCII.GetBytes(label);
+            if (bytes.Length is 0 or > 63) throw new InvalidDataException("DNS 主机标签长度无效。");
+            query.WriteByte((byte)bytes.Length); query.Write(bytes);
+        }
+        query.WriteByte(0);
+        query.WriteByte((byte)(type >> 8)); query.WriteByte((byte)type);
+        query.Write(new byte[] { 0, 1 });
+        return query.ToArray();
+    }
+
+    private static IPAddress[] ReadDnsResponse(byte[] data, byte[] query, ushort requestedType)
+    {
+        if (data.Length < 12 || data[0] != query[0] || data[1] != query[1] || (data[2] & 128) == 0)
+            throw new IOException("DNS 响应头或事务编号无效。");
+        if ((data[2] & 2) != 0) throw new IOException("DNS 响应被截断，请选择可完整返回地址的自举服务器。");
+        if ((data[3] & 15) != 0) throw new IOException($"DNS 返回错误码 {data[3] & 15}。");
         static void SkipName(byte[] bytes, ref int position)
         {
-            while (position < bytes.Length && bytes[position] != 0)
+            while (position < bytes.Length)
             {
-                if ((bytes[position] & 192) == 192) { position += 2; return; }
-                position += bytes[position] + 1;
+                byte label = bytes[position++];
+                if (label == 0) return;
+                if ((label & 192) == 192)
+                {
+                    if (position >= bytes.Length) throw new IOException("DNS 名称指针截断。");
+                    position++; return;
+                }
+                if ((label & 192) != 0 || position + label > bytes.Length) throw new IOException("DNS 名称标签无效。");
+                position += label;
             }
-            position++;
+            throw new IOException("DNS 名称截断。");
         }
+        int pos = 12;
         int questions = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(4));
         int answers = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(6));
-        for (int i = 0; i < questions; i++) { SkipName(data, ref pos); pos += 4; }
+        for (int i = 0; i < questions; i++)
+        {
+            SkipName(data, ref pos);
+            if (pos + 4 > data.Length) throw new IOException("DNS 问题截断。");
+            pos += 4;
+        }
         var addresses = new System.Collections.Generic.List<IPAddress>();
         for (int i = 0; i < answers; i++)
         {
             SkipName(data, ref pos);
-            if (pos + 10 > data.Length) throw new IOException("DoH响应截断。");
+            if (pos + 10 > data.Length) throw new IOException("DNS 记录截断。");
             int type = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(pos));
+            int recordClass = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(pos + 2));
             int length = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(pos + 8));
             pos += 10;
-            if (pos + length > data.Length) throw new IOException("DoH地址截断。");
-            if (type == 1 && length == 4 || type == 28 && length == 16) addresses.Add(new IPAddress(data.AsSpan(pos, length)));
+            if (pos + length > data.Length) throw new IOException("DNS 地址截断。");
+            if (recordClass == 1 && type == requestedType && (type == 1 && length == 4 || type == 28 && length == 16))
+                addresses.Add(new IPAddress(data.AsSpan(pos, length)));
             pos += length;
         }
-        return addresses.Count > 0 ? addresses.ToArray() : throw new IOException("DoH未返回地址记录。");
+        return addresses.ToArray();
     }
 
     private static string ApplySource(string url, string prefix) => string.IsNullOrWhiteSpace(prefix) ? url : prefix.TrimEnd('/') + "/" + url;
@@ -264,7 +367,7 @@ internal sealed class ShadeNetworkService(ShadeService storage)
         headers.ETag is string tag && !tag.StartsWith("W/", StringComparison.Ordinal) ? tag : headers.Modified;
 
     private static async Task CurlAsync(string url, string file, ShadeNetworkOptions options, CancellationToken token,
-        IProgress<ShadeProgress>? progress = null, string? headers = null, long offset = 0, bool head = false)
+        IProgress<ShadeProgress>? progress = null, string? headers = null, long offset = 0, bool head = false, long? expectedTotal = null)
     {
         if (!File.Exists(options.CurlPath)) throw new FileNotFoundException("请选择支持ECH的curl.exe。", options.CurlPath);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -273,6 +376,16 @@ internal sealed class ShadeNetworkService(ShadeService storage)
             progress is null ? "--max-time" : "--connect-timeout", ShadeSettings.Current.NetworkTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
             "--output", head ? "NUL" : file, url }) info.ArgumentList.Add(arg);
         if (!string.IsNullOrWhiteSpace(options.ProxyUrl)) { info.ArgumentList.Add("--proxy"); info.ArgumentList.Add(options.ProxyUrl); }
+        if (!string.IsNullOrWhiteSpace(options.DohBootstrapDns))
+        {
+            var endpoint = new Uri(options.DohUrl!);
+            if (endpoint.HostNameType != UriHostNameType.IPv4 && endpoint.HostNameType != UriHostNameType.IPv6)
+            {
+                var addresses = await ResolveBootstrapAsync(endpoint.IdnHost, options.DohBootstrapDns, token);
+                string resolved = string.Join(',', addresses.Select(address => address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString()));
+                info.ArgumentList.Add("--resolve"); info.ArgumentList.Add($"{endpoint.IdnHost}:{endpoint.Port}:{resolved}");
+            }
+        }
         if (headers is not null) { info.ArgumentList.Add("--dump-header"); info.ArgumentList.Add(headers); }
         if (head) info.ArgumentList.Add("--head");
         if (offset > 0)
@@ -292,22 +405,24 @@ internal sealed class ShadeNetworkService(ShadeService storage)
             while (await timer.WaitForNextTickAsync(monitorStop.Token))
             {
                 long received = File.Exists(file) ? new FileInfo(file).Length : offset;
-                long? total = headers is not null && File.Exists(headers) ? ReadHeaders(headers).ContentLength : null;
-                if (total is not null && offset > 0) total += offset;
-                progress!.Report(new("ECH 下载中", received, total, Math.Max(0, received - offset) / clock.Elapsed.TotalSeconds));
+                progress!.Report(new("ECH 下载中", received, expectedTotal, Math.Max(0, received - offset) / clock.Elapsed.TotalSeconds));
             }
         }
         Task monitor = progress is null ? Task.CompletedTask : MonitorAsync();
         using var cancel = token.Register(() => { if (!process.HasExited) process.Kill(entireProcessTree: true); });
+        Exception? failure = null;
         try
         {
             await process.WaitForExitAsync(token);
             if (process.ExitCode != 0) throw new IOException($"ECH请求失败 ({process.ExitCode})：{await error} {await output}");
         }
+        catch (Exception ex) { failure = ex; throw; }
         finally
         {
             monitorStop.Cancel();
-            try { await monitor; } catch (OperationCanceledException) when (monitorStop.IsCancellationRequested) { }
+            try { await monitor; }
+            catch (OperationCanceledException) when (monitorStop.IsCancellationRequested) { }
+            catch (Exception ex) when (failure is not null) { throw new AggregateException("ECH 请求与进度监控均失败。", failure, ex); }
         }
     }
 }

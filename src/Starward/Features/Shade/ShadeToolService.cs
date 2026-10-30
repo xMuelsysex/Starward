@@ -10,6 +10,7 @@ using System.Linq;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.System.Profile;
@@ -123,7 +124,7 @@ internal sealed class ShadeToolService(ShadeService storage, ShadeNetworkService
                 catch (Exception ex) when (ex is not OperationCanceledException) { text.AppendLine($"[{url}] 查询失败：{ex.Message}"); }
             }
         }
-        text.AppendLine("最近应用日志（分享前检查路径、IP及日志中的私有信息）：");
+        text.AppendLine("最近应用日志（已处理已知用户路径、登录凭据和代理认证；分享前仍需检查）：");
         if (File.Exists(AppConfig.LogFile))
         {
             using var input = new FileStream(AppConfig.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -131,20 +132,35 @@ internal sealed class ShadeToolService(ShadeService storage, ShadeNetworkService
             string log = await reader.ReadToEndAsync(token);
             text.AppendLine(string.Join('\n', log.Split('\n').TakeLast(ShadeSettings.Current.DiagnosticLogLines)));
         }
-        return text.ToString();
+        return Sanitize(text.ToString());
     }
 
     public Task ExportReportAsync(string destination, string report) => Task.Run(() =>
     {
         using var zip = ZipFile.Open(destination, ZipArchiveMode.Create);
-        using (var writer = new StreamWriter(zip.CreateEntry("diagnostic.txt").Open(), Encoding.UTF8)) writer.Write(report);
+        using (var writer = new StreamWriter(zip.CreateEntry("diagnostic.txt").Open(), Encoding.UTF8)) writer.Write(Sanitize(report));
         if (File.Exists(AppConfig.LogFile))
         {
             using var input = new FileStream(AppConfig.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var output = zip.CreateEntry("Starward.log").Open();
-            input.CopyTo(output);
+            using var reader = new StreamReader(input);
+            using var writer = new StreamWriter(zip.CreateEntry("Starward.log").Open(), Encoding.UTF8);
+            writer.Write(Sanitize(reader.ReadToEnd()));
         }
     });
+
+    public static string Sanitize(string text)
+    {
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(profile))
+        {
+            text = text.Replace(profile, "<USERPROFILE>", StringComparison.OrdinalIgnoreCase);
+            text = text.Replace(profile.Replace('\\', '/'), "<USERPROFILE>", StringComparison.OrdinalIgnoreCase);
+        }
+        text = Regex.Replace(text, @"(?i)([a-z]:[\\/]Users[\\/])[^\\/\r\n""<>]+", "$1<USER>");
+        foreach (string? secret in new[] { AppConfig.stoken, AppConfig.mid })
+            if (!string.IsNullOrEmpty(secret)) text = text.Replace(secret, "<REDACTED>", StringComparison.Ordinal);
+        return Regex.Replace(text, @"(?i)(https?://)[^/\s@]+@", "$1<REDACTED>@");
+    }
 
     private static string RedactProxy(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
         ? uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.SafeUnescaped) : "系统默认";

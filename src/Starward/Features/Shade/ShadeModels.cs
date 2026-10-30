@@ -47,7 +47,7 @@ public sealed class ShadeSettings
     public string[] DiagnosticUrls { get; set; } = [];
     public ShadeFramework[] Frameworks { get; set; } = [];
     public ShadeEndpoint[] DownloadSources { get; set; } = [];
-    public ShadeEndpoint[] DohProviders { get; set; } = [];
+    public ShadeDohEndpoint[] DohProviders { get; set; } = [];
     public ShadePluginDefinition[] Plugins { get; set; } = [];
     public bool Supports(GameBiz gameBiz) => Array.IndexOf(SupportedGames, gameBiz.Game) >= 0;
 }
@@ -59,6 +59,7 @@ public sealed class ShadeFramework
     public string[] ExcludeKeywords { get; set; } = [];
 }
 public sealed record ShadeEndpoint(string Name, string Url);
+public sealed record ShadeDohEndpoint(string Name, string Url, string BootstrapDns);
 public sealed record ShadePluginDefinition(string Game, string Name, string Executable, string[] ResetFiles);
 
 public enum ShadeLaunchMode { Game, InjectorOnly, CustomProcess, Photography, PhotographyOnly, ExternalStarward }
@@ -105,6 +106,7 @@ public sealed class ShadeNetworkOptions
     public string DownloadSource { get; set; } = "";
     public string? ProxyUrl { get; set; }
     public string? DohUrl { get; set; }
+    public string? DohBootstrapDns { get; set; }
     public bool EnableEch { get; set; }
     public string? CurlPath { get; set; }
     public bool CheckUpdatesOnOpen { get; set; }
