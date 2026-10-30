@@ -61,11 +61,12 @@ internal sealed class ShadeInstallService(ShadeService storage, ShadeNetworkServ
     public async Task<ShadePackage> InstallFrameworkAsync(ShadeFramework framework, ShadeRelease release,
         ShadePresetPolicy policy, IProgress<ShadeProgress> progress, CancellationToken token)
     {
+        using var downloadUse = network.UseDownloads();
         var assets = release.Assets.Where(asset => MatchesFramework(asset, framework)).ToArray();
         if (assets.Length != 1) throw new InvalidDataException($"{framework.Name} 的ZIP资产匹配到 {assets.Length} 项，请选择明确的版本或本地包。");
         string file = await network.DownloadAsync(assets[0].Url, framework.Name + "-" + SafeFileName(release.Tag) + ".zip", progress, token);
         token.ThrowIfCancellationRequested();
-        return await storage.ImportPackageAsync(file, release.Tag, framework.Name, policy, token);
+        return await storage.ImportPackageAsync(file, release.Tag, framework.Name, policy, token, assets[0].Url);
     }
 
     public async Task<IReadOnlyList<ShadeCatalogItem>> GetCatalogAsync(CancellationToken token)
@@ -78,6 +79,7 @@ internal sealed class ShadeInstallService(ShadeService storage, ShadeNetworkServ
     public async Task<ShadePackage> InstallComponentsAsync(ShadePackage package, IReadOnlyList<ShadeCatalogItem> items,
         IProgress<ShadeProgress> progress, CancellationToken token)
     {
+        using var downloadUse = network.UseDownloads();
         if (items.Count == 0) throw new InvalidOperationException("请选择至少一个效果包或Addon。");
         var files = new List<(ShadeCatalogItem Item, string File)>();
         for (int index = 0; index < items.Count; index++)
@@ -287,7 +289,7 @@ internal sealed partial class ShadeService
     {
         string root = PackagePath(package.Id);
         long Size(string path) => Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length) : 0;
-        return $"{package.Framework} {package.Version}\nReShade：{FileVersionInfo.GetVersionInfo(Path.Join(root, "ReShade64.dll")).ProductVersion}\n组件：{package.Components.Count} · 总大小：{Size(root) / 1048576d:F1} MB\n着色器：{Size(Path.Join(root, "reshade-shaders")) / 1048576d:F1} MB · 预设：{Size(Path.Join(root, "Presets")) / 1048576d:F1} MB";
+        return $"{package.Framework} {package.Version}\n来源：{package.Source}\nReShade：{FileVersionInfo.GetVersionInfo(Path.Join(root, "ReShade64.dll")).ProductVersion}\n组件：{package.Components.Count} · 总大小：{Size(root) / 1048576d:F1} MB\n着色器：{Size(Path.Join(root, "reshade-shaders")) / 1048576d:F1} MB · 预设：{Size(Path.Join(root, "Presets")) / 1048576d:F1} MB";
     }
 
     public Task RemovePackageAsync(ShadePackage package) => Task.Run(() =>
@@ -332,6 +334,7 @@ internal sealed partial class ShadeService
 
     public async Task<string> DownloadReShadeAsync(ShadeNetworkService network, string version, bool addon, IProgress<ShadeProgress> progress, CancellationToken token)
     {
+        using var downloadUse = network.UseDownloads();
         if (!Version.TryParse(version, out _)) throw new InvalidDataException("ReShade版本需为数字版本，例如 6.6.2。");
         string url = (addon ? ShadeSettings.Current.ReShadeAddonDownloadTemplate : ShadeSettings.Current.ReShadeDownloadTemplate).Replace("{version}", version);
         string archive = await network.DownloadAsync(url, $"ReShade-{version}-{addon}.exe", progress, token);

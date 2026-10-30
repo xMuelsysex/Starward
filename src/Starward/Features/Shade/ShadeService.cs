@@ -64,13 +64,13 @@ internal sealed partial class ShadeService
 
     public Task<ShadePackage> ImportPackageAsync(string zipPath, string version, string framework = "HoYoShade",
         ShadePresetPolicy policy = ShadePresetPolicy.Versioned,
-        System.Threading.CancellationToken cancellationToken = default) => Task.Run(() =>
+        System.Threading.CancellationToken cancellationToken = default, string? source = null) => Task.Run(() =>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
         var package = new ShadePackage
         {
             Id = Guid.NewGuid().ToString("N"), Version = version.Trim(),
-            Source = Path.GetFileName(zipPath), ImportedAt = DateTimeOffset.Now, Framework = framework, SchemaVersion = 2,
+            Source = source ?? Path.GetFileName(zipPath), ImportedAt = DateTimeOffset.Now, Framework = framework, SchemaVersion = 2,
         };
         string staging = Path.Join(Root, "imports", package.Id);
         Directory.CreateDirectory(staging);
@@ -92,12 +92,19 @@ internal sealed partial class ShadeService
     {
         string packaged = Path.Join(PackagePath(package.Id), "Presets");
         string custom = Path.Join(Root, "presets", biz);
-        return ListIni(packaged).Select(path => new ShadePreset("package/" + Path.GetRelativePath(packaged, path)))
-                     .Concat(ListIni(custom).Select(path => new ShadePreset("user/" + Path.GetRelativePath(custom, path))))
-                     .Concat(GetSessions(biz).SelectMany(session => ListIni(Path.Join(session.Runtime, "Presets")))
-                         .Select(path => new ShadePreset("session/" + Path.GetRelativePath(Path.Join(Root, "runtime", biz), path))))
+        return ListIni(packaged).Select(path => new ShadePreset("package/" + Path.GetRelativePath(packaged, path),
+                         $"{package.Framework} {package.Version} · {ReadablePresetPath(Path.GetRelativePath(packaged, path))}"))
+                     .Concat(ListIni(custom).Select(path => new ShadePreset("user/" + Path.GetRelativePath(custom, path),
+                         "用户 · " + ReadablePresetPath(Path.GetRelativePath(custom, path)))))
+                     .Concat(GetSessions(biz).SelectMany(session => ListIni(Path.Join(session.Runtime, "Presets"))
+                         .Select(path => new ShadePreset("session/" + Path.GetRelativePath(Path.Join(Root, "runtime", biz), path),
+                             $"历史会话 · {session.CreatedAt.LocalDateTime:yyyy-MM-dd HH:mm:ss} · {ReadablePresetPath(Path.GetFileName(session.Runtime))} · {Path.GetRelativePath(Path.Join(session.Runtime, "Presets"), path)}"))))
                      .OrderBy(preset => preset.DisplayName).ToArray();
     }
+
+    private static string ReadablePresetPath(string relative) => string.Join(Path.DirectorySeparatorChar,
+        relative.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar })
+            .Select(part => Guid.TryParseExact(part, "N", out _) ? "副本 " + part[..8] : part));
 
     public Task<ShadePreset> ImportPresetAsync(GameBiz biz, string path) => Task.Run(() =>
     {

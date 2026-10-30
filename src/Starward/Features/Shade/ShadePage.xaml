@@ -32,6 +32,7 @@
         <Expander Grid.Row="3" Margin="24,0,24,8" Header="下载任务" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
             <StackPanel Spacing="8">
                 <TextBlock Style="{StaticResource ShadeHelp}" Text="刷新查看活动及保留任务。暂停保留部分文件；继续只完成下载，随后通过原安装／DLL 提取入口应用。停止清理等待传输退出，已完成文件和已发布版本保留。离开页面会取消本页操作并保留进度。" />
+                <TextBlock Style="{StaticResource ShadeHelp}" Text="{x:Bind DownloadTaskStatus}" />
                 <ComboBox ItemsSource="{x:Bind DownloadTasks}" DisplayMemberPath="DisplayName" SelectedItem="{x:Bind SelectedDownloadTask, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Command="{x:Bind RefreshDownloadTasksCommand}" Content="刷新任务" />
@@ -55,13 +56,14 @@
                             <StackPanel Spacing="12">
                                 <TextBlock FontSize="18" FontWeight="SemiBold" Text="框架与版本" />
                                 <ComboBox Header="框架" DisplayMemberPath="Name" ItemsSource="{x:Bind Frameworks}" SelectedItem="{x:Bind SelectedFramework, Mode=TwoWay}" MinWidth="220" />
-                                <Button Command="{x:Bind QuickSetupCommand}" Style="{ThemeResource AccentButtonStyle}" Content="一键安装所选框架及全量组件" />
+                                <CheckBox Content="一键初始化同时安装两个框架（按顺序发布）" IsChecked="{x:Bind InitializeBothFrameworks, Mode=TwoWay}" />
+                                <Button Command="{x:Bind QuickSetupCommand}" Style="{ThemeResource AccentButtonStyle}" Content="一键安装稳定框架及全量组件" />
                                 <CheckBox Content="包含预览版本" IsChecked="{x:Bind ShowPreview, Mode=TwoWay}" />
                                 <Button Command="{x:Bind RefreshReleasesCommand}" Content="查询在线版本" />
                                 <ComboBox Header="在线版本" DisplayMemberPath="DisplayName" ItemsSource="{x:Bind Releases}" SelectedItem="{x:Bind SelectedRelease, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                                 <ComboBox Header="更新时的预设处理" DisplayMemberPath="Name" ItemsSource="{x:Bind PresetPolicies}" SelectedItem="{x:Bind SelectedPolicy, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                                 <Button Command="{x:Bind InstallReleaseCommand}" Content="下载并安装所选版本" />
-                                <TextBlock Style="{StaticResource ShadeHelp}" Text="每次安装发布为新版本，旧框架和用户预设保留。可在下载任务中暂停、继续或停止清理；再次安装相同版本会续传部分文件或复用已完成文件。" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="安装前显示首次／升级／同版重装／降级计划，再确认执行。每次发布为新目录，旧框架和用户预设保留；双框架操作失败或取消时保留已完成目标。可在下载任务中暂停、继续或停止清理，再次安装可续传或复用已完成文件。" />
                                 <TextBox Header="本地组件版本" Text="{x:Bind ImportVersion, Mode=TwoWay}" PlaceholderText="填写ZIP中的框架版本" />
                                 <Button Command="{x:Bind ImportPackageCommand}" Content="导入本地框架 ZIP" />
                             </StackPanel>
@@ -264,7 +266,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </PivotItem>
-            <PivotItem Header="备份">
+            <PivotItem Header="备份与空间">
                 <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="24,12,24,24" Spacing="16">
                         <Border Style="{StaticResource ShadeCard}">
@@ -296,6 +298,20 @@
                                 <Button Command="{x:Bind RestoreGameConfigCommand}" Content="恢复所选游戏配置" />
                                 <TextBlock Style="{StaticResource ShadeHelp}" Text="{x:Bind StoragePath}" />
                                 <Button Command="{x:Bind OpenFolderCommand}" Content="打开管理目录" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ShadeCard}">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="分类空间与下载缓存" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="按实际目录统计框架、会话、预设、DLL、备份、暂存、旧根与下载。选择条目查看原始位置；框架卸载保留安装页的引用检查。会话及备份可能仍用于游戏配置／恢复，先打开检查后管理。清理仅覆盖所选下载缓存，所有下载及安装交接完成后才可执行。" />
+                                <Button Command="{x:Bind RefreshSpaceCommand}" Content="统计分类空间" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="{x:Bind SpaceStatus}" />
+                                <ComboBox Header="目录条目" ItemsSource="{x:Bind SpaceEntries}" DisplayMemberPath="DisplayName" SelectedItem="{x:Bind SelectedSpaceEntry, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" IsTextSelectionEnabled="True" Text="{x:Bind SelectedSpaceEntry.Path}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Command="{x:Bind OpenSpaceEntryCommand}" Content="打开所选目录" />
+                                    <Button Command="{x:Bind CleanDownloadCacheCommand}" IsEnabled="{x:Bind CanCleanSelectedSpace}" Content="清理所选下载缓存" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                         <TextBlock Style="{StaticResource ShadeHelp}" Text="工作流参考 HoYoShade-Hub（MIT，DuolaD）。运行时、ReShade、效果、字体和插件遵循各自许可证与游戏服务条款。" />

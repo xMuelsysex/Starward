@@ -34,6 +34,7 @@ public sealed partial class ShadePage : PageBase
     public double ProgressValue { get; set => SetProperty(ref field, value); }
     public bool IsProgressIndeterminate { get; set => SetProperty(ref field, value); } = true;
     public string ProgressText { get; set => SetProperty(ref field, value); } = "";
+    public string DownloadTaskStatus { get; set => SetProperty(ref field, value); } = "";
     public IReadOnlyList<ShadeDownloadTask> DownloadTasks { get; set => SetProperty(ref field, value); } = [];
     public ShadeDownloadTask? SelectedDownloadTask { get; set => SetProperty(ref field, value); }
     public bool IsFirstSetup { get; set => SetProperty(ref field, value); }
@@ -49,6 +50,14 @@ public sealed partial class ShadePage : PageBase
         }
     }
     public bool InstallToBothFrameworks { get; set => SetProperty(ref field, value); }
+    public bool InitializeBothFrameworks { get; set => SetProperty(ref field, value); }
+    public IReadOnlyList<ShadeSpaceEntry> SpaceEntries { get; set => SetProperty(ref field, value); } = [];
+    public ShadeSpaceEntry? SelectedSpaceEntry
+    {
+        get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CanCleanSelectedSpace)); }
+    }
+    public bool CanCleanSelectedSpace => SelectedSpaceEntry?.CanClean == true;
+    public string SpaceStatus { get; set => SetProperty(ref field, value); } = "点击统计读取实际目录占用。";
     public IReadOnlyList<ShadeRelease> Releases { get; set => SetProperty(ref field, value); } = [];
     public ShadeRelease? SelectedRelease { get; set => SetProperty(ref field, value); }
     public IReadOnlyList<ShadePackage> Packages { get; set => SetProperty(ref field, value); } = [];
@@ -122,6 +131,7 @@ public sealed partial class ShadePage : PageBase
         set
         {
             if (!SetProperty(ref field, value)) return;
+            if (value is not null) SelectedFramework = Frameworks.Single(framework => framework.Name == value.Framework);
             Presets = value is null ? [] : _service.GetPresets(CurrentGameBiz, value);
             SelectedPreset = Presets.FirstOrDefault(item => item.RelativePath == _profile.Preset);
             PackageStatus = value is null ? "尚未安装框架。" : _service.GetPackageStatus(value);
@@ -178,7 +188,7 @@ public sealed partial class ShadePage : PageBase
         ProgressText = "正在处理"; IsProgressIndeterminate = true;
         try { await action(_operation.Token); StatusSeverity = InfoBarSeverity.Success; StatusText = success; }
         catch (ShadeDownloadInterruptedException ex) { StatusSeverity = InfoBarSeverity.Informational; StatusText = ex.Message; }
-        catch (OperationCanceledException) when (_operation.IsCancellationRequested) { StatusSeverity = InfoBarSeverity.Informational; StatusText = "操作已取消，已完成的版本和下载部分文件已保留。"; }
+        catch (OperationCanceledException) when (_operation.IsCancellationRequested) { StatusSeverity = InfoBarSeverity.Informational; StatusText = "操作已取消，已有版本和已下载文件保留。"; }
         catch (OperationCanceledException ex) { _logger.LogError(ex, "Shade network timeout {GameBiz}", CurrentGameBiz); StatusSeverity = InfoBarSeverity.Error; StatusText = "网络请求超时，已完成的版本和下载部分文件已保留。"; }
         catch (Exception ex) { _logger.LogError(ex, "Shade operation {GameBiz}", CurrentGameBiz); StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; }
         finally { _operation.Dispose(); _operation = null; IsBusy = false; OnPropertyChanged(nameof(IsIdle)); RefreshDownloadTasks(); OnPropertyChanged(nameof(HasStatus)); }
@@ -191,8 +201,9 @@ public sealed partial class ShadePage : PageBase
             string? selected = SelectedDownloadTask?.Name;
             DownloadTasks = _network.GetDownloadTasks();
             SelectedDownloadTask = DownloadTasks.FirstOrDefault(task => task.Name == selected) ?? DownloadTasks.FirstOrDefault();
+            DownloadTaskStatus = DownloadTasks.Any(task => task.Received is null) ? "部分任务读取失败，原因见对应条目；可在分类空间中检查原文件。" : "";
         }
-        catch (Exception ex) { _logger.LogError(ex, "Read Shade download tasks"); StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; OnPropertyChanged(nameof(HasStatus)); }
+        catch (Exception ex) { _logger.LogError(ex, "Read Shade download tasks"); DownloadTaskStatus = "读取任务失败：" + ex.Message; }
     }
     [RelayCommand] private void PauseDownload()
     {
@@ -221,6 +232,11 @@ public sealed partial class ShadePage : PageBase
             StatusSeverity = InfoBarSeverity.Success; StatusText = "任务已停止，对应部分文件及记录已清理。";
         }
         catch (Exception ex) { _logger.LogError(ex, "Stop Shade download"); StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; }
+        finally
+        {
+            SpaceEntries = []; SelectedSpaceEntry = null;
+            SpaceStatus = "下载缓存已变化，请重新统计分类空间。";
+        }
         OnPropertyChanged(nameof(HasStatus));
         RefreshDownloadTasks();
     }
@@ -228,23 +244,50 @@ public sealed partial class ShadePage : PageBase
     [RelayCommand] private Task QuickSetupAsync() => RunAsync(async token =>
     {
         var framework = SelectedFramework ?? throw new InvalidOperationException("请选择框架。");
-        var release = (await _installer.GetReleasesAsync(false, token, framework)).FirstOrDefault() ?? throw new InvalidOperationException("没有稳定版本。");
-        var package = await _installer.InstallFrameworkAsync(framework, release, SelectedPolicy!.Policy, Progress, token);
-        ReloadPackages(package.Id);
+        var targets = InitializeBothFrameworks ? Frameworks.ToArray() : [framework];
+        var plan = new List<(ShadeFramework Framework, ShadeRelease Release)>();
+        foreach (var target in targets)
+        {
+            var release = (await _installer.GetReleasesAsync(false, token, target)).FirstOrDefault()
+                ?? throw new InvalidOperationException(target.Name + " 没有稳定版本。");
+            plan.Add((target, release));
+        }
         Catalog = await _installer.GetCatalogAsync(token);
         var items = Catalog.Where(item => item.IncludeInFullInstall).ToArray();
-        if (items.Length > 0) package = await _installer.InstallComponentsAsync(package, items, Progress, token);
-        ReloadPackages(package.Id);
+        await ConfirmInstallationAsync(string.Join(Environment.NewLine,
+            plan.Select(item => _service.GetInstallationIntent(item.Framework.Name, item.Release.Tag)))
+            + $"\n每个目标安装 {items.Length} 项全量组件。按顺序发布，失败或取消保留已完成版本；区服绑定保持原样。", token);
+        var policy = SelectedPolicy!.Policy;
+        foreach (var target in plan)
+        {
+            token.ThrowIfCancellationRequested();
+            var package = await _installer.InstallFrameworkAsync(target.Framework, target.Release, policy, Progress, token);
+            ReloadPackages(package.Id);
+            if (items.Length > 0) package = await _installer.InstallComponentsAsync(package, items, Progress, token);
+            ReloadPackages(package.Id);
+        }
     }, "初始化完成：稳定框架、全部可下载效果包与已启用 Addon 已安装。请选择预设并保存区服配置。");
     [RelayCommand] private Task InstallReleaseAsync() => RunAsync(async token =>
     {
-        var package = await _installer.InstallFrameworkAsync(SelectedFramework ?? throw new InvalidOperationException("请选择框架。"), SelectedRelease ?? throw new InvalidOperationException("请选择版本。"), SelectedPolicy!.Policy, Progress, token);
+        var framework = SelectedFramework ?? throw new InvalidOperationException("请选择框架。");
+        var release = SelectedRelease ?? throw new InvalidOperationException("请选择版本。");
+        await ConfirmInstallationAsync(_service.GetInstallationIntent(framework.Name, release.Tag)
+            + "\n所选版本发布为新目录，旧版本与区服绑定保留。", token);
+        var package = await _installer.InstallFrameworkAsync(framework, release, SelectedPolicy!.Policy, Progress, token);
         ReloadPackages(package.Id);
     }, "框架已安装，旧版保留。请确认预设并保存游戏配置。");
     [RelayCommand] private async Task ImportPackageAsync()
     {
         string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("Framework ZIP", ".zip")); if (path is null) return;
-        await RunAsync(async token => { var package = await _service.ImportPackageAsync(path, ImportVersion, SelectedFramework!.Name, SelectedPolicy!.Policy, token); ReloadPackages(package.Id); }, "本地框架已导入。");
+        await RunAsync(async token =>
+        {
+            var framework = SelectedFramework ?? throw new InvalidOperationException("请选择框架。");
+            string version = ImportVersion.Trim();
+            await ConfirmInstallationAsync(_service.GetInstallationIntent(framework.Name, version)
+                + "\n来源：" + Path.GetFileName(path) + "\n导入发布为新目录，原版本与区服绑定保留。", token);
+            var package = await _service.ImportPackageAsync(path, version, framework.Name, SelectedPolicy!.Policy, token);
+            ReloadPackages(package.Id);
+        }, "本地框架已导入。");
     }
     [RelayCommand] private Task LoadCatalogAsync() => RunAsync(async token => Catalog = await _installer.GetCatalogAsync(token), "效果和Addon清单已更新。");
     [RelayCommand] private void SelectAllComponents() { foreach (var item in Catalog) item.Selected = item.IncludeInFullInstall; }
@@ -454,6 +497,39 @@ public sealed partial class ShadePage : PageBase
         await RunAsync(async _ => { await _service.RestoreGameConfigAsync(CurrentGameBiz, backup); GameBackups = _service.GetGameBackups(CurrentGameBiz); SelectedBackup = GameBackups.FirstOrDefault(); }, "游戏INI已恢复。");
     }
     [RelayCommand] private Task OpenFolderAsync() => RunAsync(_ => { Directory.CreateDirectory(StoragePath); Process.Start(new ProcessStartInfo(StoragePath) { UseShellExecute = true }); return Task.CompletedTask; }, "已打开管理目录。");
+    [RelayCommand] private Task RefreshSpaceAsync() => RunAsync(ReadSpaceAsync, "目录占用已读取；错误项保留原因。");
+    private async Task ReadSpaceAsync(CancellationToken token)
+    {
+        string? selected = SelectedSpaceEntry?.Path;
+        var entries = (await _service.GetSpaceUsageAsync(token))
+            .Concat(await Task.Run(() => _network.GetDownloadSpace(token), token)).ToArray();
+        SpaceEntries = entries;
+        SelectedSpaceEntry = entries.FirstOrDefault(item => item.Path == selected) ?? entries.FirstOrDefault();
+        SpaceStatus = $"{entries.Length} 项 · 已读取 {entries.Sum(item => item.Bytes ?? 0) / 1048576d:F1} MB · {entries.Count(item => item.Bytes is null)} 项读取失败";
+    }
+    [RelayCommand] private Task OpenSpaceEntryAsync() => RunAsync(_ =>
+    {
+        var entry = SelectedSpaceEntry ?? throw new InvalidOperationException("请选择空间条目。");
+        string path = Directory.Exists(entry.Path) ? entry.Path : Path.GetDirectoryName(entry.Path)!;
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        return Task.CompletedTask;
+    }, "已打开所选条目目录。");
+    [RelayCommand] private async Task CleanDownloadCacheAsync()
+    {
+        var entry = SelectedSpaceEntry;
+        if (entry is null || !entry.CanClean) return;
+        if (!await ConfirmAsync("永久清理所选下载缓存", $"{entry.Name}\n{entry.Path}\n将删除此项的缓存与续传记录；下次安装需要重新下载。组件、会话及游戏文件保留。继续？")) return;
+        await RunAsync(async token =>
+        {
+            await _network.CleanDownloadCacheAsync(entry, token);
+            await ReadSpaceAsync(token);
+        }, "所选下载缓存已清理。");
+    }
+    private async Task ConfirmInstallationAsync(string description, CancellationToken token)
+    {
+        if (!await ConfirmAsync("确认框架安装计划", description)) _operation!.Cancel();
+        token.ThrowIfCancellationRequested();
+    }
     private static string? EmptyToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private async Task<bool> ConfirmAsync(string title, string content) => await new ContentDialog { XamlRoot = XamlRoot, Title = title, Content = content, PrimaryButtonText = "继续", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close }.ShowAsync() == ContentDialogResult.Primary;
 }

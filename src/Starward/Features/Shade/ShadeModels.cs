@@ -115,10 +115,10 @@ public sealed class ShadeNetworkOptions
     public bool CheckOpenHoYoShadeUpdates { get; set; } = true;
 }
 
-public sealed record ShadePreset(string RelativePath)
+public sealed record ShadePreset(string RelativePath, string? Label = null)
 {
-    public string DisplayName => RelativePath.StartsWith("session/", StringComparison.Ordinal)
-        ? "历史会话 · " + RelativePath[8..] : Path.GetFileNameWithoutExtension(RelativePath);
+    public string DisplayName => Label ?? (RelativePath.StartsWith("session/", StringComparison.Ordinal)
+        ? "历史会话 · " + RelativePath[8..] : Path.GetFileNameWithoutExtension(RelativePath));
 }
 public sealed class ShadeGameBackup
 {
@@ -194,9 +194,9 @@ public sealed class ShadeTransfer
     public string? Validator { get; set; }
     public long? CompletedLength { get; set; }
 }
-public sealed record ShadeDownloadTask(string Name, long Received, string Status, bool Active, bool Completed)
+public sealed record ShadeDownloadTask(string Name, long? Received, string Status, bool Active, bool Completed)
 {
-    public string DisplayName => $"{Name} · {Received / 1048576d:F1} MB · {Status}";
+    public string DisplayName => $"{Name} · {(Received is long bytes ? $"{bytes / 1048576d:F1} MB" : "读取失败")} · {Status}";
 }
 public sealed record ShadeProgress(string Message, long Received = 0, long? Total = null, double BytesPerSecond = 0, double? CompletionPercent = null)
 {
@@ -207,6 +207,12 @@ public sealed record ShadeProgress(string Message, long Received = 0, long? Tota
 }
 public sealed record ShadeLaunchOption(ShadeLaunchMode Mode, string Name);
 public sealed record ShadePolicyOption(ShadePresetPolicy Policy, string Name);
+public enum ShadeSpaceKind { Directory, DownloadTask, RetainedDownload, OrphanDownload }
+public sealed record ShadeSpaceEntry(string Category, string Name, string Path, long? Bytes, string Detail,
+    ShadeSpaceKind Kind = ShadeSpaceKind.Directory, bool CanClean = false)
+{
+    public string DisplayName => $"{Category} · {Name} · {(Bytes is long size ? $"{size / 1048576d:F1} MB" : "读取失败")} · {Detail}";
+}
 public sealed record ShadeSourceLatency(string Name, long Milliseconds, string Result);
 public sealed record ShadeTimeResult(DateTimeOffset NetworkTime, TimeSpan Offset, string Source);
 internal sealed record ShadeLaunchSession(string GameBiz, string PackageId, string Runtime, ShadeGameBackup? Backup,

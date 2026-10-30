@@ -14,6 +14,19 @@ internal sealed partial class ShadeNetworkService
     private readonly object _transferLock = new();
     private readonly Dictionary<string, ActiveTransfer> _activeTransfers = new(StringComparer.OrdinalIgnoreCase);
     public event EventHandler? DownloadTasksChanged;
+    private int _downloadUsers;
+
+    // Keep downloads alive across the gap between transfer completion and import/extraction.
+    public IDisposable UseDownloads()
+    {
+        lock (_transferLock) _downloadUsers++;
+        return new DownloadUse(this);
+    }
+
+    private sealed class DownloadUse(ShadeNetworkService owner) : IDisposable
+    {
+        public void Dispose() { lock (owner._transferLock) owner._downloadUsers--; }
+    }
 
     private sealed class ActiveTransfer(CancellationToken token) : IDisposable
     {
@@ -61,13 +74,20 @@ internal sealed partial class ShadeNetworkService
             return Directory.EnumerateFiles(DownloadsFolder, "*.json", SearchOption.TopDirectoryOnly).Select(path =>
             {
                 string name = Path.GetFileNameWithoutExtension(path);
-                var record = ReadTransfer(name);
-                string partial = Path.Join(DownloadsFolder, name + ".part");
-                bool completed = IsTransferComplete(name, record);
                 bool active = _activeTransfers.TryGetValue(name, out var transfer);
-                long received = File.Exists(partial) ? new FileInfo(partial).Length : completed ? record.CompletedLength!.Value : 0;
-                string status = transfer?.Stopping == true ? "正在停止并清理" : active ? "正在下载" : completed ? "已完成（可复用）" : "已暂停／待继续";
-                return new ShadeDownloadTask(name, received, status, active, completed);
+                try
+                {
+                    var record = ReadTransfer(name);
+                    string partial = Path.Join(DownloadsFolder, name + ".part");
+                    bool completed = IsTransferComplete(name, record);
+                    long received = File.Exists(partial) ? new FileInfo(partial).Length : completed ? record.CompletedLength!.Value : 0;
+                    string status = transfer?.Stopping == true ? "正在停止并清理" : active ? "正在下载" : completed ? "已完成（可复用）" : "已暂停／待继续";
+                    return new ShadeDownloadTask(name, received, status, active, completed);
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+                {
+                    return new ShadeDownloadTask(name, null, ex.Message, active, false);
+                }
             }).OrderBy(task => task.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }
@@ -131,6 +151,69 @@ internal sealed partial class ShadeNetworkService
             DownloadTasksChanged?.Invoke(this, EventArgs.Empty);
         }
     }
+
+    public IReadOnlyList<ShadeSpaceEntry> GetDownloadSpace(CancellationToken token = default)
+    {
+        lock (_transferLock)
+        {
+            string[] paths;
+            try { paths = Directory.GetFileSystemEntries(DownloadsFolder); }
+            catch (DirectoryNotFoundException) { return []; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return [new("下载", "downloads", DownloadsFolder, null, ex.Message)];
+            }
+            var entries = new List<ShadeSpaceEntry>();
+            var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string metadata in paths.Where(path => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && !Directory.Exists(path)))
+            {
+                token.ThrowIfCancellationRequested();
+                string name = Path.GetFileNameWithoutExtension(metadata);
+                string[] files = TransferFiles(name).ToArray();
+                known.UnionWith(files);
+                try
+                {
+                    var record = ReadTransfer(name);
+                    string state = _activeTransfers.ContainsKey(name) ? "传输中" : IsTransferComplete(name, record) ? "已完成，可复用" : "未完成，可续传";
+                    entries.Add(new("下载", name, metadata, files.Where(File.Exists).Sum(file => new FileInfo(file).Length),
+                        state, ShadeSpaceKind.DownloadTask, true));
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+                {
+                    entries.Add(new("下载", name, metadata, null, ex.Message, ShadeSpaceKind.DownloadTask, true));
+                }
+            }
+            foreach (string folder in paths.Where(Directory.Exists))
+                entries.Add(ShadeService.MeasureSpace("下载", Path.GetFileName(folder), folder, "换地址保留的缓存", ShadeSpaceKind.RetainedDownload, true, token));
+            foreach (string file in paths.Where(file => !Directory.Exists(file) && !known.Contains(file)))
+                entries.Add(ShadeService.MeasureSpace("下载", Path.GetFileName(file), file, "未关联记录的缓存文件", ShadeSpaceKind.OrphanDownload, true, token));
+            return entries;
+        }
+    }
+
+    public Task CleanDownloadCacheAsync(ShadeSpaceEntry selected, CancellationToken token) => Task.Run(() =>
+    {
+        try
+        {
+            lock (_transferLock)
+            {
+                if (_activeTransfers.Count > 0 || _downloadUsers > 0)
+                    throw new InvalidOperationException("下载或安装交接仍在使用缓存，请完成／取消操作后再清理。");
+                var entry = GetDownloadSpace(token).SingleOrDefault(item => item.Path.Equals(selected.Path, StringComparison.OrdinalIgnoreCase) && item.Kind == selected.Kind)
+                    ?? throw new InvalidOperationException("所选下载缓存已变化或移除，请重新统计分类空间。");
+                token.ThrowIfCancellationRequested();
+                if (entry.Kind == ShadeSpaceKind.DownloadTask)
+                    foreach (string file in TransferFiles(entry.Name))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (File.Exists(file)) File.Delete(file);
+                    }
+                else if (entry.Kind == ShadeSpaceKind.RetainedDownload) Directory.Delete(entry.Path, recursive: true);
+                else File.Delete(entry.Path);
+            }
+        }
+        finally { DownloadTasksChanged?.Invoke(this, EventArgs.Empty); }
+    }, token);
 
     private bool IsTransferComplete(string name, ShadeTransfer record) => record.CompletedLength is long size
         && File.Exists(Path.Join(DownloadsFolder, name)) && new FileInfo(Path.Join(DownloadsFolder, name)).Length == size;
