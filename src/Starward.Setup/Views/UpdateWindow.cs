@@ -185,6 +185,7 @@ public class UpdateWindow : WindowBase
             string? oldVersion = config.GetValue<string>("OldVersion");
             string? newVersion = config.GetValue<string>("NewVersion");
             bool preview = config.GetValue<bool>("Preview");
+            string? downloadPrefix = config.GetValue<string>("DownloadPrefix");
             int pid = config.GetValue<int>("pid");
 
             if (!Directory.Exists(installFolder))
@@ -224,7 +225,7 @@ public class UpdateWindow : WindowBase
             }
 
 
-            var task = _updateService.UpdateAsync(installFolder, oldVersion, newVersion, preview);
+            var task = _updateService.UpdateAsync(installFolder, oldVersion, newVersion, preview, downloadPrefix: downloadPrefix);
 
             while (!task.IsCompleted)
             {

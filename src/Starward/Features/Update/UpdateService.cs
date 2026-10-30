@@ -78,11 +78,7 @@ internal class UpdateService
     {
         _ = NuGetVersion.TryParse(AppConfig.AppVersion, out var currentVersion);
         _ = NuGetVersion.TryParse(AppConfig.IgnoreVersion, out var ignoreVersion);
-#if DEBUG
-        var release = await _releaseClient.GetLatestReleaseInfoDetailAsync(AppConfig.EnablePreviewRelease, AppConfig.AppVersion, RuntimeInformation.ProcessArchitecture, InstallType.Portable);
-#else
-        var release = await _releaseClient.GetLatestReleaseInfoDetailAsync(AppConfig.EnablePreviewRelease, AppConfig.AppVersion, RuntimeInformation.ProcessArchitecture, AppConfig.InstallType);
-#endif
+        var release = await GetLatestVersionAsync();
         _logger.LogInformation("Current version: {currentVersion}, latest version: {latestVersion}, ignore version: {ignoreVersion}.", AppConfig.AppVersion, release?.Version, ignoreVersion);
         _ = NuGetVersion.TryParse(release?.Version, out var newVersion);
         if (newVersion! > currentVersion!)
@@ -99,11 +95,43 @@ internal class UpdateService
 
     public async Task<ReleaseInfoDetail> GetLatestVersionAsync(CancellationToken cancellation = default)
     {
+        bool preview = AppConfig.EnablePreviewRelease;
+        var release = await QueryLatestVersionAsync(preview, cancellation);
+        AppConfig.LastLauncherUpdateCheck = new(release.Version, preview, DateTimeOffset.Now);
+        return release;
+    }
+
+
+    private Task<ReleaseInfoDetail> QueryLatestVersionAsync(bool preview, CancellationToken cancellation)
+    {
 #if DEBUG
-        return await _releaseClient.GetLatestReleaseInfoDetailAsync(AppConfig.EnablePreviewRelease, AppConfig.AppVersion, RuntimeInformation.ProcessArchitecture, InstallType.Portable);
+        return _releaseClient.GetLatestReleaseInfoDetailAsync(preview, AppConfig.AppVersion, RuntimeInformation.ProcessArchitecture, InstallType.Portable, cancellation);
 #else
-        return await _releaseClient.GetLatestReleaseInfoDetailAsync(AppConfig.EnablePreviewRelease, AppConfig.AppVersion, RuntimeInformation.ProcessArchitecture, AppConfig.InstallType);
+        return _releaseClient.GetLatestReleaseInfoDetailAsync(preview, AppConfig.AppVersion, RuntimeInformation.ProcessArchitecture, AppConfig.InstallType, cancellation);
 #endif
+    }
+
+
+    public async Task<TimeSpan> ProbeDownloadSourceAsync(string? prefix, CancellationToken cancellation = default)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(LauncherUpdateSettings.Current.SourceProbeTimeoutSeconds));
+        try
+        {
+            var release = await QueryLatestVersionAsync(AppConfig.EnablePreviewRelease, timeout.Token);
+            var manifest = await _releaseClient.GetReleaseManifestAsync(release.ManifestUrl, timeout.Token);
+            var file = manifest.Files.First();
+            string url = ReleaseDownloadSource.ResolvePrefix(manifest.UrlPrefix, prefix) + file.Id + (file.UrlSuffix ?? manifest.UrlSuffix);
+            using var request = new HttpRequestMessage(HttpMethod.Head, url);
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            response.EnsureSuccessStatusCode();
+            return started.Elapsed;
+        }
+        catch (OperationCanceledException ex) when (!cancellation.IsCancellationRequested)
+        {
+            throw new TimeoutException("Launcher download source probe timed out.", ex);
+        }
     }
 
 
@@ -158,6 +186,7 @@ internal class UpdateService
     {
         try
         {
+            string? downloadPrefix = AppConfig.LauncherUpdateDownloadPrefix;
             string manifestUrl = release.ManifestUrl;
             if (release.Diffs?.TryGetValue(AppConfig.AppVersion, out var diff) ?? false)
             {
@@ -165,6 +194,7 @@ internal class UpdateService
             }
             var manifest = await _releaseClient.GetReleaseManifestAsync(manifestUrl, cancellationToken);
             string targetPath = Path.GetDirectoryName(AppConfig.StarwardPortableLauncherExecutePath)!;
+            manifest.UrlPrefix = ReleaseDownloadSource.ResolvePrefix(manifest.UrlPrefix, downloadPrefix);
             await PrepareForUpdateAsync(manifest, targetPath, cancellationToken);
         }
         catch (Exception ex)
@@ -469,7 +499,7 @@ internal class UpdateService
         using var fs = File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
         if (fs.Length != releaseFile.Size)
         {
-            string url = _releaseManifest.UrlPrefix + releaseFile.Id + _releaseManifest.UrlSuffix;
+            string url = _releaseManifest.UrlPrefix + releaseFile.Id + (releaseFile.UrlSuffix ?? _releaseManifest.UrlSuffix);
             using var hs = await _httpClient.GetStreamAsync(url, cancellationToken);
             fs.SetLength(0);
             using var zstdStream = new ZstdSharp.DecompressionStream(hs);

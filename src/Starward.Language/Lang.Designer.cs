@@ -78,6 +78,16 @@ namespace Starward.Language {
             }
         }
         
+        public static string AboutSetting_AutoCheckLauncherUpdate => ResourceManager.GetString("AboutSetting_AutoCheckLauncherUpdate", resourceCulture);
+        public static string AboutSetting_DownloadSource => ResourceManager.GetString("AboutSetting_DownloadSource", resourceCulture);
+        public static string AboutSetting_DownloadPrefix => ResourceManager.GetString("AboutSetting_DownloadPrefix", resourceCulture);
+        public static string AboutSetting_DownloadSourceTip => ResourceManager.GetString("AboutSetting_DownloadSourceTip", resourceCulture);
+        public static string AboutSetting_ProbeDownloadSource => ResourceManager.GetString("AboutSetting_ProbeDownloadSource", resourceCulture);
+        public static string AboutSetting_DownloadSourceSaved => ResourceManager.GetString("AboutSetting_DownloadSourceSaved", resourceCulture);
+        public static string AboutSetting_DownloadSourceLatency => ResourceManager.GetString("AboutSetting_DownloadSourceLatency", resourceCulture);
+        public static string AboutSetting_LastUpdateCheck => ResourceManager.GetString("AboutSetting_LastUpdateCheck", resourceCulture);
+        public static string AboutSetting_PreviewChannelTip => ResourceManager.GetString("AboutSetting_PreviewChannelTip", resourceCulture);
+
         /// <summary>
         ///   查找类似 Updated to the latest version. 的本地化字符串。
         /// </summary>

@@ -46,7 +46,36 @@
                           IsOn="{x:Bind EnablePreviewRelease, Mode=TwoWay}"
                           OffContent="{x:Bind lang:Lang.SettingPage_JoinPreviewReleaseChannel}"
                           OnContent="{x:Bind lang:Lang.SettingPage_JoinPreviewReleaseChannel}" />
-            <Grid Margin="0,4,0,0" ColumnSpacing="16">
+            <TextBlock Margin="0,4,0,0"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="{x:Bind lang:Lang.AboutSetting_PreviewChannelTip}"
+                       TextWrapping="Wrap" />
+            <ToggleSwitch Margin="0,8,0,0"
+                          IsOn="{x:Bind AutoCheckLauncherUpdateOnStartup, Mode=TwoWay}"
+                          OffContent="{x:Bind lang:Lang.AboutSetting_AutoCheckLauncherUpdate}"
+                          OnContent="{x:Bind lang:Lang.AboutSetting_AutoCheckLauncherUpdate}" />
+            <TextBlock Margin="0,8,0,0" Text="{x:Bind LastCheckStatus}" TextWrapping="Wrap" />
+
+            <TextBlock Margin="0,12,0,4" Text="{x:Bind lang:Lang.AboutSetting_DownloadSource}" />
+            <ComboBox MinWidth="320"
+                      ItemsSource="{x:Bind DownloadSources}"
+                      DisplayMemberPath="Name"
+                      SelectedItem="{x:Bind SelectedDownloadSource, Mode=TwoWay}" />
+            <TextBox Margin="0,8,0,0"
+                     Header="{x:Bind lang:Lang.AboutSetting_DownloadPrefix}"
+                     Text="{x:Bind DownloadPrefix, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Margin="0,4,0,0"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="{x:Bind lang:Lang.AboutSetting_DownloadSourceTip}"
+                       TextWrapping="Wrap" />
+            <StackPanel Margin="0,8,0,0" Orientation="Horizontal" Spacing="8">
+                <Button Content="{x:Bind lang:Lang.Common_Save}" Command="{x:Bind SaveDownloadSourceCommand}" />
+                <Button Content="{x:Bind lang:Lang.AboutSetting_ProbeDownloadSource}" Command="{x:Bind ProbeDownloadSourceCommand}" />
+                <ProgressRing Width="20" Height="20" IsActive="{x:Bind ProbeDownloadSourceCommand.IsRunning}" />
+            </StackPanel>
+            <TextBlock Margin="0,4,0,0" Text="{x:Bind SourceStatus}" TextWrapping="Wrap" />
+
+            <Grid Margin="0,12,0,0" ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />

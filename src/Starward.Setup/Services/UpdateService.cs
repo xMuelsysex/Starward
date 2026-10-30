@@ -18,11 +18,12 @@ public class UpdateService : DownloadService
 
 
 
-    public async Task UpdateAsync(string installFolder, string? oldVersion, string? newVersion, bool preview = false, CancellationToken cancellation = default)
+    public async Task UpdateAsync(string installFolder, string? oldVersion, string? newVersion, bool preview = false, CancellationToken cancellation = default, string? downloadPrefix = null)
     {
         RecreateHttpClient();
 
         ReleaseManifest = await GetReleaseManifestAsync(oldVersion, newVersion, preview, cancellation).ConfigureAwait(false);
+        ReleaseManifest.UrlPrefix = ReleaseDownloadSource.ResolvePrefix(ReleaseManifest.UrlPrefix, downloadPrefix);
 
         OldVersion = oldVersion ?? string.Empty;
         NewVersion = ReleaseManifest.Version;

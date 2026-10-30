@@ -2880,6 +2880,33 @@
   <data name="GameRecordPage_AnomalyArbitration" xml:space="preserve">
     <value>异相仲裁</value>
   </data>
+  <data name="AboutSetting_AutoCheckLauncherUpdate" xml:space="preserve">
+    <value>自动检查启动器更新</value>
+  </data>
+  <data name="AboutSetting_DownloadSource" xml:space="preserve">
+    <value>启动器更新下载源预置</value>
+  </data>
+  <data name="AboutSetting_DownloadPrefix" xml:space="preserve">
+    <value>文件下载前缀（留空使用发布清单）</value>
+  </data>
+  <data name="AboutSetting_DownloadSourceTip" xml:space="preserve">
+    <value>选择预置会填入前缀，保存后生效。自定义源须提供相同的发布文件 ID 与后缀。前缀作用于便携版及安装版的文件更新；版本元数据和安装器本体沿用发布地址。源访问失败会直接报告。</value>
+  </data>
+  <data name="AboutSetting_ProbeDownloadSource" xml:space="preserve">
+    <value>测量下载源延迟</value>
+  </data>
+  <data name="AboutSetting_DownloadSourceSaved" xml:space="preserve">
+    <value>下载源已保存。</value>
+  </data>
+  <data name="AboutSetting_DownloadSourceLatency" xml:space="preserve">
+    <value>文件 HEAD 响应：{0:F0} 毫秒</value>
+  </data>
+  <data name="AboutSetting_LastUpdateCheck" xml:space="preserve">
+    <value>最近成功检查：{0} · {1} · {2:g}</value>
+  </data>
+  <data name="AboutSetting_PreviewChannelTip" xml:space="preserve">
+    <value>预览版本可能包含开发中的变更。更新偏好与最近检查记录均保留所选通道。</value>
+  </data>
   <data name="AboutSetting_UpdatedToTheLatestVersion" xml:space="preserve">
     <value>已更新到最新版</value>
   </data>

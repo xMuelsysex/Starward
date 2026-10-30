@@ -124,21 +124,25 @@ internal class SetupService
 
     public async Task UpdateAsync(ReleaseInfoDetail detail, CancellationToken cancellationToken = default)
     {
+        string? downloadPrefix = AppConfig.LauncherUpdateDownloadPrefix;
+        ReleaseDownloadSource.ResolvePrefix("", downloadPrefix);
         string? setupPath = await DownloadSetupAsync(detail, cancellationToken);
         if (!File.Exists(setupPath))
         {
             throw new NotSupportedException("Update is not supported.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        Process.Start(new ProcessStartInfo
+        var startInfo = new ProcessStartInfo(setupPath) { UseShellExecute = true, Verb = "runas" };
+        foreach (string argument in new[] { "update", "--InstallFolder", AppContext.BaseDirectory.TrimEnd('\\'),
+            "--OldVersion", AppConfig.AppVersion, "--NewVersion", detail.Version,
+            "--Preview", AppConfig.EnablePreviewRelease.ToString(), "--pid", Environment.ProcessId.ToString() })
+            startInfo.ArgumentList.Add(argument);
+        if (!string.IsNullOrEmpty(downloadPrefix))
         {
-            FileName = setupPath,
-            UseShellExecute = true,
-            Verb = "runas",
-            Arguments = $"""
-                update --InstallFolder "{AppContext.BaseDirectory.TrimEnd('\\')}" --OldVersion "{AppConfig.AppVersion}" --NewVersion "{detail.Version}" --Preview "{AppConfig.EnablePreviewRelease}" --pid {Environment.ProcessId}
-                """,
-        });
+            startInfo.ArgumentList.Add("--DownloadPrefix");
+            startInfo.ArgumentList.Add(downloadPrefix);
+        }
+        Process.Start(startInfo);
     }
 
 

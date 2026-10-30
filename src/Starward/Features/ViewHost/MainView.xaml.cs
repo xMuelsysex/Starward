@@ -341,7 +341,7 @@ public sealed partial class MainView : UserControl
                 }
             }
             DateTimeOffset now = DateTimeOffset.Now;
-            if (now - _lastCheckUpdateTime > TimeSpan.FromHours(1))
+            if (AppConfig.AutoCheckLauncherUpdateOnStartup && now - _lastCheckUpdateTime > TimeSpan.FromHours(1))
             {
                 var release = await AppConfig.GetService<UpdateService>().CheckUpdateAsync(false);
                 _lastCheckUpdateTime = now;

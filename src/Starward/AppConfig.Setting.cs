@@ -4,6 +4,7 @@ using Dapper;
 using Starward.Core;
 using Starward.Features.Database;
 using Starward.Features.GameLauncher;
+using Starward.Features.Update;
 using Starward.Features.ViewHost;
 using System;
 using System.Collections.Generic;
@@ -246,6 +247,26 @@ public static partial class AppConfig
     {
         get => GetValue(true);
         set => SetValue(value);
+    }
+
+    public static bool AutoCheckLauncherUpdateOnStartup
+    {
+        get => GetValue(true);
+        set => SetValue(value);
+    }
+
+    public static string? LauncherUpdateDownloadPrefix
+    {
+        get => GetValue<string>();
+        set => SetValue(value);
+    }
+
+    internal static LauncherUpdateCheckResult? LastLauncherUpdateCheck
+    {
+        get => GetValue<string>() is string json
+            ? JsonSerializer.Deserialize(json, LauncherUpdateJsonContext.Default.LauncherUpdateCheckResult)
+            : null;
+        set => SetValue(JsonSerializer.Serialize(value, LauncherUpdateJsonContext.Default.LauncherUpdateCheckResult));
     }
 
     /// <summary>

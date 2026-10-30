@@ -148,6 +148,7 @@
 
 	<ItemGroup>
 		<Content Include="..\..\shade.config.json" Link="shade.config.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+		<Content Include="..\..\launcher.config.json" Link="launcher.config.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 	</ItemGroup>
 
 	<!-- 发布完成后执行的清理目标，用于删除不需要随包分发的 DLL。 -->

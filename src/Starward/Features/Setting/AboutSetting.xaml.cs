@@ -6,6 +6,8 @@ using NuGet.Versioning;
 using Starward.Features.Update;
 using Starward.Frameworks;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 
@@ -21,6 +23,7 @@ public sealed partial class AboutSetting : PageBase
     public AboutSetting()
     {
         this.InitializeComponent();
+        SelectedDownloadSource = DownloadSources.FirstOrDefault(x => x.Prefix == DownloadPrefix);
     }
 
 
@@ -40,6 +43,65 @@ public sealed partial class AboutSetting : PageBase
         }
     } = AppConfig.EnablePreviewRelease;
 
+
+    public bool AutoCheckLauncherUpdateOnStartup
+    {
+        get; set
+        {
+            if (SetProperty(ref field, value)) AppConfig.AutoCheckLauncherUpdateOnStartup = value;
+        }
+    } = AppConfig.AutoCheckLauncherUpdateOnStartup;
+
+    public IReadOnlyList<LauncherDownloadSource> DownloadSources => LauncherUpdateSettings.Current.DownloadSources;
+
+    public LauncherDownloadSource? SelectedDownloadSource
+    {
+        get; set
+        {
+            if (SetProperty(ref field, value) && value is not null) DownloadPrefix = value.Prefix;
+        }
+    }
+
+    public string DownloadPrefix { get; set => SetProperty(ref field, value); } = AppConfig.LauncherUpdateDownloadPrefix ?? "";
+    public string? SourceStatus { get; set => SetProperty(ref field, value); }
+
+    public string? LastCheckStatus => AppConfig.LastLauncherUpdateCheck is { } result
+        ? string.Format(Lang.AboutSetting_LastUpdateCheck, result.Version,
+            result.Preview ? Lang.UpdatePage_PreviewChannel : Lang.UpdatePage_StableChannel, result.CheckedAt.LocalDateTime)
+        : null;
+
+    [RelayCommand]
+    private void SaveDownloadSource()
+    {
+        try
+        {
+            DownloadPrefix = DownloadPrefix.Trim();
+            Starward.Setup.Core.ReleaseDownloadSource.ResolvePrefix("", DownloadPrefix);
+            AppConfig.LauncherUpdateDownloadPrefix = DownloadPrefix;
+            SourceStatus = Lang.AboutSetting_DownloadSourceSaved;
+        }
+        catch (Exception ex)
+        {
+            SourceStatus = ex.Message;
+            _logger.LogError(ex, "Save launcher download source");
+        }
+    }
+
+    [RelayCommand]
+    private async Task ProbeDownloadSourceAsync()
+    {
+        try
+        {
+            SourceStatus = null;
+            var elapsed = await AppConfig.GetService<UpdateService>().ProbeDownloadSourceAsync(DownloadPrefix.Trim());
+            SourceStatus = string.Format(Lang.AboutSetting_DownloadSourceLatency, elapsed.TotalMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            SourceStatus = ex.Message;
+            _logger.LogError(ex, "Probe launcher download source");
+        }
+    }
 
     /// <summary>
     /// 是最新版
@@ -81,6 +143,7 @@ public sealed partial class AboutSetting : PageBase
             UpdateErrorText = ex.Message;
             _logger.LogError(ex, "Check update");
         }
+        finally { OnPropertyChanged(nameof(LastCheckStatus)); }
     }
 
 

@@ -1,0 +1,7 @@
+{
+  "SourceProbeTimeoutSeconds": 10,
+  "DownloadSources": [
+    { "Name": "发布清单指定的下载源", "Prefix": "" },
+    { "Name": "Starward 官方静态文件源", "Prefix": "https://starward-static.scighost.com/release/file/" }
+  ]
+}

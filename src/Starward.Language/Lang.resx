@@ -2880,6 +2880,33 @@ You are welcome to submit the exported data to the following repository:</value>
   <data name="GameRecordPage_AnomalyArbitration" xml:space="preserve">
     <value>Anomaly Arbitration</value>
   </data>
+  <data name="AboutSetting_AutoCheckLauncherUpdate" xml:space="preserve">
+    <value>Automatically check for launcher updates</value>
+  </data>
+  <data name="AboutSetting_DownloadSource" xml:space="preserve">
+    <value>Launcher update download source presets</value>
+  </data>
+  <data name="AboutSetting_DownloadPrefix" xml:space="preserve">
+    <value>File download prefix (empty uses the release manifest)</value>
+  </data>
+  <data name="AboutSetting_DownloadSourceTip" xml:space="preserve">
+    <value>Selecting a preset fills the prefix; save to apply it. Custom sources must provide the same release file IDs and suffixes. Applies to portable and installer-managed file updates; release metadata and the setup executable keep their published URLs. Source failures are reported directly.</value>
+  </data>
+  <data name="AboutSetting_ProbeDownloadSource" xml:space="preserve">
+    <value>Measure source latency</value>
+  </data>
+  <data name="AboutSetting_DownloadSourceSaved" xml:space="preserve">
+    <value>Download source saved.</value>
+  </data>
+  <data name="AboutSetting_DownloadSourceLatency" xml:space="preserve">
+    <value>File HEAD response: {0:F0} ms</value>
+  </data>
+  <data name="AboutSetting_LastUpdateCheck" xml:space="preserve">
+    <value>Last successful check: {0} · {1} · {2:g}</value>
+  </data>
+  <data name="AboutSetting_PreviewChannelTip" xml:space="preserve">
+    <value>Preview releases may contain unfinished changes. The update preference and last check retain the selected channel.</value>
+  </data>
   <data name="AboutSetting_UpdatedToTheLatestVersion" xml:space="preserve">
     <value>Updated to the latest version.</value>
   </data>
