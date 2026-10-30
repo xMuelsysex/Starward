@@ -2095,6 +2095,9 @@
   <data name="SettingPage_RegistryBasedGameAccountSwitchingFeature" xml:space="preserve">
     <value>基于注册表的游戏账号切换功能</value>
   </data>
+  <data name="SettingPage_DefaultDisableVideoBackgroundPlayback" xml:space="preserve">
+    <value>默认暂停视频背景</value>
+  </data>
   <data name="ToolboxSetting_ZZZGachaItemImages" xml:space="preserve">
     <value>绝区零抽卡物品图片</value>
   </data>
@@ -2415,6 +2418,9 @@
   </data>
   <data name="ScreenshotFolderManageDialog_AddFolder" xml:space="preserve">
     <value>添加文件夹</value>
+  </data>
+  <data name="ScreenshotFolderManageDialog_BackupAllFolders" xml:space="preserve">
+    <value>备份全部</value>
   </data>
   <data name="ScreenshotFolderManageDialog_BackingUp" xml:space="preserve">
     <value>备份中……</value>

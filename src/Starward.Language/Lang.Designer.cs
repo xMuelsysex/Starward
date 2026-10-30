@@ -6127,6 +6127,15 @@ namespace Starward.Language {
         }
         
         /// <summary>
+        ///   查找类似 Back Up All 的本地化字符串。
+        /// </summary>
+        public static string ScreenshotFolderManageDialog_BackupAllFolders {
+            get {
+                return ResourceManager.GetString("ScreenshotFolderManageDialog_BackupAllFolders", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   查找类似 Backing up... 的本地化字符串。
         /// </summary>
         public static string ScreenshotFolderManageDialog_BackingUp {
@@ -7044,6 +7053,15 @@ namespace Starward.Language {
             }
         }
         
+        /// <summary>
+        ///   查找类似 Pause video backgrounds by default 的本地化字符串。
+        /// </summary>
+        public static string SettingPage_DefaultDisableVideoBackgroundPlayback {
+            get {
+                return ResourceManager.GetString("SettingPage_DefaultDisableVideoBackgroundPlayback", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   查找类似 Release History 的本地化字符串。
         /// </summary>

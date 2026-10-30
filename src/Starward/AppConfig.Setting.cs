@@ -74,6 +74,12 @@ public static partial class AppConfig
         set => SetValue(value);
     }
 
+    public static bool DefaultDisableVideoBackgroundPlayback
+    {
+        get => GetValue<bool>();
+        set => SetValue(value);
+    }
+
     [Obsolete("已不用", true)]
     public static bool UseOneBg
     {

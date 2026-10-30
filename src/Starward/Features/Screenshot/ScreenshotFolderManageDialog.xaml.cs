@@ -58,6 +58,9 @@ public sealed partial class ScreenshotFolderManageDialog : ContentDialog
     public bool CanSave { get; set => SetProperty(ref field, value); }
 
 
+    public bool CanManageFolders { get; private set => SetProperty(ref field, value); } = true;
+
+
 
     private void ScreenshotFolderManageDialog_Loaded(object sender, RoutedEventArgs e)
     {
@@ -147,61 +150,66 @@ public sealed partial class ScreenshotFolderManageDialog : ContentDialog
 
     private async void Button_BackupFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button button)
+        if (sender is FrameworkElement { DataContext: ScreenshotFolder folder })
         {
-            button.IsEnabled = false;
-            try
-            {
-                TextBlock_BackupResult.Visibility = Visibility.Collapsed;
-                if (button.DataContext is ScreenshotFolder folder)
-                {
-                    if (Directory.Exists(folder.Folder))
-                    {
-                        if (ScreenshotFolders?.FirstOrDefault(x => x.Default) is ScreenshotFolder screenshotFolder)
-                        {
-                            string backupFolder = screenshotFolder.Folder;
-                            Directory.CreateDirectory(backupFolder);
-                            StackPanel_BackingUp.Visibility = Visibility.Visible;
-                            int count = await Task.Run(() =>
-                            {
+            await BackupFoldersAsync([folder]);
+        }
+    }
 
-                                int count = 0;
-                                var files = Directory.GetFiles(folder.Folder);
-                                foreach (var item in files)
-                                {
-                                    var target = Path.Combine(backupFolder, Path.GetFileName(item));
-                                    if (!File.Exists(target))
-                                    {
-                                        File.Copy(item, target);
-                                        count++;
-                                    }
-                                }
-                                return count;
-                            });
-                            StackPanel_BackingUp.Visibility = Visibility.Collapsed;
-                            TextBlock_BackupResult.Visibility = Visibility.Visible;
-                            TextBlock_BackupResult.Text = string.Format(Lang.ScreenshotPage_BackedUpNewScreenshots, count);
-                            return;
-                        }
-                    }
-                    _logger.LogWarning("Default screenshot folder is unavailable, cannot backup screenshots. Game: {GameBiz}", CurrentGameId?.GameBiz ?? CurrentGameBiz);
-                    TextBlock_BackupResult.Visibility = Visibility.Visible;
-                    TextBlock_BackupResult.Text = Lang.ScreenshotFolderManageDialog_FailedToBackupScreenshots;
-                    return;
-                }
-            }
-            catch (Exception ex)
+
+    [RelayCommand]
+    private async Task BackupAllFoldersAsync()
+    {
+        await BackupFoldersAsync(ScreenshotFolders.ToArray());
+    }
+
+
+    private async Task BackupFoldersAsync(IEnumerable<ScreenshotFolder> folders)
+    {
+        CanManageFolders = false;
+        TextBlock_BackupResult.Visibility = Visibility.Collapsed;
+        StackPanel_BackingUp.Visibility = Visibility.Visible;
+        try
+        {
+            ScreenshotFolder destination = ScreenshotFolders.FirstOrDefault(x => x.Default)
+                ?? throw new InvalidOperationException("Default screenshot folder is unavailable.");
+            string backupFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination.Folder));
+            string[] sources = folders.Select(x => Path.TrimEndingDirectorySeparator(Path.GetFullPath(x.Folder)))
+                .Where(x => !x.Equals(backupFolder, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            int count = await Task.Run(() => CopyScreenshots(sources, backupFolder));
+            TextBlock_BackupResult.Text = string.Format(Lang.ScreenshotPage_BackedUpNewScreenshots, count);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to backup screenshots. Game: {GameBiz}", CurrentGameId?.GameBiz ?? CurrentGameBiz);
+            TextBlock_BackupResult.Text = Lang.ScreenshotFolderManageDialog_FailedToBackupScreenshots;
+        }
+        finally
+        {
+            StackPanel_BackingUp.Visibility = Visibility.Collapsed;
+            TextBlock_BackupResult.Visibility = Visibility.Visible;
+            CanManageFolders = true;
+        }
+    }
+
+
+    private static int CopyScreenshots(IEnumerable<string> sources, string backupFolder)
+    {
+        Directory.CreateDirectory(backupFolder);
+        int count = 0;
+        foreach (string folder in sources)
+        {
+            foreach (string file in Directory.EnumerateFiles(folder).Where(ScreenshotHelper.IsSupportedExtension))
             {
-                _logger.LogError(ex, "Failed to backup screenshots.");
-                TextBlock_BackupResult.Visibility = Visibility.Visible;
-                TextBlock_BackupResult.Text = Lang.ScreenshotFolderManageDialog_FailedToBackupScreenshots;
-            }
-            finally
-            {
-                StackPanel_BackingUp.Visibility = Visibility.Collapsed;
-                button.IsEnabled = true;
+                string target = Path.Combine(backupFolder, Path.GetFileName(file));
+                if (File.Exists(target)) continue;
+                File.Copy(file, target, overwrite: false);
+                count++;
             }
         }
+        return count;
     }
 
 

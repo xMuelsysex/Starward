@@ -2095,6 +2095,9 @@ Do you accept the risk and continue to use it?</value>
   <data name="SettingPage_RegistryBasedGameAccountSwitchingFeature" xml:space="preserve">
     <value>Registry-based Game Account Switching Feature</value>
   </data>
+  <data name="SettingPage_DefaultDisableVideoBackgroundPlayback" xml:space="preserve">
+    <value>Pause video backgrounds by default</value>
+  </data>
   <data name="ToolboxSetting_ZZZGachaItemImages" xml:space="preserve">
     <value>ZZZ Gacha Item Images</value>
   </data>
@@ -2415,6 +2418,9 @@ You are welcome to submit the exported data to the following repository:</value>
   </data>
   <data name="ScreenshotFolderManageDialog_AddFolder" xml:space="preserve">
     <value>Add Folder</value>
+  </data>
+  <data name="ScreenshotFolderManageDialog_BackupAllFolders" xml:space="preserve">
+    <value>Back Up All</value>
   </data>
   <data name="ScreenshotFolderManageDialog_BackingUp" xml:space="preserve">
     <value>Backing up...</value>

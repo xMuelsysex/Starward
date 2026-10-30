@@ -199,6 +199,19 @@ public sealed partial class GeneralSetting : PageBase
 
 
 
+    public bool DefaultDisableVideoBackgroundPlayback
+    {
+        get; set
+        {
+            if (SetProperty(ref field, value))
+            {
+                AppConfig.DefaultDisableVideoBackgroundPlayback = value;
+            }
+        }
+    } = AppConfig.DefaultDisableVideoBackgroundPlayback;
+
+
+
     #region 系统视觉效果
 
 

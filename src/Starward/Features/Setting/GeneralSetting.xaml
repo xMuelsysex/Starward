@@ -61,6 +61,12 @@
                           OnContent="{x:Bind lang:Lang.SettingPage_RegistryBasedGameAccountSwitchingFeature}" />
 
 
+            <ToggleSwitch Margin="0,12,0,0"
+                          IsOn="{x:Bind DefaultDisableVideoBackgroundPlayback, Mode=TwoWay}"
+                          OffContent="{x:Bind lang:Lang.SettingPage_DefaultDisableVideoBackgroundPlayback}"
+                          OnContent="{x:Bind lang:Lang.SettingPage_DefaultDisableVideoBackgroundPlayback}" />
+
+
             <MenuFlyoutSeparator Margin="0,20,0,0" />
 
             <!--  透明/动画效果  -->

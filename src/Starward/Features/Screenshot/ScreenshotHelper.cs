@@ -16,7 +16,7 @@ internal static class ScreenshotHelper
 
     public static bool IsSupportedExtension(string file)
     {
-        return Path.GetExtension(file) is ".jpg" or ".png" or ".jxr" or ".webp" or ".heic" or ".avif" or ".jxl";
+        return Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".png" or ".jxr" or ".webp" or ".heic" or ".avif" or ".jxl";
     }
 
 

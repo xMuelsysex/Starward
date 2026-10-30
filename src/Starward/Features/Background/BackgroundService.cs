@@ -269,6 +269,10 @@ public class BackgroundService
             }
         }
         bg ??= backgrounds.FirstOrDefault();
+        if (bg is not null)
+        {
+            bg.StopVideo |= AppConfig.DefaultDisableVideoBackgroundPlayback;
+        }
         return bg;
     }
 
