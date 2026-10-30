@@ -200,7 +200,11 @@
                                     <Button Command="{x:Bind BuildNetworkReportCommand}" Content="加入网络诊断" />
                                     <Button Command="{x:Bind CopyReportCommand}" Content="复制报告" />
                                     <Button Command="{x:Bind ExportReportCommand}" Content="导出 ZIP" />
+                                    <Button Command="{x:Bind OpenLogFolderCommand}" Content="打开日志目录" />
                                 </StackPanel>
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="本地诊断按 CPU、主板、内存、显卡、磁盘卷、显示器、音频输出和网卡分区，读取失败保留原因。物理核、内存条、物理盘型号、显存及 EDID 明细保持未采集。网络诊断显示当前模块传输观察到的出口，代理会影响结果。" />
+                                <Button Command="{x:Bind MeasureBandwidthCommand}" Content="确认并测量单次下载带宽" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="{x:Bind BandwidthStatus}" />
                                 <TextBox Text="{x:Bind Report}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="200" MaxHeight="480" ScrollViewer.VerticalScrollBarVisibility="Auto" />
                                 <TextBlock Style="{StaticResource ShadeHelp}" Text="生成、复制及导出统一处理已知用户路径、登录凭据和URL认证；IP、自定义路径及其他私有内容仍需分享前检查。" />
                             </StackPanel>

@@ -17,7 +17,7 @@ using Windows.System.Profile;
 
 namespace Starward.Features.Shade;
 
-internal sealed class ShadeToolService(ShadeService storage, ShadeNetworkService network)
+internal sealed partial class ShadeToolService(ShadeService storage, ShadeNetworkService network)
 {
     public ShadePluginDefinition GetPlugin(GameBiz biz) => ShadeSettings.Current.Plugins.SingleOrDefault(item => item.Game == biz.Game)
         ?? throw new NotSupportedException("当前游戏没有摄影插件定义。");
@@ -102,25 +102,18 @@ internal sealed class ShadeToolService(ShadeService storage, ShadeNetworkService
         text.AppendLine($"插件：{profile.PluginDirectory} · 目标进程：{profile.CustomProcess}");
         text.AppendLine($"ReShade DLL：{profile.ReShadeDll ?? "组件版本"}");
         foreach (var package in storage.GetPackages()) text.AppendLine(storage.GetPackageStatus(package));
-        text.AppendLine("显示适配器：");
-        using (var video = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Video"))
-        {
-            foreach (string id in video?.GetSubKeyNames() ?? [])
-            {
-                using var adapter = video!.OpenSubKey(id + @"\0000");
-                if (adapter?.GetValue("DriverDesc") is string name) text.AppendLine(name);
-            }
-        }
-        using (var cpu = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
-            text.AppendLine("CPU：" + cpu?.GetValue("ProcessorNameString"));
+        text.AppendLine("硬件信息：");
+        AppendDiagnostics(await GetHardwareAsync(token));
         if (includeNetwork)
         {
             var options = network.GetOptions();
             text.AppendLine($"网络：代理 {RedactProxy(options.ProxyUrl)} · DoH {options.DohUrl} · ECH {options.EnableEch}");
+            AppendDiagnostics(await GetNetworkDiagnosticsAsync(token));
             foreach (string url in ShadeSettings.Current.DiagnosticUrls)
             {
                 token.ThrowIfCancellationRequested();
                 try { text.AppendLine($"[{url}]\n{await network.GetTextAsync(url, token)}"); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { text.AppendLine($"[{url}] 查询超时：{ShadeSettings.Current.NetworkTimeoutSeconds} 秒"); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { text.AppendLine($"[{url}] 查询失败：{ex.Message}"); }
             }
         }
@@ -133,6 +126,12 @@ internal sealed class ShadeToolService(ShadeService storage, ShadeNetworkService
             text.AppendLine(string.Join('\n', log.Split('\n').TakeLast(ShadeSettings.Current.DiagnosticLogLines)));
         }
         return Sanitize(text.ToString());
+
+        void AppendDiagnostics(System.Collections.Generic.IReadOnlyList<ShadeDiagnosticEntry> entries)
+        {
+            foreach (var entry in entries)
+                text.AppendLine($"[{entry.Section}] {entry.Name}{(entry.Failed ? " · 读取失败" : "")}：{entry.Value}");
+        }
     }
 
     public Task ExportReportAsync(string destination, string report) => Task.Run(() =>

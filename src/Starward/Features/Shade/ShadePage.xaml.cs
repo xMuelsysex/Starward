@@ -111,6 +111,7 @@ public sealed partial class ShadePage : PageBase
     public bool CanStartAutomaticTime => !AutomaticTime;
     public string TimeStatus { get; set => SetProperty(ref field, value); } = "校时需要系统权限，只在本页面开启期间按授权运行。";
     public string Report { get; set => SetProperty(ref field, value); } = "";
+    public string BandwidthStatus { get; set => SetProperty(ref field, value); } = "单次下载测量，沿用已保存的模块网络配置。";
     public IReadOnlyList<ShadeEndpoint> Sources => ShadeSettings.Current.DownloadSources;
     public IReadOnlyList<ShadeDohEndpoint> DohProviders => ShadeSettings.Current.DohProviders;
     public ShadeEndpoint? SelectedSource { get; set => SetProperty(ref field, value); }
@@ -439,9 +440,24 @@ public sealed partial class ShadePage : PageBase
     [RelayCommand] private Task BuildReportAsync() => RunAsync(async token => Report = await _tools.BuildReportAsync(CurrentGameBiz, false, token), "本地诊断已生成，分享前检查路径及日志私有内容。");
     [RelayCommand] private async Task BuildNetworkReportAsync()
     {
-        if (!await ConfirmAsync("网络诊断", "将访问根参数中的诊断地址，并在报告中包含公网IP、网络状态及代理/DoH配置。继续？")) return;
+        if (!await ConfirmAsync("网络诊断", "将访问根参数中的出口元数据、IPv6 与地址信息服务及 trace 地址。服务会获得当前出口 IP；报告包含 IP、地区、ASN 和代理／DoH 配置。带宽测量通过独立按钮执行。继续？")) return;
         await RunAsync(async token => Report = await _tools.BuildReportAsync(CurrentGameBiz, true, token), "网络诊断完成，分享前检查隐私内容。");
     }
+    [RelayCommand] private async Task MeasureBandwidthAsync()
+    {
+        var settings = ShadeSettings.Current;
+        if (!await ConfirmAsync("单次带宽测量", $"将从 {settings.BandwidthUrlTemplate} 请求 {settings.BandwidthBytes:N0} 字节并丢弃响应，统计含连接耗时的单次速率。沿用已保存的模块网络配置；服务会获得当前出口 IP。继续？")) return;
+        await RunAsync(async token => BandwidthStatus = (await _network.MeasureBandwidthAsync(token)).Description,
+            "单次带宽测量完成；小样本与连接开销可能影响结果。");
+    }
+    [RelayCommand] private Task OpenLogFolderAsync() => RunAsync(async _ =>
+    {
+        string directory = Path.GetDirectoryName(AppConfig.LogFile)!;
+        if (!Directory.Exists(directory)) throw new DirectoryNotFoundException("日志目录尚未创建：" + directory);
+        var options = new Windows.System.FolderLauncherOptions();
+        if (File.Exists(AppConfig.LogFile)) options.ItemsToSelect.Add(await Windows.Storage.StorageFile.GetFileFromPathAsync(AppConfig.LogFile));
+        if (!await Windows.System.Launcher.LaunchFolderPathAsync(directory, options)) throw new IOException("系统未能打开日志目录。");
+    }, "已打开日志目录，当前日志保持原样。");
     [RelayCommand] private void CopyReport() => CopyText(ShadeToolService.Sanitize(Report));
     [RelayCommand] private async Task ExportReportAsync()
     {

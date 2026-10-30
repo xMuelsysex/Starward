@@ -73,6 +73,48 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
         return await client.GetStringAsync(url, token);
     }
 
+    public async Task<ShadeBandwidthResult> MeasureBandwidthAsync(CancellationToken token)
+    {
+        var settings = ShadeSettings.Current;
+        var options = GetOptions();
+        string url = settings.BandwidthUrlTemplate.Replace("{bytes}", settings.BandwidthBytes.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        var clock = Stopwatch.StartNew();
+        long received;
+        if (options.EnableEch)
+        {
+            string file = Path.Join(Path.GetTempPath(), "Starward-Shade-Bandwidth-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                await CurlAsync(url, file, options, token);
+                received = new FileInfo(file).Length;
+            }
+            finally { if (File.Exists(file)) File.Delete(file); }
+        }
+        else
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(settings.NetworkTimeoutSeconds));
+            using var client = CreateClient(options);
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                throw new HttpRequestException("带宽服务限流（HTTP 429），请稍后手动重试。", null, response.StatusCode);
+            response.EnsureSuccessStatusCode();
+            using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            byte[] buffer = new byte[settings.DownloadBufferBytes];
+            received = 0;
+            int count;
+            while ((count = await stream.ReadAsync(buffer, timeout.Token)) > 0)
+            {
+                received += count;
+                if (received > settings.BandwidthBytes) throw new InvalidDataException("带宽响应大于所选字节数。");
+            }
+        }
+        token.ThrowIfCancellationRequested();
+        clock.Stop();
+        if (received != settings.BandwidthBytes) throw new InvalidDataException($"带宽响应长度不符：{received} / {settings.BandwidthBytes} 字节。");
+        return new(received, clock.Elapsed, url);
+    }
+
     private async Task<string> DownloadCoreAsync(string url, string name, IProgress<ShadeProgress> progress, CancellationToken token)
     {
         var options = GetOptions();
@@ -444,7 +486,8 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
         try
         {
             await process.WaitForExitAsync(token);
-            if (process.ExitCode != 0) throw new IOException($"ECH请求失败 ({process.ExitCode})：{await error} {await output}");
+            if (process.ExitCode != 0)
+                throw new IOException($"ECH请求失败 ({process.ExitCode})：{await error} {await output}" + (process.ExitCode == 22 ? " · HTTP 服务拒绝请求；遇到 429 限流请稍后手动重试。" : ""));
         }
         catch (Exception ex) { failure = ex; throw; }
         finally

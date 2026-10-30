@@ -17,9 +17,18 @@ public sealed class ShadeSettings
                     ?? throw new InvalidDataException("着色器参数文件为空。");
         if (value.ReadyTimeoutSeconds <= 0 || value.NetworkTimeoutSeconds <= 0 || value.DownloadBufferBytes <= 0
             || value.GameDetectionTimeoutSeconds <= 0 || value.GameDetectionIntervalMilliseconds <= 0
+            || value.DiagnosticLogLines <= 0 || value.BandwidthBytes <= 0
             || string.IsNullOrWhiteSpace(value.ReadyMarker) || string.IsNullOrWhiteSpace(value.DirectX12Argument)
             || value.SupportedGames.Length == 0 || value.Frameworks.Length != 2)
             throw new InvalidDataException("着色器参数文件缺少协议、网络参数或双框架定义。");
+        foreach (string url in new[] { value.DiagnosticMetadataUrl, value.DiagnosticIpv6Url,
+            value.DiagnosticIpInfoTemplate.Replace("{ip}", "::1", StringComparison.Ordinal),
+            value.BandwidthUrlTemplate.Replace("{bytes}", value.BandwidthBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) })
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+                throw new InvalidDataException("诊断地址需使用完整 HTTP/HTTPS URL。");
+        if (!value.DiagnosticIpInfoTemplate.Contains("{ip}", StringComparison.Ordinal)
+            || !value.BandwidthUrlTemplate.Contains("{bytes}", StringComparison.Ordinal))
+            throw new InvalidDataException("诊断地址模板缺少 {ip} 或 {bytes} 参数。");
         return value;
     });
     public static ShadeSettings Current => _current.Value;
@@ -45,6 +54,11 @@ public sealed class ShadeSettings
     public string ReShadeDownloadTemplate { get; set; } = "";
     public string ReShadeAddonDownloadTemplate { get; set; } = "";
     public string[] DiagnosticUrls { get; set; } = [];
+    public string DiagnosticMetadataUrl { get; set; } = "";
+    public string DiagnosticIpv6Url { get; set; } = "";
+    public string DiagnosticIpInfoTemplate { get; set; } = "";
+    public string BandwidthUrlTemplate { get; set; } = "";
+    public long BandwidthBytes { get; set; }
     public ShadeFramework[] Frameworks { get; set; } = [];
     public ShadeEndpoint[] DownloadSources { get; set; } = [];
     public ShadeDohEndpoint[] DohProviders { get; set; } = [];
@@ -214,6 +228,11 @@ public sealed record ShadeSpaceEntry(string Category, string Name, string Path, 
     public string DisplayName => $"{Category} · {Name} · {(Bytes is long size ? $"{size / 1048576d:F1} MB" : "读取失败")} · {Detail}";
 }
 public sealed record ShadeSourceLatency(string Name, long Milliseconds, string Result);
+public sealed record ShadeDiagnosticEntry(string Section, string Name, string Value, bool Failed = false);
+public sealed record ShadeBandwidthResult(long Bytes, TimeSpan Duration, string Source)
+{
+    public string Description => $"单次下载：{Bytes:N0} 字节 · {Duration.TotalMilliseconds:F0} ms · {Bytes * 8 / Duration.TotalSeconds / 1_000_000:F2} Mbps（含请求与传输耗时）\n来源：{Source}";
+}
 public sealed record ShadeTimeResult(DateTimeOffset NetworkTime, TimeSpan Offset, string Source);
 internal sealed record ShadeLaunchSession(string GameBiz, string PackageId, string Runtime, ShadeGameBackup? Backup,
     string PresetReference, DateTime PresetWrittenAt, DateTimeOffset CreatedAt);
