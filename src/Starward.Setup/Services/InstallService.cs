@@ -3,7 +3,6 @@ using SharpCompress.Archives.SevenZip;
 using SharpCompress.Common;
 using SharpCompress.Readers;
 using Starward.Setup.Core;
-using System.Diagnostics;
 using System.Reflection;
 
 namespace Starward.Setup.Services;
@@ -53,37 +52,35 @@ public class InstallService : DownloadService
 
 
 
-    public async Task StartInstallAsync(string installFolder, CancellationToken cancellation = default)
+    public async Task InstallAsync(string installFolder, IProgress<ProgressReport>? progress = null, CancellationToken cancellation = default)
     {
-        try
+        installFolder = SetupApplicationService.NormalizeInstallFolder(installFolder);
+        await PrepareManifestAsync(cancellation);
+        if (FullPackage)
+            await ExtractAsync(installFolder, progress, cancellation);
+        else
+            await DownloadAsync(installFolder, cancellation);
+        cancellation.ThrowIfCancellationRequested();
+        CopySetupFile(installFolder);
+        RegistryHelper.WriteUninstallInfo(installFolder, AppVersion, TotalSize);
+        RegistryHelper.WriteUrlProtocol(installFolder);
+        await SetupApplicationService.CompleteInstallAsync(installFolder, cancellation);
+    }
+
+    private async Task DownloadAsync(string installFolder, CancellationToken cancellation)
+    {
+        RecreateHttpClient();
+        TotalBytes = ReleaseManifest.Size;
+        DownloadBytes = 0;
+
+        Directory.CreateDirectory(installFolder);
+        foreach (string file in Directory.GetFiles(installFolder, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+
+        await Parallel.ForEachAsync(ReleaseManifest.Files, cancellation, async (releaseFile, token) =>
         {
-            RecreateHttpClient();
-            await PrepareManifestAsync(cancellation);
-
-            TotalBytes = ReleaseManifest.Size;
-            DownloadBytes = 0;
-
-            Directory.CreateDirectory(installFolder);
-            string[] files = Directory.GetFiles(installFolder, "*", SearchOption.AllDirectories);
-            foreach (string file in files)
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-
-            await Parallel.ForEachAsync(ReleaseManifest.Files, cancellation, async (releaseFile, token) =>
-            {
-                await RetryHelper.ExecuteAsync(async (ct) => await DownloadManifestFileAsync(installFolder, releaseFile, ct).ConfigureAwait(false), token);
-            }).ConfigureAwait(false);
-
-            CopySetupFile(installFolder);
-            RegistryHelper.WriteUninstallInfo(installFolder, ReleaseInfo.Version, ReleaseManifest.Size + new FileInfo(Environment.ProcessPath!).Length);
-            RegistryHelper.WriteUrlProtocol(installFolder);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine(ex.Message);
-            throw;
-        }
+            await RetryHelper.ExecuteAsync(async (ct) => await DownloadManifestFileAsync(installFolder, releaseFile, ct).ConfigureAwait(false), token);
+        }).ConfigureAwait(false);
     }
 
 
@@ -122,7 +119,7 @@ public class InstallService : DownloadService
 
 
 
-    public async Task ExtractAsync(string installFolder, IProgress<ProgressReport> progress, CancellationToken cancellation = default)
+    private async Task ExtractAsync(string installFolder, IProgress<ProgressReport>? progress, CancellationToken cancellation)
     {
         using Stream? stream = typeof(InstallService).Assembly.GetManifestResourceStream("Starward.Setup.Assets.Starward.7z");
         if (stream is null)
@@ -139,9 +136,6 @@ public class InstallService : DownloadService
 
         using var archive = SevenZipArchive.OpenArchive(stream, new ReaderOptions { Progress = progress });
         await Task.Run(() => archive.WriteToDirectory(installFolder), cancellation);
-
-        RegistryHelper.WriteUninstallInfo(installFolder, AppVersion, TotalSize);
-        RegistryHelper.WriteUrlProtocol(installFolder);
     }
 
 

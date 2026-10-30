@@ -1,7 +1,7 @@
 ﻿using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Starward.Setup.Locale;
-using System.Diagnostics;
+using Starward.Setup.Services;
 using Vanara.PInvoke;
 
 namespace Starward.Setup.Views;
@@ -172,28 +172,21 @@ public class WindowBase : Window
 
 
 
-    protected async Task<bool> CheckProcessAsync()
+    protected async Task<bool> CheckProcessAsync(string installFolder)
     {
-        var ps = Process.GetProcessesByName("Starward").Where(p => p.Id != Environment.ProcessId);
-        if (ps.Any())
+        var processes = SetupProcessService.GetRunningProcesses(installFolder);
+        try
         {
-            bool close = await MessageBox.AskYesNoAsync(string.Format(Lang.StarwardIsRunningForceClose, string.Join(",", ps.Select(x => x.Id))), PromptIconKind.Warning, owner: this);
-            if (close)
-            {
-                foreach (var p in ps)
-                {
-                    p.Kill();
-                }
-                return true;
-            }
-            else
-            {
-                return false;
-            }
-        }
-        else
-        {
+            if (processes.Length == 0) return true;
+            bool close = await MessageBox.AskYesNoAsync(string.Format(Lang.StarwardIsRunningForceClose,
+                string.Join(",", processes.Select(p => p.Id))), PromptIconKind.Warning, owner: this);
+            if (!close) return false;
+            await SetupProcessService.StopAsync(processes);
             return true;
+        }
+        finally
+        {
+            foreach (var process in processes) process.Dispose();
         }
     }
 

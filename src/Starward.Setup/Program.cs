@@ -1,40 +1,64 @@
 ﻿using Aprillz.MewUI;
 using Starward.Setup.Locale;
 using Starward.Setup.Views;
-using System.Diagnostics;
+using Starward.Setup.Services;
 
-
-Win32Platform.Register();
-Direct2DBackend.Register();
 
 if (args.Length > 0 && args[0] is "uninstall-clear")
 {
-    int pid = int.Parse(args[1]);
-    string folder = args[2];
-    var p = Process.GetProcessById(pid);
-    while (true)
-    {
-        await Task.Delay(100);
-        if (p.HasExited)
-        {
-            break;
-        }
-    }
-    await Task.Delay(1000);
-    Directory.Delete(folder, true);
-
-    Process.Start(new ProcessStartInfo
-    {
-        FileName = "cmd",
-        Arguments = $"""
-        /C ping 127.0.0.1 -n 3 >nul & del /f /q "{Environment.ProcessPath}"
-        """,
-        CreateNoWindow = true,
-    });
+    await UninstallService.ClearAsync(int.Parse(args[1]), args[2]);
+    return 0;
 }
-else if (args.Length > 0 && args[0] == "uninstall")
+
+if (args.Any(arg => string.Equals(arg, "/S", StringComparison.OrdinalIgnoreCase)))
 {
-    CheckMutex();
+    try
+    {
+        using var silentMutex = new Mutex(true, "Starward.Setup", out bool createdNew);
+        if (!createdNew) throw new InvalidOperationException(Lang.ASetupIsAlreadyRunning);
+        if (Environment.OSVersion.Version < new Version("10.0.17763"))
+            throw new NotSupportedException(Lang.OSVersionLessThan17763);
+
+        string[] command = args.Where(arg => !string.Equals(arg, "/S", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (command.Length == 0)
+        {
+            string folder = SetupApplicationService.NormalizeInstallFolder(SetupApplicationService.DefaultInstallFolder);
+            SetupProcessService.RequireStopped(folder);
+            await new InstallService().InstallAsync(folder);
+        }
+        else if (command.Length == 1 && command[0] == "uninstall")
+        {
+            string folder = SetupApplicationService.CurrentInstallFolder;
+            SetupApplicationService.RequireUninstallLocation(folder);
+            SetupProcessService.RequireStopped(folder);
+            var cautions = UninstallService.GetCautions(folder, keepCachedData: false);
+            if (cautions.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, cautions));
+            await UninstallService.UninstallAsync(folder, keepCachedData: false);
+        }
+        else
+        {
+            throw new ArgumentException("Silent mode supports installation (/S) and uninstallation (uninstall /S).");
+        }
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+Win32Platform.Register();
+Direct2DBackend.Register();
+using var mutex = new Mutex(true, "Starward.Setup", out bool ownsMutex);
+if (!ownsMutex)
+{
+    Application.Create().UseAccent(Accent.Orange).Run(new TextWindow(Lang.ASetupIsAlreadyRunning));
+    return 1;
+}
+
+if (args.Length > 0 && args[0] == "uninstall")
+{
     Application.Create().UseAccent(Accent.Orange).Run(new UninstallWindow());
 }
 else if (Environment.OSVersion.Version < new Version("10.0.17763"))
@@ -43,24 +67,12 @@ else if (Environment.OSVersion.Version < new Version("10.0.17763"))
 }
 else if (args.Length > 0 && args[0] == "update")
 {
-    CheckMutex();
     Application.Create().UseAccent(Accent.Orange).Run(new UpdateWindow());
 }
 else
 {
-    CheckMutex();
     Application.Create().UseAccent(Accent.Orange).Run(new InstallWindow());
 }
 
 
-Mutex mutex;
-
-void CheckMutex()
-{
-    mutex = new Mutex(true, "Starward.Setup", out bool createdNew);
-    if (!createdNew)
-    {
-        Application.Create().UseAccent(Accent.Orange).Run(new TextWindow(Lang.ASetupIsAlreadyRunning));
-        Environment.Exit(0);
-    }
-}
+return 0;

@@ -164,55 +164,22 @@ public class UninstallWindow : WindowBase
         try
         {
             StackPanel_UninstallInfo.Clear();
-            bool caution = false;
-            List<string> textList = new();
-
-            string? currentFolder = Path.GetDirectoryName(Environment.ProcessPath);
-
-            string flag = Path.Combine(currentFolder!, "StarwardInstallFolder");
-            bool canUninstall = false;
-            if (File.Exists(flag))
-            {
-                string content = await File.ReadAllTextAsync(flag);
-                if (string.Equals(currentFolder, content.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    canUninstall = true;
-                }
-            }
-
-            if (!canUninstall)
+            string currentFolder = SetupApplicationService.CurrentInstallFolder;
+            if (!SetupApplicationService.CanUninstall(currentFolder))
             {
                 StackPanel_UninstallInfo.Add(new TextBlock().FontSize(14).Text(Lang.UninstallPathCaution).TextWrapping(TextWrapping.Wrap));
                 return;
             }
 
-            string[] files = Directory.GetFiles(currentFolder!, "*.db", SearchOption.AllDirectories);
-            bool hasDatabase = files.Any(f => Path.GetFileName(f).Equals("StarwardDatabase.db", StringComparison.OrdinalIgnoreCase));
-            if (hasDatabase)
-            {
-                caution = true;
-                textList.Add($"● {Lang.UnstallDatabaseCaution}");
-            }
-
-            string[] screenshots = Directory.GetDirectories(currentFolder!, "ScreenShot*", SearchOption.AllDirectories);
-            foreach (string screenshot in screenshots)
-            {
-                if (Directory.GetFiles(screenshot, "*", SearchOption.TopDirectoryOnly).Length > 0)
-                {
-                    caution = true;
-                    textList.Add($"● {Lang.UnstallScreenshotCaution}");
-                    break;
-                }
-            }
-
+            var textList = UninstallService.GetCautions(currentFolder, keepCachedData: false);
             await Task.Delay(1000);
 
-            if (caution)
+            if (textList.Count > 0)
             {
                 CheckBox_Caution.IsVisible = true;
                 foreach (string text in textList)
                 {
-                    StackPanel_UninstallInfo.Add(new TextBlock().Text(text).TextWrapping(TextWrapping.Wrap));
+                    StackPanel_UninstallInfo.Add(new TextBlock().Text($"● {text}").TextWrapping(TextWrapping.Wrap));
                 }
             }
             else
@@ -240,7 +207,8 @@ public class UninstallWindow : WindowBase
     {
         try
         {
-            if (!await CheckProcessAsync())
+            string folder = SetupApplicationService.CurrentInstallFolder;
+            if (!await CheckProcessAsync(folder))
             {
                 return;
             }
@@ -251,34 +219,7 @@ public class UninstallWindow : WindowBase
 
             await Task.Delay(1000);
 
-            await Task.Run(() =>
-            {
-                string? currentFolder = Path.GetDirectoryName(Environment.ProcessPath);
-                string[] files = Directory.GetFiles(currentFolder!, "*", SearchOption.AllDirectories);
-                foreach (string file in files)
-                {
-                    if (!string.Equals(file, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
-                    {
-                        File.Delete(file);
-                    }
-                }
-
-                if (CheckBox_CacheData.IsChecked is null or false)
-                {
-                    string cacheFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Starward");
-                    if (Directory.Exists(cacheFolder))
-                    {
-                        Directory.Delete(cacheFolder, true);
-                    }
-                }
-
-                RegistryHelper.DeleteUninstallInfo();
-                RegistryHelper.DeleteUrlProtocol();
-                RegistryHelper.DeleteRegistrySetting();
-
-                ClearShortcut();
-                StartClearProcess();
-            });
+            await UninstallService.UninstallAsync(folder, CheckBox_CacheData.IsChecked is true);
             await Task.Delay(1000);
 
             StackPanel_UninstallInfo.IsVisible = false;
@@ -298,35 +239,6 @@ public class UninstallWindow : WindowBase
 
 
 
-    private static void ClearShortcut()
-    {
-        string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Starward.lnk");
-        if (File.Exists(lnk))
-        {
-            File.Delete(lnk);
-        }
-        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Starward");
-        if (Directory.Exists(folder))
-        {
-            Directory.Delete(folder, true);
-        }
-    }
-
-
-
-    private static void StartClearProcess()
-    {
-        string exe = Path.GetTempFileName() + ".exe";
-        File.Copy(Environment.ProcessPath!, exe, true);
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = exe,
-            Arguments = $"""
-            uninstall-clear {Environment.ProcessId} "{Path.GetDirectoryName(Environment.ProcessPath)}"
-            """,
-            CreateNoWindow = true,
-        });
-    }
 
 
 

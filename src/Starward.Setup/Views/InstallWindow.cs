@@ -5,7 +5,6 @@ using Starward.Setup.Locale;
 using Starward.Setup.Services;
 using Starward.Setup.Views;
 using System.Diagnostics;
-using WindowsShortcutFactory;
 
 namespace Starward.Setup.Views;
 
@@ -236,7 +235,7 @@ public class InstallWindow : WindowBase
     protected override void OnLoaded()
     {
         base.OnLoaded();
-        SetInstallFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Starward"));
+        SetInstallFolder(SetupApplicationService.DefaultInstallFolder);
         _ = PrepareManifestAsync();
     }
 
@@ -301,25 +300,22 @@ public class InstallWindow : WindowBase
         const double MB = 1 << 20;
         try
         {
-            if (new DirectoryInfo(InstallFolder.Value).Name is not "Starward")
-            {
-                return;
-            }
-
-            if (!await CheckProcessAsync())
+            string folder = SetupApplicationService.NormalizeInstallFolder(InstallFolder.Value);
+            if (!await CheckProcessAsync(folder))
             {
                 return;
             }
 
             ChangeState(InstallState.Installing);
 
-            await PrepareManifestAsync();
+            await _installService.PrepareManifestAsync();
+            IProgress<ProgressReport>? progress = null;
             if (_installService.FullPackage)
             {
                 int totalCount = _installService.TotalCount;
                 int count = 0;
                 string lastPath = "";
-                var progress = new Progress<ProgressReport>(p =>
+                progress = new Progress<ProgressReport>(p =>
                 {
                     if (p.EntryPath != lastPath)
                     {
@@ -329,11 +325,10 @@ public class InstallWindow : WindowBase
                         InstallProgressText.Value = $"{count}/{totalCount}";
                     }
                 });
-                await _installService.ExtractAsync(InstallFolder.Value, progress);
             }
-            else
+            var task = _installService.InstallAsync(folder, progress);
+            if (!_installService.FullPackage)
             {
-                var task = _installService.StartInstallAsync(InstallFolder.Value);
                 while (!task.IsCompleted)
                 {
                     ProgressBarValue.Value = (double)_installService.DownloadBytes / _installService.TotalBytes * 100;
@@ -342,10 +337,8 @@ public class InstallWindow : WindowBase
                 }
                 ProgressBarValue.Value = (double)_installService.DownloadBytes / _installService.TotalBytes * 100;
                 InstallProgressText.Value = $"{_installService.DownloadBytes / MB:F2}/{_installService.TotalBytes / MB:F2} MB";
-                await task;
             }
-            await File.WriteAllTextAsync(Path.Combine(InstallFolder.Value, "StarwardInstallFolder"), InstallFolder.Value);
-            CreateShortcut();
+            await task;
             ChangeState(InstallState.Finished);
         }
         catch (Exception ex)
@@ -415,27 +408,6 @@ public class InstallWindow : WindowBase
         catch { }
     }
 
-
-
-
-    private void CreateShortcut()
-    {
-        CreateShortcutInternal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Starward.lnk"));
-        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Starward");
-        Directory.CreateDirectory(folder);
-        CreateShortcutInternal(Path.Combine(folder, "Starward.lnk"));
-    }
-
-
-    private void CreateShortcutInternal(string shortcutPath)
-    {
-        using var shortcut = new WindowsShortcut
-        {
-            Path = Path.Combine(InstallFolder.Value, "Starward.exe"),
-            WorkingDirectory = InstallFolder.Value,
-        };
-        shortcut.Save(shortcutPath);
-    }
 
 
 

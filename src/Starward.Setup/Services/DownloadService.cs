@@ -226,11 +226,10 @@ public class DownloadService
 
     protected void CopySetupFile(string installFolder)
     {
-        if (Path.Combine(installFolder, "Starward.Setup.exe") != Environment.ProcessPath)
-        {
-            Directory.CreateDirectory(installFolder);
-            File.Copy(Environment.ProcessPath!, Path.Combine(installFolder, "Starward.Setup.exe"), true);
-        }
+        string destination = Path.Combine(installFolder, "Starward.Setup.exe");
+        if (string.Equals(Path.GetFullPath(destination), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return;
+        Directory.CreateDirectory(installFolder);
+        File.Copy(Environment.ProcessPath!, destination, true);
     }
 
 

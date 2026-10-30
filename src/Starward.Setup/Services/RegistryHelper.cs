@@ -20,6 +20,7 @@ public static class RegistryHelper
         subkey.SetValue("UninstallString", $"""
             "{setupExe}" uninstall
             """, RegistryValueKind.String);
+        subkey.SetValue("QuietUninstallString", $"\"{setupExe}\" uninstall /S", RegistryValueKind.String);
     }
 
 
