@@ -7,6 +7,9 @@
   "DownloadBufferBytes": 65536,
   "DiagnosticLogLines": 250,
   "TimeSyncIntervalSeconds": 300,
+  "TimeSyncMinIntervalSeconds": 60,
+  "TimeSyncMaxIntervalSeconds": 86400,
+  "TimeDisplayIntervalMilliseconds": 1000,
   "MinimumReleaseMajor": 3,
   "ExcludedReleases": [ "3.0.0-beta.1", "3.0.0-beta.2" ],
   "ReleasesUrl": "https://api.github.com/repos/DuolaD/HoYoShade/releases?per_page=100",
@@ -22,8 +25,8 @@
   "BandwidthUrlTemplate": "https://speed.cloudflare.com/__down?bytes={bytes}",
   "BandwidthBytes": 102400,
   "NetworkProbeUrl": "https://www.cloudflare.com/cdn-cgi/trace",
-  "HttpTimeUrl": "https://www.cloudflare.com/cdn-cgi/trace",
-  "NtpHost": "time.windows.com",
+  "HttpTimeUrls": [ "https://www.cloudflare.com/cdn-cgi/trace", "https://www.wto.org/cdn-cgi/trace", "https://www.canva.cn/cdn-cgi/trace" ],
+  "NtpHosts": [ "time.windows.com", "ntp.aliyun.com", "ntp.ntsc.ac.cn", "ntp.tencent.com", "ntp.sjtu.edu.cn", "cn.pool.ntp.org", "ntp.cnnic.cn" ],
   "Frameworks": [
     { "Name": "HoYoShade", "AssetKeyword": "HoYoShade", "ExcludeKeywords": [ "OpenHoYoShade" ] },
     { "Name": "OpenHoYoShade", "AssetKeyword": "OpenHoYoShade", "ExcludeKeywords": [] }

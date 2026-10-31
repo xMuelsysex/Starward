@@ -2,6 +2,7 @@ using Starward.Core;
 using Starward.Features.GameLauncher;
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -30,25 +31,72 @@ internal sealed partial class ShadeToolService(ShadeService storage, ShadeNetwor
         return path;
     }
 
-    public Task ResetPluginAsync(GameBiz biz, string directory, string file) => Task.Run(() =>
+    public IReadOnlyList<ShadePluginRepairTarget> GetPluginRepairTargets(GameBiz biz, string? directory, string file, bool includeSavedBindings)
     {
-        _ = GetPluginExecutable(biz, directory);
-        if (!GetPlugin(biz).ResetFiles.Contains(file, StringComparer.Ordinal)) throw new InvalidOperationException("未定义的插件修复项。");
-        string path = Path.Join(directory, file);
-        // Upstream repair targets are files; directories are kept intact and reported.
-        if (Directory.Exists(path)) throw new IOException("修复目标为目录，请手动确认其内容：" + path);
-        if (!File.Exists(path)) throw new FileNotFoundException("修复目标不存在。", path);
-        File.Delete(path);
+        var targets = storage.GetPluginBindings(biz, directory, includeSavedBindings).Select(binding =>
+        {
+            if (!GetPlugin(binding.GameBiz).ResetFiles.Contains(file, StringComparer.Ordinal))
+                throw new InvalidOperationException("未定义的插件修复项。");
+            return new ShadePluginRepairTarget(binding.GameBiz, Path.GetFullPath(binding.Directory), file);
+        }).DistinctBy(target => target.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (targets.Length == 0) throw new InvalidOperationException("请先绑定摄影插件目录，或选择已保存的区服绑定。");
+        return targets;
+    }
+
+    public Task<IReadOnlyList<ShadePluginRepairResult>> ResetPluginsAsync(IReadOnlyList<ShadePluginRepairTarget> targets) => Task.Run<IReadOnlyList<ShadePluginRepairResult>>(() =>
+    {
+        var results = new List<ShadePluginRepairResult>();
+        foreach (var target in targets)
+        {
+            try
+            {
+                _ = GetPluginExecutable(target.GameBiz, target.Directory);
+                if (!GetPlugin(target.GameBiz).ResetFiles.Contains(target.File, StringComparer.Ordinal))
+                    throw new InvalidOperationException("未定义的插件修复项。");
+                FileAttributes attributes;
+                try { attributes = File.GetAttributes(target.Path); }
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    results.Add(new(target, ShadePluginRepairState.Missing, "文件不存在，目录保持原样。"));
+                    continue;
+                }
+                if ((attributes & FileAttributes.Directory) != 0) throw new IOException("修复目标为目录，请手动检查，目录保持原样。");
+                File.Delete(target.Path);
+                results.Add(new(target, ShadePluginRepairState.Deleted, "文件已删除。"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+            {
+                results.Add(new(target, ShadePluginRepairState.Failed, ex.Message));
+            }
+        }
+        return results;
     });
 
-    public async Task<ShadeTimeResult> GetTimeAsync(bool ntp, CancellationToken token)
+    public void EnsureNoPluginRunning()
+    {
+        using var current = Process.GetCurrentProcess();
+        var running = new List<string>();
+        foreach (string name in ShadeSettings.Current.Plugins.Select(plugin => Path.GetFileNameWithoutExtension(plugin.Executable)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var processes = Process.GetProcessesByName(name);
+            try
+            {
+                foreach (var process in processes)
+                    if (process.SessionId == current.SessionId) running.Add($"{name}.exe (PID {process.Id})");
+            }
+            finally { foreach (var process in processes) process.Dispose(); }
+        }
+        if (running.Count > 0) throw new InvalidOperationException("当前 Windows 会话存在摄影插件同名进程，请先检查并手动退出后再启动：" + string.Join("、", running));
+    }
+
+    public async Task<ShadeTimeResult> GetTimeAsync(bool ntp, string source, CancellationToken token)
     {
         var start = Stopwatch.StartNew();
         DateTimeOffset time;
-        string source;
+        if (!(ntp ? ShadeSettings.Current.NtpHosts : ShadeSettings.Current.HttpTimeUrls).Contains(source, StringComparer.Ordinal))
+            throw new InvalidOperationException("请选择根参数中定义的时间源。");
         if (ntp)
         {
-            source = ShadeSettings.Current.NtpHost;
             using var udp = new UdpClient();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(ShadeSettings.Current.NetworkTimeoutSeconds));
@@ -66,7 +114,6 @@ internal sealed partial class ShadeToolService(ShadeService storage, ShadeNetwor
         }
         else
         {
-            source = ShadeSettings.Current.HttpTimeUrl;
             string text = await network.GetTextAsync(source, token);
             string stamp = text.Split('\n').SingleOrDefault(line => line.StartsWith("ts=", StringComparison.Ordinal))?[3..]
                 ?? throw new IOException("HTTP 时间响应缺少 ts 字段。");
@@ -76,9 +123,9 @@ internal sealed partial class ShadeToolService(ShadeService storage, ShadeNetwor
         return new(time, time - DateTimeOffset.UtcNow, source);
     }
 
-    public async Task<ShadeTimeResult> SyncTimeAsync(bool ntp, CancellationToken token)
+    public async Task<ShadeTimeResult> SyncTimeAsync(bool ntp, string source, CancellationToken token)
     {
-        var result = await GetTimeAsync(ntp, token);
+        var result = await GetTimeAsync(ntp, source, token);
         token.ThrowIfCancellationRequested();
         var value = new SystemTime(result.NetworkTime.UtcDateTime);
         if (!SetSystemTime(ref value)) throw new Win32Exception(Marshal.GetLastWin32Error(), "修改系统时间失败，请确认运行权限。");

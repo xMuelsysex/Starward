@@ -29,6 +29,15 @@ public sealed class ShadeSettings
         if (!value.DiagnosticIpInfoTemplate.Contains("{ip}", StringComparison.Ordinal)
             || !value.BandwidthUrlTemplate.Contains("{bytes}", StringComparison.Ordinal))
             throw new InvalidDataException("诊断地址模板缺少 {ip} 或 {bytes} 参数。");
+        if (value.TimeSyncMinIntervalSeconds <= 0 || value.TimeSyncMaxIntervalSeconds < value.TimeSyncMinIntervalSeconds
+            || value.TimeSyncIntervalSeconds < value.TimeSyncMinIntervalSeconds || value.TimeSyncIntervalSeconds > value.TimeSyncMaxIntervalSeconds
+            || value.TimeDisplayIntervalMilliseconds <= 0 || value.NtpHosts.Length == 0 || value.HttpTimeUrls.Length == 0)
+            throw new InvalidDataException("校时参数缺少时间源或有效间隔范围。");
+        foreach (string host in value.NtpHosts)
+            if (Uri.CheckHostName(host) == UriHostNameType.Unknown) throw new InvalidDataException("NTP 时间源需使用主机名或 IP 地址。");
+        foreach (string url in value.HttpTimeUrls)
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+                throw new InvalidDataException("HTTP 时间源需使用完整 HTTP/HTTPS URL。");
         return value;
     });
     public static ShadeSettings Current => _current.Value;
@@ -40,6 +49,9 @@ public sealed class ShadeSettings
     public int DownloadBufferBytes { get; set; }
     public int DiagnosticLogLines { get; set; }
     public int TimeSyncIntervalSeconds { get; set; }
+    public int TimeSyncMinIntervalSeconds { get; set; }
+    public int TimeSyncMaxIntervalSeconds { get; set; }
+    public int TimeDisplayIntervalMilliseconds { get; set; }
     public int GameDetectionTimeoutSeconds { get; set; }
     public int GameDetectionIntervalMilliseconds { get; set; }
     public int MinimumReleaseMajor { get; set; }
@@ -48,8 +60,8 @@ public sealed class ShadeSettings
     public string EffectsUrl { get; set; } = "";
     public string AddonsUrl { get; set; } = "";
     public string NetworkProbeUrl { get; set; } = "";
-    public string HttpTimeUrl { get; set; } = "";
-    public string NtpHost { get; set; } = "";
+    public string[] HttpTimeUrls { get; set; } = [];
+    public string[] NtpHosts { get; set; } = [];
     public string ReShadeReleasesUrl { get; set; } = "";
     public string ReShadeDownloadTemplate { get; set; } = "";
     public string ReShadeAddonDownloadTemplate { get; set; } = "";
@@ -234,6 +246,13 @@ public sealed record ShadeBandwidthResult(long Bytes, TimeSpan Duration, string 
     public string Description => $"单次下载：{Bytes:N0} 字节 · {Duration.TotalMilliseconds:F0} ms · {Bytes * 8 / Duration.TotalSeconds / 1_000_000:F2} Mbps（含请求与传输耗时）\n来源：{Source}";
 }
 public sealed record ShadeTimeResult(DateTimeOffset NetworkTime, TimeSpan Offset, string Source);
+internal sealed record ShadePluginBinding(GameBiz GameBiz, string Directory);
+internal sealed record ShadePluginRepairTarget(GameBiz GameBiz, string Directory, string File)
+{
+    public string Path => System.IO.Path.GetFullPath(System.IO.Path.Join(Directory, File));
+}
+internal enum ShadePluginRepairState { Deleted, Missing, Failed }
+internal sealed record ShadePluginRepairResult(ShadePluginRepairTarget Target, ShadePluginRepairState State, string Detail);
 internal sealed record ShadeLaunchSession(string GameBiz, string PackageId, string Runtime, ShadeGameBackup? Backup,
     string PresetReference, DateTime PresetWrittenAt, DateTimeOffset CreatedAt);
 internal sealed record ShadeLaunchResult(Process? StartedProcess, ShadeLaunchSession? Session, bool DirectGame, bool WaitingForTarget);

@@ -14,36 +14,38 @@ internal sealed class ShadeLaunchService(ShadeService service, ShadeToolService 
     {
         if (!service.IsEnabled(biz)) throw new InvalidOperationException("当前区服尚未启用着色器联动。");
         if (!consent) throw new ShadeLaunchException("请在 Starward 启动页确认联动后启动。");
-        var profile = service.GetProfile(biz);
-        if (profile.LaunchMode is ShadeLaunchMode.Photography or ShadeLaunchMode.PhotographyOnly)
-        {
-            string exe = tools.GetPluginExecutable(biz, profile.PluginDirectory ?? throw new InvalidOperationException("未绑定摄影插件。"));
-            gameStartInfo = new ProcessStartInfo(exe) { WorkingDirectory = profile.PluginDirectory, UseShellExecute = true };
-            if (profile.LaunchMode == ShadeLaunchMode.PhotographyOnly)
-                return new(Process.Start(gameStartInfo) ?? throw new IOException("摄影插件启动未返回进程。"), null, false, true);
-        }
-        if (profile.LaunchMode == ShadeLaunchMode.ExternalStarward)
-        {
-            string external = Path.GetFullPath(profile.ExternalStarward ?? throw new InvalidOperationException("未选择外部 Starward。"));
-            if (external.Equals(AppConfig.StarwardExecutePath, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("外部 Starward 不能选择当前程序，否则会循环启动。");
-            gameStartInfo = new ProcessStartInfo(external) { WorkingDirectory = Path.GetDirectoryName(external), UseShellExecute = true };
-            gameStartInfo.ArgumentList.Add("startgame");
-            gameStartInfo.ArgumentList.Add("--biz");
-            gameStartInfo.ArgumentList.Add(biz);
-            gameStartInfo.ArgumentList.Add("--install_path");
-            gameStartInfo.ArgumentList.Add(Path.GetDirectoryName(Path.GetFullPath(gameExecutable))!);
-        }
-        if (profile.LaunchMode == ShadeLaunchMode.Game)
-        {
-            if (profile.PopupWindow) gameStartInfo.Arguments += " -popupwindow";
-            if (profile.DirectX12) gameStartInfo.Arguments += " " + ShadeSettings.Current.DirectX12Argument;
-        }
-        bool injectorOnly = profile.LaunchMode is ShadeLaunchMode.InjectorOnly or ShadeLaunchMode.CustomProcess;
-        string target = profile.LaunchMode == ShadeLaunchMode.CustomProcess ? profile.CustomProcess! : Path.GetFileName(gameExecutable);
         ShadeLaunchSession? session = null;
         bool handedOff = false;
         try
         {
+            var profile = service.GetProfile(biz);
+            if (profile.LaunchMode is ShadeLaunchMode.InjectorOnly or ShadeLaunchMode.CustomProcess or ShadeLaunchMode.Photography or ShadeLaunchMode.PhotographyOnly)
+                tools.EnsureNoPluginRunning();
+            if (profile.LaunchMode is ShadeLaunchMode.Photography or ShadeLaunchMode.PhotographyOnly)
+            {
+                string exe = tools.GetPluginExecutable(biz, profile.PluginDirectory ?? throw new InvalidOperationException("未绑定摄影插件。"));
+                gameStartInfo = new ProcessStartInfo(exe) { WorkingDirectory = profile.PluginDirectory, UseShellExecute = true };
+                if (profile.LaunchMode == ShadeLaunchMode.PhotographyOnly)
+                    return new(Process.Start(gameStartInfo) ?? throw new IOException("摄影插件启动未返回进程。"), null, false, true);
+            }
+            if (profile.LaunchMode == ShadeLaunchMode.ExternalStarward)
+            {
+                string external = Path.GetFullPath(profile.ExternalStarward ?? throw new InvalidOperationException("未选择外部 Starward。"));
+                if (external.Equals(AppConfig.StarwardExecutePath, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("外部 Starward 不能选择当前程序，否则会循环启动。");
+                gameStartInfo = new ProcessStartInfo(external) { WorkingDirectory = Path.GetDirectoryName(external), UseShellExecute = true };
+                gameStartInfo.ArgumentList.Add("startgame");
+                gameStartInfo.ArgumentList.Add("--biz");
+                gameStartInfo.ArgumentList.Add(biz);
+                gameStartInfo.ArgumentList.Add("--install_path");
+                gameStartInfo.ArgumentList.Add(Path.GetDirectoryName(Path.GetFullPath(gameExecutable))!);
+            }
+            if (profile.LaunchMode == ShadeLaunchMode.Game)
+            {
+                if (profile.PopupWindow) gameStartInfo.Arguments += " -popupwindow";
+                if (profile.DirectX12) gameStartInfo.Arguments += " " + ShadeSettings.Current.DirectX12Argument;
+            }
+            bool injectorOnly = profile.LaunchMode is ShadeLaunchMode.InjectorOnly or ShadeLaunchMode.CustomProcess;
+            string target = profile.LaunchMode == ShadeLaunchMode.CustomProcess ? profile.CustomProcess! : Path.GetFileName(gameExecutable);
             session = await service.PrepareLaunchAsync(biz, gameExecutable, configureGame: !injectorOnly);
             string runtime = session.Runtime;
             var info = new ProcessStartInfo

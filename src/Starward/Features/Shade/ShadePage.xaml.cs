@@ -24,6 +24,9 @@ public sealed partial class ShadePage : PageBase
     private readonly ILogger<ShadePage> _logger = AppConfig.GetLogger<ShadePage>();
     private CancellationTokenSource? _operation;
     private CancellationTokenSource? _automaticTime;
+    private DispatcherTimer? _timeDisplay;
+    private readonly Stopwatch _timeSampleElapsed = new();
+    private ShadeTimeResult? _timeSample;
     private ShadeProfile _profile = new();
 
     public bool IsBusy { get; set => SetProperty(ref field, value); }
@@ -99,7 +102,18 @@ public sealed partial class ShadePage : PageBase
     public string? ExternalStarward { get; set => SetProperty(ref field, value); }
     public bool PopupWindow { get; set => SetProperty(ref field, value); }
     public bool DirectX12 { get; set => SetProperty(ref field, value); }
-    public bool UseNtp { get; set => SetProperty(ref field, value); } = true;
+    public bool IncludeSavedPluginBindings { get; set => SetProperty(ref field, value); }
+    public string PluginRepairStatus { get; set => SetProperty(ref field, value); } = "按当前目录修复；可选包含其他已保存区服绑定，同目录只处理一次。";
+    public bool UseNtp { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(UseHttpTime)); } } = true;
+    public bool UseHttpTime => !UseNtp;
+    public IReadOnlyList<string> NtpHosts => ShadeSettings.Current.NtpHosts;
+    public IReadOnlyList<string> HttpTimeUrls => ShadeSettings.Current.HttpTimeUrls;
+    public string? SelectedNtpHost { get; set => SetProperty(ref field, value); } = ShadeSettings.Current.NtpHosts[0];
+    public string? SelectedHttpTimeUrl { get; set => SetProperty(ref field, value); } = ShadeSettings.Current.HttpTimeUrls[0];
+    public double TimeSyncIntervalSeconds { get; set => SetProperty(ref field, value); } = ShadeSettings.Current.TimeSyncIntervalSeconds;
+    public double TimeSyncMinIntervalSeconds => ShadeSettings.Current.TimeSyncMinIntervalSeconds;
+    public double TimeSyncMaxIntervalSeconds => ShadeSettings.Current.TimeSyncMaxIntervalSeconds;
+    public string ClockStatus { get; set => SetProperty(ref field, value); } = "点击查询获取网络时间样本，显示刷新保持系统时间原样。";
     public bool AutomaticTime
     {
         get;
@@ -143,6 +157,9 @@ public sealed partial class ShadePage : PageBase
     protected override void OnLoaded()
     {
         _network.DownloadTasksChanged += OnDownloadTasksChanged;
+        _timeDisplay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ShadeSettings.Current.TimeDisplayIntervalMilliseconds) };
+        _timeDisplay.Tick += OnTimeDisplayTick;
+        _timeDisplay.Start();
         _ = RunAsync(async token =>
         {
             Reload();
@@ -154,6 +171,7 @@ public sealed partial class ShadePage : PageBase
     {
         _network.DownloadTasksChanged -= OnDownloadTasksChanged;
         _operation?.Cancel(); _automaticTime?.Cancel(); AutomaticTime = false;
+        if (_timeDisplay is not null) { _timeDisplay.Stop(); _timeDisplay.Tick -= OnTimeDisplayTick; _timeDisplay = null; }
     }
     private void OnDownloadTasksChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() =>
     {
@@ -410,32 +428,83 @@ public sealed partial class ShadePage : PageBase
     {
         string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("Starward", ".exe")); if (path is not null) ExternalStarward = path;
     }
-    [RelayCommand] private async Task RepairPluginAsync(string? file)
+    [RelayCommand] private Task RepairPluginAsync(string? file) => RunAsync(async token =>
     {
-        if (file is null || !await ConfirmAsync("清理摄影插件文件", $"插件：{PluginDirectory}\n文件：{file}\n删除config会重置配置；删除cookies.json可能丢失登录状态。确认永久删除？")) return;
-        await RunAsync(_ => _tools.ResetPluginAsync(CurrentGameBiz, PluginDirectory ?? throw new InvalidOperationException("未绑定插件。"), file), "所选插件文件已清理。");
-    }
-    [RelayCommand] private Task QueryTimeAsync() => RunAsync(async token => { var result = await _tools.GetTimeAsync(UseNtp, token); TimeStatus = $"网络时间：{result.NetworkTime.LocalDateTime:O}\n偏差：{result.Offset.TotalMilliseconds:F0} ms · {result.Source}"; }, "时间查询完成，系统时间保持原样。");
-    [RelayCommand] private async Task SyncTimeAsync()
+        ArgumentNullException.ThrowIfNull(file);
+        var targets = _tools.GetPluginRepairTargets(CurrentGameBiz, PluginDirectory, file, IncludeSavedPluginBindings);
+        string plan = string.Join('\n', targets.Select(target => $"{target.GameBiz} · {target.Path}"));
+        if (!await ConfirmAsync("清理摄影插件文件", $"{plan}\n删除 config 会重置配置；删除 cookies.json 可能丢失登录状态。目录保持原样。确认永久删除所列文件？"))
+        { _operation!.Cancel(); token.ThrowIfCancellationRequested(); }
+        token.ThrowIfCancellationRequested();
+        var results = await _tools.ResetPluginsAsync(targets);
+        PluginRepairStatus = $"已删除 {results.Count(item => item.State == ShadePluginRepairState.Deleted)} · 缺失 {results.Count(item => item.State == ShadePluginRepairState.Missing)} · 失败 {results.Count(item => item.State == ShadePluginRepairState.Failed)}\n"
+            + string.Join('\n', results.Select(item => $"{item.Target.GameBiz} · {item.Target.Path}\n{item.Detail}"));
+        if (results.Any(item => item.State == ShadePluginRepairState.Failed)) throw new IOException("部分插件文件修复失败，逐项结果见修复面板；已完成操作保留。");
+    }, "插件文件修复完成，逐项结果见修复面板。");
+    private (bool Ntp, string Source) SelectedTimeSource => (UseNtp, (UseNtp ? SelectedNtpHost : SelectedHttpTimeUrl)
+        ?? throw new InvalidOperationException("请选择时间源。"));
+    private void SetTimeSample(ShadeTimeResult sample)
     {
-        if (!await ConfirmAsync("修改系统时间", "将通过所选NTP/HTTP服务获取时间并调用Windows接口修改系统UTC时间；需要相应权限。继续？")) return;
-        await RunAsync(async token => { var result = await _tools.SyncTimeAsync(UseNtp, token); TimeStatus = $"已校时：{result.NetworkTime.LocalDateTime:O}"; }, "系统时间已同步。");
+        _timeSample = sample;
+        _timeSampleElapsed.Restart();
+        UpdateClockDisplay();
     }
+    private void OnTimeDisplayTick(object? sender, object e) => UpdateClockDisplay();
+    private void UpdateClockDisplay()
+    {
+        DateTimeOffset local = DateTimeOffset.Now;
+        ClockStatus = $"本地时间：{local:yyyy-MM-dd HH:mm:ss}";
+        if (_timeSample is { } sample)
+        {
+            DateTimeOffset estimate = sample.NetworkTime + _timeSampleElapsed.Elapsed;
+            ClockStatus += $"\n网络估计：{estimate.LocalDateTime:yyyy-MM-dd HH:mm:ss} · {sample.Source}\n样本年龄：{_timeSampleElapsed.Elapsed.TotalSeconds:F0} 秒 · 估计偏差：{(estimate - local).TotalMilliseconds:F0} ms";
+        }
+        else ClockStatus += "\n点击查询获取网络时间样本。";
+    }
+    [RelayCommand] private Task QueryTimeAsync() => RunAsync(async token =>
+    {
+        var source = SelectedTimeSource;
+        var result = await _tools.GetTimeAsync(source.Ntp, source.Source, token);
+        SetTimeSample(result);
+        TimeStatus = $"网络时间样本：{result.NetworkTime.LocalDateTime:O}\n偏差：{result.Offset.TotalMilliseconds:F0} ms · {result.Source}";
+    }, "时间查询完成，系统时间保持原样。");
+    [RelayCommand] private Task SyncTimeAsync() => RunAsync(async token =>
+    {
+        var source = SelectedTimeSource;
+        if (!await ConfirmAsync("修改系统时间", $"将通过 {(source.Ntp ? "NTP" : "HTTP")}：{source.Source} 获取时间并修改系统 UTC 时间；需要相应权限。继续？"))
+        { _operation!.Cancel(); token.ThrowIfCancellationRequested(); }
+        var result = await _tools.SyncTimeAsync(source.Ntp, source.Source, token);
+        SetTimeSample(result);
+        TimeStatus = $"已校时：{result.NetworkTime.LocalDateTime:O} · {result.Source}";
+    }, "系统时间已同步。");
     [RelayCommand] private void StopAutomaticTime() => _automaticTime?.Cancel();
     [RelayCommand] private async Task StartAutomaticTimeAsync()
     {
         if (_automaticTime is not null) return;
-        if (!await ConfirmAsync("页面内定时校时", $"仅在当前页面打开期间，每 {ShadeSettings.Current.TimeSyncIntervalSeconds} 秒修改系统时间；离页自动停止。继续？")) return;
-        using var cancellation = new CancellationTokenSource();
-        _automaticTime = cancellation; AutomaticTime = true;
         try
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(ShadeSettings.Current.TimeSyncIntervalSeconds));
-            do { var result = await _tools.SyncTimeAsync(UseNtp, cancellation.Token); TimeStatus = $"定时校时：{result.NetworkTime.LocalDateTime:O}"; } while (await timer.WaitForNextTickAsync(cancellation.Token));
+            var source = SelectedTimeSource;
+            double seconds = TimeSyncIntervalSeconds;
+            if (!double.IsFinite(seconds) || seconds < TimeSyncMinIntervalSeconds || seconds > TimeSyncMaxIntervalSeconds || seconds != Math.Truncate(seconds))
+                throw new InvalidOperationException($"校时间隔需为 {TimeSyncMinIntervalSeconds}–{TimeSyncMaxIntervalSeconds} 范围内的整数秒。");
+            if (!await ConfirmAsync("页面内定时校时", $"时间源：{source.Source}\n立即校时并每 {seconds} 秒修改系统时间；本次任务固定此来源与间隔，离页自动停止。继续？") || !IsLoaded) return;
+            using var cancellation = new CancellationTokenSource();
+            _automaticTime = cancellation; AutomaticTime = true;
+            try
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
+                do
+                {
+                    var result = await _tools.SyncTimeAsync(source.Ntp, source.Source, cancellation.Token);
+                    SetTimeSample(result);
+                    TimeStatus = $"定时校时：{result.NetworkTime.LocalDateTime:O} · {source.Source} · 间隔 {seconds} 秒";
+                } while (await timer.WaitForNextTickAsync(cancellation.Token));
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { TimeStatus = "定时校时已停止。"; }
+            finally { _automaticTime = null; AutomaticTime = false; }
         }
-        catch (OperationCanceledException) { TimeStatus = "定时校时已停止。"; }
+        catch (OperationCanceledException) { TimeStatus = "校时停止：时间源请求超时。"; }
         catch (Exception ex) { _logger.LogError(ex, "Automatic time sync"); TimeStatus = "校时停止：" + ex.Message; }
-        finally { _automaticTime = null; AutomaticTime = false; }
     }
     [RelayCommand] private Task BuildReportAsync() => RunAsync(async token => Report = await _tools.BuildReportAsync(CurrentGameBiz, false, token), "本地诊断已生成，分享前检查路径及日志私有内容。");
     [RelayCommand] private async Task BuildNetworkReportAsync()

@@ -37,6 +37,26 @@ internal sealed partial class ShadeService
         }
     }
 
+    public IReadOnlyList<ShadePluginBinding> GetPluginBindings(GameBiz currentBiz, string? currentDirectory, bool includeSavedBindings)
+    {
+        lock (ProfileLock)
+        {
+            var bindings = new List<ShadePluginBinding>();
+            if (!string.IsNullOrWhiteSpace(currentDirectory)) bindings.Add(new(currentBiz, currentDirectory));
+            if (includeSavedBindings && Directory.Exists(Profiles))
+            {
+                foreach (string path in Directory.EnumerateFiles(Profiles, "*.json").Order(StringComparer.OrdinalIgnoreCase))
+                {
+                    GameBiz biz = Path.GetFileNameWithoutExtension(path);
+                    if (biz == currentBiz) continue;
+                    var profile = Read(path, ShadeJsonContext.Default.ShadeProfile);
+                    if (!string.IsNullOrWhiteSpace(profile.PluginDirectory)) bindings.Add(new(biz, profile.PluginDirectory));
+                }
+            }
+            return bindings;
+        }
+    }
+
     public ShadeProfile SaveProfile(GameBiz biz, ShadeProfile profile)
     {
         lock (ProfileLock)

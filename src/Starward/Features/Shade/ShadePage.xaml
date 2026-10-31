@@ -178,6 +178,8 @@
                             <StackPanel Spacing="12">
                                 <TextBlock FontSize="18" FontWeight="SemiBold" Text="摄影插件" />
                                 <TextBlock Style="{StaticResource ShadeHelp}" Text="原神使用 client.exe，绝区零使用 loader.exe，仅支持非 Beta 客户端。插件由用户提供；仅摄影插件模式由插件自管，不生成着色器会话。独立注入与自定义进程等待用户启动目标，状态及效果结果见日志。绑定后保存当前区服配置。" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="上游插件适用地区：中国大陆、香港、澳门、台湾、新加坡等国家及地区；其他地区的支持由插件开发者／贡献者及 HoYoShade Hub 开发者／贡献者决定。其他使用规则与限制以 Ex_M／REL Blender／留影机开发者声明为准。Starward 仅提供联动入口。" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="独立注入、自定义目标及两个摄影模式启动前会检查当前 Windows 会话中的摄影插件同名进程，发现后显示名称与 PID 并停止本次启动；需自行检查并退出，本程序保持这些进程原样。" />
                                 <TextBox Header="插件目录" Text="{x:Bind PluginDirectory}" IsReadOnly="True" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Command="{x:Bind BindPluginCommand}" Content="绑定目录" />
@@ -217,16 +219,23 @@
                                     <Button Command="{x:Bind RepairPluginCommand}" CommandParameter="cookies.json" Content="清理插件 Cookie" />
                                     <Button Command="{x:Bind ResetRuntimeCommand}" Content="重置运行副本 INI" />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource ShadeHelp}" Text="删除或重置前分别确认，清理Cookie可能使插件退出登录。" />
+                                <CheckBox Content="修复包含其他已保存区服的插件绑定（当前区服采用页面目录）" IsChecked="{x:Bind IncludeSavedPluginBindings, Mode=TwoWay}" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="按所选 config／cookies.json 展示完整文件计划并确认。同目录只处理一次，逐项报告已删除／缺失／失败；目录保持原样。已完成的删除保留，清理 Cookie 可能使插件退出登录。该文件批次开始后完成各项处理。" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" IsTextSelectionEnabled="True" Text="{x:Bind PluginRepairStatus}" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource ShadeCard}">
                             <StackPanel Spacing="12">
                                 <TextBlock FontSize="18" FontWeight="SemiBold" Text="系统校时" />
-                                <CheckBox Content="使用 NTP（关闭时使用 HTTP 时间）" IsChecked="{x:Bind UseNtp, Mode=TwoWay}" />
+                                <CheckBox Content="使用 NTP（关闭时使用 HTTP 时间）" IsChecked="{x:Bind UseNtp, Mode=TwoWay}" IsEnabled="{x:Bind CanStartAutomaticTime}" />
+                                <ComboBox Header="NTP 时间源（UDP 123）" ItemsSource="{x:Bind NtpHosts}" SelectedItem="{x:Bind SelectedNtpHost, Mode=TwoWay}" Visibility="{x:Bind UseNtp, Converter={StaticResource BoolToVisibilityConverter}}" IsEnabled="{x:Bind CanStartAutomaticTime}" />
+                                <ComboBox Header="HTTP trace 时间源（沿用模块网络选项）" ItemsSource="{x:Bind HttpTimeUrls}" SelectedItem="{x:Bind SelectedHttpTimeUrl, Mode=TwoWay}" Visibility="{x:Bind UseHttpTime, Converter={StaticResource BoolToVisibilityConverter}}" IsEnabled="{x:Bind CanStartAutomaticTime}" />
+                                <NumberBox Header="本次页面定时校时间隔（整数秒）" Value="{x:Bind TimeSyncIntervalSeconds, Mode=TwoWay}" Minimum="{x:Bind TimeSyncMinIntervalSeconds}" Maximum="{x:Bind TimeSyncMaxIntervalSeconds}" SpinButtonPlacementMode="Inline" IsEnabled="{x:Bind CanStartAutomaticTime}" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" Text="时间源与间隔仅为本页面草稿；根参数提供列表、范围与默认值。查询由按钮触发，失败直接报告；NTP 使用系统解析与 UDP，HTTP 沿用已保存模块网络选项。网络估计由最近成功样本和单调计时推进，样本可能随时间漂移。" />
+                                <TextBlock Style="{StaticResource ShadeHelp}" IsTextSelectionEnabled="True" Text="{x:Bind ClockStatus}" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Command="{x:Bind QueryTimeCommand}" Content="仅查询偏差" />
-                                    <Button Command="{x:Bind SyncTimeCommand}" Content="手动校时" />
+                                    <Button Command="{x:Bind QueryTimeCommand}" Content="仅查询偏差" IsEnabled="{x:Bind CanStartAutomaticTime}" />
+                                    <Button Command="{x:Bind SyncTimeCommand}" Content="手动校时" IsEnabled="{x:Bind CanStartAutomaticTime}" />
                                     <Button Command="{x:Bind StartAutomaticTimeCommand}" Content="开启页面内定时校时" IsEnabled="{x:Bind CanStartAutomaticTime}" />
                                     <Button Command="{x:Bind StopAutomaticTimeCommand}" Content="停止校时" />
                                 </StackPanel>
