@@ -183,9 +183,12 @@ internal sealed partial class ShadeService
                     File.Copy(input, destination, overwrite: true);
                     installed.Add(Path.GetRelativePath(root, destination));
                 }
+                var otherFiles = package.Components
+                    .Where(other => (other.Kind != item.Kind || other.Id != item.Id) && other.Kind != "Framework")
+                    .SelectMany(other => other.Files).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 foreach (string relative in package.Components.Where(component => component.Kind == item.Kind && component.Id == item.Id).SelectMany(component => component.Files))
                 {
-                    if (package.Components.Any(other => (other.Kind != item.Kind || other.Id != item.Id) && other.Kind != "Framework" && other.Files.Contains(relative, StringComparer.OrdinalIgnoreCase)))
+                    if (otherFiles.Contains(relative))
                         throw new InvalidOperationException($"组件文件被其他组件共用，无法更新：{relative}");
                     string oldFile = Child(root, relative);
                     if (File.Exists(oldFile)) File.Delete(oldFile);
@@ -288,8 +291,19 @@ internal sealed partial class ShadeService
     public string GetPackageStatus(ShadePackage package)
     {
         string root = PackagePath(package.Id);
-        long Size(string path) => Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length) : 0;
-        return $"{package.Framework} {package.Version}\n来源：{package.Source}\nReShade：{FileVersionInfo.GetVersionInfo(Path.Join(root, "ReShade64.dll")).ProductVersion}\n组件：{package.Components.Count} · 总大小：{Size(root) / 1048576d:F1} MB\n着色器：{Size(Path.Join(root, "reshade-shaders")) / 1048576d:F1} MB · 预设：{Size(Path.Join(root, "Presets")) / 1048576d:F1} MB";
+        long total = 0, shaders = 0, presets = 0;
+        if (Directory.Exists(root))
+        {
+            foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            {
+                long length = new FileInfo(file).Length;
+                total += length;
+                string relative = Path.GetRelativePath(root, file);
+                if (relative.StartsWith("reshade-shaders" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) shaders += length;
+                if (relative.StartsWith("Presets" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) presets += length;
+            }
+        }
+        return $"{package.Framework} {package.Version}\n来源：{package.Source}\nReShade：{FileVersionInfo.GetVersionInfo(Path.Join(root, "ReShade64.dll")).ProductVersion}\n组件：{package.Components.Count} · 总大小：{total / 1048576d:F1} MB\n着色器：{shaders / 1048576d:F1} MB · 预设：{presets / 1048576d:F1} MB";
     }
 
     public Task RemovePackageAsync(ShadePackage package) => Task.Run(() =>

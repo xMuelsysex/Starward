@@ -28,6 +28,8 @@ public sealed partial class ShadePage : PageBase
     private readonly Stopwatch _timeSampleElapsed = new();
     private ShadeTimeResult? _timeSample;
     private ShadeProfile _profile = new();
+    private CancellationTokenSource? _packageReadCancellation;
+    private Task _packageRead = Task.CompletedTask;
 
     public bool IsBusy { get; set => SetProperty(ref field, value); }
     public bool IsIdle => !IsBusy;
@@ -147,9 +149,8 @@ public sealed partial class ShadePage : PageBase
         {
             if (!SetProperty(ref field, value)) return;
             if (value is not null) SelectedFramework = Frameworks.Single(framework => framework.Name == value.Framework);
-            Presets = value is null ? [] : _service.GetPresets(CurrentGameBiz, value);
-            SelectedPreset = Presets.FirstOrDefault(item => item.RelativePath == _profile.Preset);
-            PackageStatus = value is null ? "尚未安装框架。" : _service.GetPackageStatus(value);
+            _packageRead = ReadSelectedPackageAsync(_profile.Preset);
+            ObservePackageReadAsync(_packageRead);
         }
     }
 
@@ -171,6 +172,7 @@ public sealed partial class ShadePage : PageBase
     {
         _network.DownloadTasksChanged -= OnDownloadTasksChanged;
         _operation?.Cancel(); _automaticTime?.Cancel(); AutomaticTime = false;
+        _packageReadCancellation?.Cancel();
         if (_timeDisplay is not null) { _timeDisplay.Stop(); _timeDisplay.Tick -= OnTimeDisplayTick; _timeDisplay = null; }
     }
     private void OnDownloadTasksChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() =>
@@ -198,14 +200,78 @@ public sealed partial class ShadePage : PageBase
         Packages = _service.GetPackages(); IsFirstSetup = Packages.Count == 0;
         SelectedPackage = Packages.FirstOrDefault(package => package.Id == id);
     }
+    private async Task ReadSelectedPackageAsync(string? preset)
+    {
+        _packageReadCancellation?.Cancel();
+        _packageReadCancellation?.Dispose();
+        _packageReadCancellation = new();
+        var token = _packageReadCancellation.Token;
+        var package = SelectedPackage;
+        var biz = CurrentGameBiz;
+        Presets = []; SelectedPreset = null;
+        PackageStatus = package is null ? "尚未安装框架。" : "正在读取框架与预设…";
+        if (package is null) return;
+        var snapshot = await Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            var presets = _service.GetPresets(biz, package);
+            token.ThrowIfCancellationRequested();
+            string status = _service.GetPackageStatus(package);
+            token.ThrowIfCancellationRequested();
+            return (Presets: presets, Status: status);
+        }, token);
+        token.ThrowIfCancellationRequested();
+        if (!IsLoaded || !ReferenceEquals(package, SelectedPackage) || biz != CurrentGameBiz) return;
+        Presets = snapshot.Presets;
+        SelectedPreset = Presets.FirstOrDefault(item => item.RelativePath == preset);
+        PackageStatus = snapshot.Status;
+    }
+    private async void ObservePackageReadAsync(Task read)
+    {
+        try { await read; }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Read Shade package");
+            if (IsLoaded && ReferenceEquals(read, _packageRead))
+            {
+                PackageStatus = ex.Message;
+                StatusSeverity = InfoBarSeverity.Error; StatusText = ex.Message; OnPropertyChanged(nameof(HasStatus));
+            }
+        }
+    }
+    private async Task AwaitPackageReadAsync()
+    {
+        Task read;
+        do
+        {
+            read = _packageRead;
+            try { await read; }
+            catch (OperationCanceledException) when (!ReferenceEquals(read, _packageRead)) { }
+        } while (!ReferenceEquals(read, _packageRead));
+    }
+    private async Task RefreshPresetSelectionAsync(string? preset)
+    {
+        _packageRead = ReadSelectedPackageAsync(preset);
+        await AwaitPackageReadAsync();
+    }
     private ShadePackage Package => SelectedPackage ?? throw new InvalidOperationException("请先选择已安装框架。");
     private IProgress<ShadeProgress> Progress => new Progress<ShadeProgress>(value => { ProgressValue = value.Percent; IsProgressIndeterminate = value.Total is null && value.CompletionPercent is null; ProgressText = value.Message + " · " + value.Detail; });
-    private async Task RunAsync(Func<CancellationToken, Task> action, string success)
+    private async Task RunAsync(Func<CancellationToken, Task> action, string success, bool awaitPresets = false)
     {
         if (IsBusy) return;
         IsBusy = true; OnPropertyChanged(nameof(IsIdle)); _operation = new();
         ProgressText = "正在处理"; IsProgressIndeterminate = true;
-        try { await action(_operation.Token); StatusSeverity = InfoBarSeverity.Success; StatusText = success; }
+        try
+        {
+            Task previousRead = _packageRead;
+            if (awaitPresets) await AwaitPackageReadAsync().WaitAsync(_operation.Token);
+            _operation.Token.ThrowIfCancellationRequested();
+            await action(_operation.Token);
+            if (!ReferenceEquals(previousRead, _packageRead)) await AwaitPackageReadAsync().WaitAsync(_operation.Token);
+            _operation.Token.ThrowIfCancellationRequested();
+            StatusSeverity = InfoBarSeverity.Success; StatusText = success;
+        }
         catch (ShadeDownloadInterruptedException ex) { StatusSeverity = InfoBarSeverity.Informational; StatusText = ex.Message; }
         catch (OperationCanceledException) when (_operation.IsCancellationRequested) { StatusSeverity = InfoBarSeverity.Informational; StatusText = "操作已取消，已有版本和已下载文件保留。"; }
         catch (OperationCanceledException ex) { _logger.LogError(ex, "Shade network timeout {GameBiz}", CurrentGameBiz); StatusSeverity = InfoBarSeverity.Error; StatusText = "网络请求超时，已完成的版本和下载部分文件已保留。"; }
@@ -369,26 +435,20 @@ public sealed partial class ShadePage : PageBase
     [RelayCommand] private async Task ImportPresetAsync()
     {
         string? path = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("Preset", ".ini")); if (path is null) return;
-        await RunAsync(async _ => { var package = Package; var preset = await _service.ImportPresetAsync(CurrentGameBiz, path); Presets = _service.GetPresets(CurrentGameBiz, package); SelectedPreset = Presets.First(item => item.RelativePath == preset.RelativePath); }, "用户预设已导入。");
+        await RunAsync(async _ => { var package = Package; var preset = await _service.ImportPresetAsync(CurrentGameBiz, path); await RefreshPresetSelectionAsync(preset.RelativePath); }, "用户预设已导入。");
     }
-    [RelayCommand] private Task RefreshPresetsAsync() => RunAsync(_ =>
-    {
-        Presets = _service.GetPresets(CurrentGameBiz, Package);
-        SelectedPreset = Presets.FirstOrDefault(item => item.RelativePath == _profile.Preset);
-        return Task.CompletedTask;
-    }, "已重新读取用户预设与历史会话文件。");
+    [RelayCommand] private Task RefreshPresetsAsync() => RunAsync(_ => RefreshPresetSelectionAsync(_profile.Preset), "已重新读取用户预设与历史会话文件。");
     [RelayCommand] private Task ImportCurrentPresetAsync() => RunAsync(async _ =>
     {
         var preset = await _service.ImportCurrentPresetAsync(CurrentGameBiz);
-        Presets = _service.GetPresets(CurrentGameBiz, Package);
-        SelectedPreset = Presets.First(item => item.RelativePath == preset.RelativePath);
+        await RefreshPresetSelectionAsync(preset.RelativePath);
     }, "最近会话当前选中的预设已导入为用户副本，请保存区服配置。");
     [RelayCommand] private Task EditPresetAsync() => RunAsync(async _ =>
     {
         var package = Package; var preset = await _service.CreateEditablePresetAsync(CurrentGameBiz, package, SelectedPreset ?? throw new InvalidOperationException("请选择预设。"));
-        Presets = _service.GetPresets(CurrentGameBiz, package); SelectedPreset = Presets.First(item => item.RelativePath == preset.RelativePath);
+        await RefreshPresetSelectionAsync(preset.RelativePath);
         Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { _service.GetPresetPath(CurrentGameBiz, package, preset) }, UseShellExecute = false });
-    }, "已打开用户预设副本，编辑后保存并重新启动生效。");
+    }, "已打开用户预设副本，编辑后保存并重新启动生效。", awaitPresets: true);
     [RelayCommand] private Task GetReShadeVersionsAsync() => RunAsync(async token => { ReShadeVersions = await _service.GetReShadeVersionsAsync(_network, token); ReShadeVersion = ReShadeVersions.FirstOrDefault() ?? ""; }, "ReShade版本已读取。");
     [RelayCommand] private Task DownloadReShadeAsync() => RunAsync(async token => ReShadeDll = await _service.DownloadReShadeAsync(_network, ReShadeVersion, ReShadeAddon, Progress, token), "ReShade DLL已提取到管理目录，保存配置后生效。");
     [RelayCommand] private async Task SelectReShadeAsync()
@@ -401,7 +461,7 @@ public sealed partial class ShadePage : PageBase
         var profile = new ShadeProfile { Revision = _profile.Revision, Enabled = EnableForGame, PackageId = SelectedPackage?.Id, Preset = SelectedPreset?.RelativePath, ReShadeDll = ReShadeDll,
             LaunchMode = SelectedLaunch!.Mode, PluginDirectory = PluginDirectory, CustomProcess = CustomProcess, ExternalStarward = ExternalStarward, PopupWindow = PopupWindow, DirectX12 = DirectX12 };
         _profile = _service.SaveProfile(CurrentGameBiz, profile); return Task.CompletedTask;
-    }, "当前区服配置已保存；启用后的运行副作用仍需逐次确认。");
+    }, "当前区服配置已保存；启用后的运行副作用仍需逐次确认。", awaitPresets: true);
     [RelayCommand] private Task ReloadProfileAsync() => RunAsync(_ => { Reload(); return Task.CompletedTask; }, "已载入磁盘配置，页面未保存的编辑已放弃。");
     [RelayCommand] private Task CopyInjectionCommandAsync() => RunAsync(_ =>
     {

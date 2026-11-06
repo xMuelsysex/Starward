@@ -78,6 +78,13 @@ Schema 1 denotes the first complete HoYoShade package. Schema 2 adds framework a
 - ReShade versions are queried from the configured source. Download the selected standard/full-addon installer and extract its DLL with the existing archive dependency; do not execute the installer. Custom/online DLLs are copied into managed storage.
 - Startup update checks run once per `MainView` instance when the saved preference is enabled. Persist preview-channel choice and independent HoYoShade/OpenHoYoShade check switches in network.json; compare installed versus highest applicable semantic version and offer a native notification/entry carrying the current GameBiz. Opening the shader page uses the saved preview choice. The startup preference starts disabled; checks request no automatic installation.
 
+## Read models and page ownership
+
+- Package status counts the full package, shader subtree and preset subtree during one file enumeration, retaining the existing displayed categories and units. Component conflict checks use a case-insensitive set of other non-framework owners while preserving replacement identity and the first conflicting path.
+- Session and preset discovery retain their existing recursive coverage, including nested historical session.json files. Their page reads run in background work; complete runtime copies, session history, screenshots and user authority presets retain their existing lifetime. Narrowing history discovery requires separate migration and compatibility evidence.
+- ShadePage reads the selected package's presets/status in background work, scoped to its package, GameBiz and page cancellation identity. Superseded/unloaded reads cannot publish. Save and preset editing await their required read; operations that create or refresh a selection await that new read before reporting success. Explicit refresh remains available after a read error; preserve error reporting and profile revision checks.
+- General runtime ownership and statistics equivalence conditions belong to [Runtime work ownership](../shared/runtime-work-ownership.md). This 2026-11-06 batch has source-only evidence; actual scan duration, rendering, cancellation and preset operations remain unexecuted.
+
 ## Network and cancellation
 
 - Module options select direct/configured/custom download source, explicit proxy, DoH provider and optional ECH-capable curl executable. Save under `Shade/network.json`; loading and saving use one ValidateOptions authority so restored or manually edited options follow the same contract. Preserve system proxy/DNS settings. Standard explicit proxy and custom DoH are mutually exclusive; ECH curl can receive both.
