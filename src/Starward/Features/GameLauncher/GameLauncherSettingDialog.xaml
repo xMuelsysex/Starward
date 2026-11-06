@@ -157,8 +157,8 @@
                 </FlipView.ItemsPanel>
 
                 <!--  基本信息  -->
-                <FlipViewItem>
-                    <StackPanel IsEnabled="{x:Bind CanManageInstallDirectories}" Spacing="12">
+                <FlipViewItem IsEnabled="{x:Bind CanManageInstallDirectories}">
+                    <StackPanel Spacing="12">
 
                         <Grid ColumnSpacing="20">
                             <Grid.ColumnDefinitions>

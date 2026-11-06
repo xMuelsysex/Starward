@@ -75,7 +75,8 @@
                            TextWrapping="Wrap" />
             </StackPanel>
 
-            <StackPanel Margin="0,24,0,0" Spacing="12" IsEnabled="{x:Bind CanConfigure}">
+            <ContentControl Margin="0,24,0,0" HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind CanConfigure}">
+                <StackPanel Spacing="12">
                 <ComboBox x:Name="ComboBox_Language" Header="{x:Bind lang:Lang.SettingPage_Language}" />
                 <TextBlock Text="{x:Bind lang:Lang.WelcomeView_LanguageDescription}" TextWrapping="Wrap" />
                 <CheckBox Content="{x:Bind lang:Lang.WelcomeView_ConfigureShadeNetwork}"
@@ -98,7 +99,8 @@
                     </StackPanel>
                 </StackPanel>
                 <CheckBox Content="{x:Bind lang:Lang.WelcomeView_OpenShadeSetup}" IsChecked="{x:Bind OpenShadeSetup, Mode=TwoWay}" />
-            </StackPanel>
+                </StackPanel>
+            </ContentControl>
             <Button Margin="0,12,0,0" Command="{x:Bind CancelNetworkProbeCommand}"
                     Content="{x:Bind lang:Lang.Common_Cancel}" Visibility="{x:Bind IsProbing}" />
             <TextBlock Margin="0,12,0,0" Text="{x:Bind NetworkProbeStatus}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />

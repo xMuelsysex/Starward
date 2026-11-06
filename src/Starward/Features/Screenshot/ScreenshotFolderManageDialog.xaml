@@ -132,34 +132,35 @@
 
 
         <!--  添加 / 备份文件夹  -->
-        <StackPanel Grid.Row="4"
-                    Margin="24"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Bottom"
-                    IsEnabled="{x:Bind CanManageFolders}"
-                    Orientation="Horizontal"
-                    Spacing="12">
-            <Button Command="{x:Bind AddFolderCommand}">
-                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind lang:Lang.ScreenshotFolderManageDialog_AddFolder}" />
-            </Button>
-            <Button Command="{x:Bind BackupAllFoldersCommand}"
-                    Content="{x:Bind lang:Lang.ScreenshotFolderManageDialog_BackupAllFolders}" />
-        </StackPanel>
+        <ContentControl Grid.Row="4"
+                        Margin="24"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom"
+                        IsEnabled="{x:Bind CanManageFolders}">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Command="{x:Bind AddFolderCommand}">
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind lang:Lang.ScreenshotFolderManageDialog_AddFolder}" />
+                </Button>
+                <Button Command="{x:Bind BackupAllFoldersCommand}"
+                        Content="{x:Bind lang:Lang.ScreenshotFolderManageDialog_BackupAllFolders}" />
+            </StackPanel>
+        </ContentControl>
 
 
         <!--  保存 / 取消  -->
-        <StackPanel Grid.Row="4"
-                    Margin="24"
-                    HorizontalAlignment="Right"
-                    IsEnabled="{x:Bind CanManageFolders}"
-                    Orientation="Horizontal"
-                    Spacing="12">
-            <Button Command="{x:Bind SaveCommand}"
-                    Content="{x:Bind lang:Lang.Common_Save}"
-                    IsEnabled="{x:Bind CanSave}"
-                    Style="{ThemeResource AccentButtonStyle}" />
-            <Button Command="{x:Bind CancelCommand}" Content="{x:Bind lang:Lang.Common_Cancel}" />
-        </StackPanel>
+        <ContentControl Grid.Row="4"
+                        Margin="24"
+                        HorizontalAlignment="Right"
+                        VerticalContentAlignment="Center"
+                        IsEnabled="{x:Bind CanManageFolders}">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Command="{x:Bind SaveCommand}"
+                        Content="{x:Bind lang:Lang.Common_Save}"
+                        IsEnabled="{x:Bind CanSave}"
+                        Style="{ThemeResource AccentButtonStyle}" />
+                <Button Command="{x:Bind CancelCommand}" Content="{x:Bind lang:Lang.Common_Cancel}" />
+            </StackPanel>
+        </ContentControl>
 
 
     </Grid>

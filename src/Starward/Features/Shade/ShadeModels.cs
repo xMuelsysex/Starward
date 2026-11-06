@@ -84,8 +84,17 @@ public sealed class ShadeFramework
     public string AssetKeyword { get; set; } = "";
     public string[] ExcludeKeywords { get; set; } = [];
 }
-public sealed record ShadeEndpoint(string Name, string Url);
-public sealed record ShadeDohEndpoint(string Name, string Url, string BootstrapDns);
+public sealed record ShadeEndpoint(string Name, string Url)
+{
+    public string Name { get; } = Name;
+    public string Url { get; } = Url;
+}
+public sealed record ShadeDohEndpoint(string Name, string Url, string BootstrapDns)
+{
+    public string Name { get; } = Name;
+    public string Url { get; } = Url;
+    public string BootstrapDns { get; } = BootstrapDns;
+}
 public sealed record ShadePluginDefinition(string Game, string Name, string Executable, string[] ResetFiles);
 
 public enum ShadeLaunchMode { Game, InjectorOnly, CustomProcess, Photography, PhotographyOnly, ExternalStarward }
