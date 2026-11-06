@@ -41,6 +41,12 @@ internal class GameInstallService
     private readonly ConcurrentDictionary<GameId, GameInstallContext> _tasks = new();
 
 
+    private readonly object _taskLock = new();
+
+    private readonly HashSet<GameId> _uninstallingGames = new();
+
+    private GameInstallContext? _nextTask;
+
     public event EventHandler<GameInstallContext>? TaskStateChanged;
 
     public GameInstallContext? CurrentTask { get; private set; }
@@ -51,7 +57,6 @@ internal class GameInstallService
     {
         _logger = logger;
         _serviceProvider = serviceProvider;
-        _gameInstallHelper = gameInstallHelper;
         _gameInstallHelper = gameInstallHelper;
         _polly = new ResiliencePipelineBuilder().AddRetry(new RetryStrategyOptions
         {
@@ -73,9 +78,14 @@ internal class GameInstallService
         try
         {
             _logger.LogInformation("Parent process {name} ({pid}) exited, stop all game install tasks.", e.ProcessName, e.Id);
-            foreach (var item in _tasks)
+            lock (_taskLock)
             {
-                item.Value.Cancel(GameInstallState.Stop);
+                CurrentTask?.Cancel(GameInstallState.Stop);
+                foreach (var item in _tasks)
+                {
+                    item.Value.Cancel(GameInstallState.Stop);
+                    if (item.Value != CurrentTask) item.Value.State = GameInstallState.Paused;
+                }
             }
         }
         catch (Exception ex)
@@ -109,26 +119,33 @@ internal class GameInstallService
     /// <returns></returns>
     public GameInstallContextDTO StartOrContinueTask(GameInstallRequest request)
     {
-        GameId requestGameId = request.GetGameId();
-        ValidatePackageTaskStart(requestGameId, (GameInstallOperation)request.Operation);
-        if (TryGetValidatedTask(requestGameId, out GameInstallContext? context))
+        lock (_taskLock)
         {
-            if (context.Operation != (GameInstallOperation)request.Operation)
+            GameId requestGameId = request.GetGameId();
+            ValidatePackageTaskStart(requestGameId, (GameInstallOperation)request.Operation);
+            if (_uninstallingGames.Contains(requestGameId))
             {
-                // 操作不一样，则取消上次任务
-                _logger.LogInformation("The new task operation is different from the previous task, cancel the previous task, GameBiz: {game_biz}, Operation: {operation}", context.GameId.GameBiz, context.Operation);
-                context.Cancel(GameInstallState.Stop);
-                _tasks.TryRemove(context.GameId, out _);
+                throw new InvalidOperationException("The game is being uninstalled.");
+            }
+            if (TryGetValidatedTask(requestGameId, out GameInstallContext? context))
+            {
+                if (context.Operation != (GameInstallOperation)request.Operation)
+                {
+                    // 操作不一样，则取消上次任务
+                    _logger.LogInformation("The new task operation is different from the previous task, cancel the previous task, GameBiz: {game_biz}, Operation: {operation}", context.GameId.GameBiz, context.Operation);
+                    context.Cancel(GameInstallState.Stop);
+                    _tasks.TryRemove(context.GameId, out _);
+                    context = request.ToTask();
+                    _tasks.TryAdd(context.GameId, context);
+                }
+            }
+            else
+            {
                 context = request.ToTask();
                 _tasks.TryAdd(context.GameId, context);
             }
+            return StartOrContinueTask(context);
         }
-        else
-        {
-            context = request.ToTask();
-            _tasks.TryAdd(context.GameId, context);
-        }
-        return StartOrContinueTask(context);
     }
 
 
@@ -180,17 +197,28 @@ internal class GameInstallService
     /// <returns></returns>
     private GameInstallContextDTO StartOrContinueTask(GameInstallContext context)
     {
-        if (context.State is GameInstallState.Stop && CurrentTask != null && CurrentTask != context)
+        if (CurrentTask != null)
         {
-            // 第一次开始时，如果有其他任务在执行，排队
-            _logger.LogInformation("Queueing GameInstallTask, GameBiz: {game_biz}, Operation: {operation}", context.GameId.GameBiz, context.Operation);
+            if (CurrentTask == context)
+            {
+                if (context.IsCancellationRequested || context.State is GameInstallState.Error or GameInstallState.Paused)
+                {
+                    // Resume only after the previous execution has released its files.
+                    _nextTask = context;
+                    context.State = GameInstallState.Queueing;
+                    context.Cancel(GameInstallState.Queueing);
+                }
+                return GameInstallContextDTO.FromTask(context);
+            }
+            bool firstStart = context.State is GameInstallState.Stop;
             context.State = GameInstallState.Queueing;
+            if (!firstStart)
+            {
+                _nextTask = context;
+                if (!CurrentTask.IsCancellationRequested) CurrentTask.Cancel(GameInstallState.Queueing);
+                TaskStateChanged?.Invoke(this, CurrentTask);
+            }
             return GameInstallContextDTO.FromTask(context);
-        }
-        if (CurrentTask != null && CurrentTask != context)
-        {
-            CurrentTask.Cancel(GameInstallState.Queueing);
-            TaskStateChanged?.Invoke(this, CurrentTask);
         }
         CurrentTask = context;
         if (context.State is GameInstallState.Finish)
@@ -208,7 +236,8 @@ internal class GameInstallService
         }
         context.State = GameInstallState.Waiting;
         context.ErrorMessage = null;
-        _ = PrepareGameInstallTaskAsync(context, context.CancellationToken);
+        CancellationToken cancellationToken = context.CancellationToken;
+        context.ExecutionTask = Task.Run(() => PrepareGameInstallTaskAsync(context, cancellationToken));
         return GameInstallContextDTO.FromTask(context);
     }
 
@@ -230,17 +259,21 @@ internal class GameInstallService
     /// <returns></returns>
     public GameInstallContextDTO PauseTask(GameInstallRequest request)
     {
-        GameInstallIdentityValidator.ValidatePackageTaskIdentity(request.GetGameId());
-        if (TryGetValidatedTask(request.GetGameId(), out GameInstallContext? context))
+        lock (_taskLock)
         {
-            context.Cancel(GameInstallState.Paused);
+            GameInstallIdentityValidator.ValidatePackageTaskIdentity(request.GetGameId());
+            if (TryGetValidatedTask(request.GetGameId(), out GameInstallContext? context))
+            {
+                context.Cancel(GameInstallState.Paused);
+                if (context != CurrentTask) context.State = GameInstallState.Paused;
+            }
+            else
+            {
+                context = request.ToTask();
+                context.State = GameInstallState.Stop;
+            }
+            return GameInstallContextDTO.FromTask(context);
         }
-        else
-        {
-            context = request.ToTask();
-            context.State = GameInstallState.Stop;
-        }
-        return GameInstallContextDTO.FromTask(context);
     }
 
 
@@ -251,18 +284,21 @@ internal class GameInstallService
     /// <returns></returns>
     public GameInstallContextDTO StopTask(GameInstallRequest request)
     {
-        GameInstallIdentityValidator.ValidatePackageTaskIdentity(request.GetGameId());
-        if (TryRemoveValidatedTask(request.GetGameId(), out GameInstallContext? context))
+        lock (_taskLock)
         {
-            context.Cancel(GameInstallState.Stop);
-            context.State = GameInstallState.Stop;
+            GameInstallIdentityValidator.ValidatePackageTaskIdentity(request.GetGameId());
+            if (TryRemoveValidatedTask(request.GetGameId(), out GameInstallContext? context))
+            {
+                context.Cancel(GameInstallState.Stop);
+                context.State = GameInstallState.Stop;
+            }
+            else
+            {
+                context = request.ToTask();
+                context.State = GameInstallState.Stop;
+            }
+            return GameInstallContextDTO.FromTask(context);
         }
-        else
-        {
-            context = request.ToTask();
-            context.State = GameInstallState.Stop;
-        }
-        return GameInstallContextDTO.FromTask(context);
     }
 
 
@@ -299,8 +335,9 @@ internal class GameInstallService
                 await gamePackageService.SetAudioLanguageAsync(context.GameId, context.InstallPath, context.AudioLanguage, cancellationToken);
             }
 
-            foreach (string item in Directory.GetFiles(context.InstallPath, "*", SearchOption.AllDirectories))
+            foreach (string item in Directory.EnumerateFiles(context.InstallPath, "*", SearchOption.AllDirectories))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 // 设置所有文件为正常状态，防止遇到只读文件报错
                 File.SetAttributes(item, FileAttributes.Normal);
             }
@@ -352,7 +389,12 @@ internal class GameInstallService
             context.State = GameInstallState.Error;
             context.ErrorMessage = ex.Message;
         }
-        ChangeToAnotherTask(context);
+        lock (_taskLock)
+        {
+            if (context.IsCancellationRequested && context.State is not GameInstallState.Error)
+                context.State = context.CancelState;
+            ChangeToAnotherTask(context);
+        }
     }
 
 
@@ -403,21 +445,73 @@ internal class GameInstallService
     /// <param name="context"></param>
     private void ChangeToAnotherTask(GameInstallContext context)
     {
-        if (context.State is GameInstallState.Stop or GameInstallState.Finish)
+        if (context.State is GameInstallState.Stop or GameInstallState.Finish
+            && _tasks.TryGetValue(context.GameId, out var registered) && registered == context)
         {
             _tasks.TryRemove(context.GameId, out _);
         }
         TaskStateChanged?.Invoke(this, context);
-        if (_tasks.Values.FirstOrDefault(x => x.State is not GameInstallState.Paused and not GameInstallState.Error && x != context) is GameInstallContext anotherTask)
+        if (CurrentTask != context)
         {
-            CurrentTask = anotherTask;
-            StartOrContinueTask(anotherTask);
+            return;
         }
-        else
+        CurrentTask = null;
+        GameInstallContext? next = _nextTask;
+        _nextTask = null;
+        if (next is null || !_tasks.TryGetValue(next.GameId, out var pending) || pending != next
+            || next.State is GameInstallState.Paused or GameInstallState.Error or GameInstallState.Stop
+            || _uninstallingGames.Contains(next.GameId))
         {
-            CurrentTask = null;
+            next = _tasks.Values.FirstOrDefault(x => x != context
+                && x.State is not GameInstallState.Paused and not GameInstallState.Error
+                && !_uninstallingGames.Contains(x.GameId));
+        }
+        if (next != null)
+        {
+            StartOrContinueTask(next);
         }
     }
+
+
+    public async Task UninstallGameAsync(GameId gameId, Func<Task> uninstall)
+    {
+        GameId canonicalGameId = GameInstallIdentityValidator.GetCanonicalPackageTaskIdentity(gameId);
+        Task execution;
+        lock (_taskLock)
+        {
+            if (!_uninstallingGames.Add(canonicalGameId))
+            {
+                throw new InvalidOperationException("The game is being uninstalled.");
+            }
+            if (_tasks.TryRemove(canonicalGameId, out var queued))
+            {
+                queued.Cancel(GameInstallState.Stop);
+                queued.State = GameInstallState.Stop;
+            }
+            if (CurrentTask is { } running && running.GameId == canonicalGameId)
+            {
+                running.Cancel(GameInstallState.Stop);
+                execution = running.ExecutionTask;
+            }
+            else
+            {
+                execution = Task.CompletedTask;
+            }
+        }
+        try
+        {
+            await execution;
+            await uninstall();
+        }
+        finally
+        {
+            lock (_taskLock)
+            {
+                _uninstallingGames.Remove(canonicalGameId);
+            }
+        }
+    }
+
 
 
 
@@ -855,12 +949,15 @@ internal class GameInstallService
             }
             if (context.PredownloadVersion is null)
             {
-                foreach (string file in Directory.GetFiles(context.InstallPath, "*_tmp", SearchOption.AllDirectories))
+                var temporaryFiles = new List<string>();
+                var patchFiles = new List<string>();
+                foreach (string file in Directory.EnumerateFiles(context.InstallPath, "*", SearchOption.AllDirectories))
                 {
-                    File.Delete(file);
-                    count++;
+                    string name = Path.GetFileName(file);
+                    if (System.IO.Enumeration.FileSystemName.MatchesWin32Expression("*_tmp", name)) temporaryFiles.Add(file);
+                    if (System.IO.Enumeration.FileSystemName.MatchesWin32Expression("*.hdiff", name)) patchFiles.Add(file);
                 }
-                foreach (string file in Directory.GetFiles(context.InstallPath, "*.hdiff", SearchOption.AllDirectories))
+                foreach (string file in temporaryFiles.Concat(patchFiles))
                 {
                     File.Delete(file);
                     count++;

@@ -5,6 +5,7 @@ using Starward.Core.HoYoPlay;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Starward.RPC.GameInstall;
 
@@ -151,6 +152,10 @@ public class GameInstallContext
 
 
     private CancellationTokenSource? _cancellationTokenSource;
+
+    internal Task ExecutionTask { get; set; } = Task.CompletedTask;
+
+    internal bool IsCancellationRequested => _cancellationTokenSource?.IsCancellationRequested == true;
 
     internal CancellationToken CancellationToken => GetCancellation();
 

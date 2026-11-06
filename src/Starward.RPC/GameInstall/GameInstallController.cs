@@ -4,6 +4,7 @@ using Grpc.Core;
 using Microsoft.Extensions.Logging;
 using Starward.Core.HoYoPlay;
 using System;
+using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -73,13 +74,8 @@ internal class GameInstallController : GameInstaller.GameInstallerBase
         {
             GameId gameId = new GameId { GameBiz = request.GameBiz, Id = request.GameId };
             GameInstallIdentityValidator.ValidatePackageTaskIdentity(gameId);
-            if (_gameInstallService.TryGetTask(gameId, out GameInstallContext? task))
-            {
-                // 停止正在进行的安装任务
-                task.Cancel(GameInstallState.Stop);
-                await Task.Delay(3000);
-            }
-            await _gameUninstallService.UninstallGameAsync(request, context.CancellationToken);
+            await _gameInstallService.UninstallGameAsync(gameId,
+                () => _gameUninstallService.UninstallGameAsync(request, context.CancellationToken));
             return new UninstallGameResponse { Success = true };
         }
         catch (Exception ex)
@@ -96,24 +92,21 @@ internal class GameInstallController : GameInstaller.GameInstallerBase
 
 
 
-    private IServerStreamWriter<GameInstallContextDTO>? _taskProgressStream;
-
-
     public override async Task GetTaskProgress(EmptyMessage request, IServerStreamWriter<GameInstallContextDTO> responseStream, ServerCallContext context)
     {
+        var changes = new ConcurrentQueue<GameInstallContextDTO>();
+        void OnTaskStateChanged(object? sender, GameInstallContext task) => changes.Enqueue(GameInstallContextDTO.FromTask(task));
         try
         {
-            _taskProgressStream = responseStream;
-            _gameInstallService.TaskStateChanged += _gameInstallService_TaskStateChanged;
+            _gameInstallService.TaskStateChanged += OnTaskStateChanged;
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
             while (await timer.WaitForNextTickAsync(context.CancellationToken))
             {
-                if (_gameInstallService.CurrentTask is null)
-                {
-                    return;
-                }
-                _gameInstallService.CurrentTask.RefreshSpeed();
-                await responseStream.WriteAsync(GameInstallContextDTO.FromTask(_gameInstallService.CurrentTask));
+                var task = _gameInstallService.CurrentTask;
+                while (changes.TryDequeue(out var change)) await responseStream.WriteAsync(change);
+                if (task is null) return;
+                task.RefreshSpeed();
+                await responseStream.WriteAsync(GameInstallContextDTO.FromTask(task));
             }
         }
         catch (Exception ex)
@@ -122,8 +115,7 @@ internal class GameInstallController : GameInstaller.GameInstallerBase
         }
         finally
         {
-            _gameInstallService.TaskStateChanged -= _gameInstallService_TaskStateChanged;
-            _taskProgressStream = null;
+            _gameInstallService.TaskStateChanged -= OnTaskStateChanged;
         }
     }
 
@@ -131,15 +123,6 @@ internal class GameInstallController : GameInstaller.GameInstallerBase
 
 
 
-
-
-    private async void _gameInstallService_TaskStateChanged(object? sender, GameInstallContext e)
-    {
-        if (_taskProgressStream is not null)
-        {
-            await _taskProgressStream.WriteAsync(GameInstallContextDTO.FromTask(e));
-        }
-    }
 
 
     #endregion
