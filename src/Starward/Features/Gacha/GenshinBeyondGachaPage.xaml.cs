@@ -183,9 +183,10 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
 
             if (uid.HasValue && uid.Value != 0)
             {
-                GachaStatsType1000 = _gachaLogService.GetGachaTypeStatsType1000(uid.Value);
-                GachaStatsType2000 = _gachaLogService.GetGachaTypeStatsType2000(uid.Value);
-                GachaItemStats = _gachaLogService.GetGachaItemStats(uid.Value);
+                var statistics = _gachaLogService.GetStatistics(uid.Value);
+                GachaStatsType1000 = statistics.Type1000;
+                GachaStatsType2000 = statistics.Type2000;
+                GachaItemStats = statistics.Items;
             }
 
             if (GachaStatsType1000 is null && GachaStatsType2000 is null)

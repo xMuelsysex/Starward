@@ -133,7 +133,8 @@ internal partial class ArknightsGachaService : GachaLogService
         {
             TryRefreshGachaPoolsIfNeeded();
         }
-        var pools = ActiveGameBiz.Game is GameBiz.endfield ? [] : GetCachedGachaPools();
+        var pools = (ActiveGameBiz.Game is GameBiz.endfield ? Enumerable.Empty<ArknightsGachaPool>() : GetCachedGachaPools())
+            .ToLookup(pool => pool.GachaPoolName, StringComparer.Ordinal);
         using var dapper = DatabaseService.CreateConnection();
         var records = dapper.Query<ArknightsGachaRecord>($"""
             SELECT *
@@ -986,20 +987,13 @@ internal partial class ArknightsGachaService : GachaLogService
             return [];
         }
         using var dapper = DatabaseService.CreateConnection();
-        var keys = records.Select(x => new { Name = x.CharName, RankType = x.Rarity + 1 })
-                          .Distinct()
-                          .ToList();
+        var keys = records.Select(record => (record.CharName, record.Rarity + 1)).ToHashSet();
         var result = new Dictionary<(string Name, int RankType), string>();
-        foreach (var key in keys)
+        var icons = dapper.Query<ArknightsGachaInfo>("SELECT Name, Rarity, Icon FROM ArknightsGachaInfo ORDER BY Priority, CharId;");
+        foreach (var info in icons)
         {
-            string icon = dapper.QueryFirstOrDefault<string>("""
-                SELECT info.Icon
-                FROM ArknightsGachaInfo info
-                WHERE info.Name = @Name AND info.Rarity = @RankType
-                ORDER BY info.Priority, info.CharId
-                LIMIT 1;
-                """, key) ?? "";
-            result[(key.Name, key.RankType)] = icon;
+            var key = (info.Name, info.Rarity);
+            if (keys.Contains(key)) result.TryAdd(key, info.Icon ?? "");
         }
         return result;
     }
@@ -1298,7 +1292,7 @@ internal partial class ArknightsGachaService : GachaLogService
         var jsonContext = new ArknightsGachaExportJsonContext(AppConfig.JsonSerializerOptions);
         if (mode is ArknightsGachaExportMode.Derived)
         {
-            var pools = GetCachedGachaPools();
+            var pools = GetCachedGachaPools().ToLookup(pool => pool.GachaPoolName, StringComparer.Ordinal);
             var export = new ArknightsGachaExportFile<ArknightsGachaDerivedExportRecord>
             {
                 Info = info,
@@ -1323,7 +1317,7 @@ internal partial class ArknightsGachaService : GachaLogService
         var records = GetRecords(uid, mode is ArknightsGachaExportMode.Derived);
         if (mode is ArknightsGachaExportMode.Derived)
         {
-            var pools = GetCachedGachaPools();
+            var pools = GetCachedGachaPools().ToLookup(pool => pool.GachaPoolName, StringComparer.Ordinal);
             var exportList = records.Select(record => ToDerivedExportRecord(record, pools))
                                     .Select(item => new
                                     {
@@ -1391,9 +1385,9 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
-    private static ArknightsGachaDerivedExportRecord ToDerivedExportRecord(ArknightsGachaRecord record, IReadOnlyCollection<ArknightsGachaPool> pools)
+    private static ArknightsGachaDerivedExportRecord ToDerivedExportRecord(ArknightsGachaRecord record, ILookup<string, ArknightsGachaPool> pools)
     {
-        var match = MatchGachaPool(record, pools);
+        var match = MatchGachaPool(record, pools[record.PoolName]);
         int gachaType = GetDisplayGachaType(record, match);
         return new ArknightsGachaDerivedExportRecord
         {
@@ -1477,13 +1471,13 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
-    private static GachaLogItemEx ToGachaLogItemEx(ArknightsGachaRecord record, IReadOnlyCollection<ArknightsGachaPool> pools, IReadOnlyDictionary<(string Name, int RankType), string> icons)
+    private static GachaLogItemEx ToGachaLogItemEx(ArknightsGachaRecord record, ILookup<string, ArknightsGachaPool> pools, IReadOnlyDictionary<(string Name, int RankType), string> icons)
     {
         if (record.GameBiz.Game is GameBiz.endfield)
         {
             return ToEndfieldGachaLogItemEx(record);
         }
-        var match = MatchGachaPool(record, pools);
+        var match = MatchGachaPool(record, pools[record.PoolName]);
         int gachaType = GetDisplayGachaType(record, match);
         int rankType = record.Rarity + 1;
         return new GachaLogItemEx
@@ -1549,9 +1543,9 @@ internal partial class ArknightsGachaService : GachaLogService
     }
 
 
-    private static ArknightsGachaPool? MatchGachaPool(ArknightsGachaRecord record, IReadOnlyCollection<ArknightsGachaPool> pools)
+    private static ArknightsGachaPool? MatchGachaPool(ArknightsGachaRecord record, IEnumerable<ArknightsGachaPool> pools)
     {
-        if (string.IsNullOrWhiteSpace(record.PoolName) || pools.Count == 0)
+        if (string.IsNullOrWhiteSpace(record.PoolName))
         {
             return null;
         }

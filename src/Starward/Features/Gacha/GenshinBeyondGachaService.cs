@@ -126,13 +126,30 @@ internal class GenshinBeyondGachaService
 
 
 
-    public GenshinBeyondGachaTypeStats? GetGachaTypeStatsType1000(long uid)
+    private static List<GenshinBeyondGachaItemEx> LoadItems(long uid)
     {
         using var dapper = DatabaseService.CreateConnection();
-        var list = dapper.Query<GenshinBeyondGachaItemEx>("""
-            SELECT item.*, info.Icon FROM GenshinBeyondGachaItem item LEFT JOIN GenshinBeyondGachaInfo info
-            ON item.ItemId = info.Id WHERE Uid = @uid AND OpGachaType = 1000 ORDER BY item.Id;
+        return dapper.Query<GenshinBeyondGachaItemEx>("""
+            SELECT item.*, info.Icon,
+                CASE WHEN item.OpGachaType = 1000 THEN 1000 WHEN item.OpGachaType != 1000 THEN 2000 END AS StatisticsType
+            FROM GenshinBeyondGachaItem item LEFT JOIN GenshinBeyondGachaInfo info
+            ON item.ItemId = info.Id WHERE Uid = @uid ORDER BY item.Id;
             """, new { uid }).ToList();
+    }
+
+    public (GenshinBeyondGachaTypeStats? Type1000, GenshinBeyondGachaTypeStats? Type2000, List<GenshinBeyondGachaItemEx>? Items) GetStatistics(long uid)
+    {
+        var items = LoadItems(uid);
+        // Each projection owns mutable Index/Pity/Count, including the grouped representative.
+        var type1000 = BuildGachaTypeStatsType1000(items.Where(item => item.StatisticsType == 1000).Select(item => item.Copy()).ToList());
+        var type2000 = BuildGachaTypeStatsType2000(items.Where(item => item.StatisticsType == 2000).Select(item => item.Copy()).ToList());
+        return (type1000, type2000, BuildGachaItemStats(items));
+    }
+
+    public GenshinBeyondGachaTypeStats? GetGachaTypeStatsType1000(long uid) => BuildGachaTypeStatsType1000(LoadItems(uid).Where(item => item.StatisticsType == 1000).ToList());
+
+    private static GenshinBeyondGachaTypeStats? BuildGachaTypeStatsType1000(List<GenshinBeyondGachaItemEx> list)
+    {
         if (list.Count == 0)
         {
             return null;
@@ -207,13 +224,10 @@ internal class GenshinBeyondGachaService
     }
 
 
-    public GenshinBeyondGachaTypeStats? GetGachaTypeStatsType2000(long uid)
+    public GenshinBeyondGachaTypeStats? GetGachaTypeStatsType2000(long uid) => BuildGachaTypeStatsType2000(LoadItems(uid).Where(item => item.StatisticsType == 2000).ToList());
+
+    private static GenshinBeyondGachaTypeStats? BuildGachaTypeStatsType2000(List<GenshinBeyondGachaItemEx> list)
     {
-        using var dapper = DatabaseService.CreateConnection();
-        var list = dapper.Query<GenshinBeyondGachaItemEx>("""
-            SELECT item.*, info.Icon FROM GenshinBeyondGachaItem item LEFT JOIN GenshinBeyondGachaInfo info
-            ON item.ItemId = info.Id WHERE Uid = @uid AND OpGachaType != 1000 ORDER BY item.Id;
-            """, new { uid }).ToList();
         if (list.Count == 0)
         {
             return null;
@@ -288,13 +302,10 @@ internal class GenshinBeyondGachaService
     }
 
 
-    public List<GenshinBeyondGachaItemEx>? GetGachaItemStats(long uid)
+    public List<GenshinBeyondGachaItemEx>? GetGachaItemStats(long uid) => BuildGachaItemStats(LoadItems(uid));
+
+    private static List<GenshinBeyondGachaItemEx>? BuildGachaItemStats(List<GenshinBeyondGachaItemEx> list)
     {
-        using var dapper = DatabaseService.CreateConnection();
-        var list = dapper.Query<GenshinBeyondGachaItemEx>("""
-            SELECT item.*, info.Icon FROM GenshinBeyondGachaItem item LEFT JOIN GenshinBeyondGachaInfo info
-            ON item.ItemId = info.Id WHERE Uid = @uid ORDER BY item.Id;
-            """, new { uid }).ToList();
         if (list.Count == 0)
         {
             return null;
@@ -340,6 +351,10 @@ internal class GenshinBeyondGachaService
 
 public partial class GenshinBeyondGachaItemEx : GenshinBeyondGachaItem
 {
+    public int? StatisticsType { get; set; }
+
+    internal GenshinBeyondGachaItemEx Copy() => (GenshinBeyondGachaItemEx)MemberwiseClone();
+
     /// <summary>
     /// 相同保底卡池中的顺序
     /// </summary>
