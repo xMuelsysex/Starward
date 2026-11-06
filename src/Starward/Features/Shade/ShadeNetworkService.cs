@@ -1,3 +1,4 @@
+using Starward.Setup.Core.Github;
 using System;
 using System.Buffers.Binary;
 using System.Diagnostics;
@@ -70,7 +71,9 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
             finally { if (File.Exists(file)) File.Delete(file); }
         }
         using var client = CreateClient(options);
-        return await client.GetStringAsync(url, token);
+        using var response = await client.GetAsync(url, token);
+        GithubApiResponse.EnsureSuccessStatusCode(response);
+        return await response.Content.ReadAsStringAsync(token);
     }
 
     public async Task<ShadeBandwidthResult> MeasureBandwidthAsync(CancellationToken token)

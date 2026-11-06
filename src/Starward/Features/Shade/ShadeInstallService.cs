@@ -53,7 +53,7 @@ internal sealed class ShadeInstallService(ShadeService storage, ShadeNetworkServ
         return updates.Count == 0 ? null : string.Join(Environment.NewLine, updates);
     }
 
-    private static bool MatchesFramework(ShadeReleaseAsset asset, ShadeFramework framework) =>
+    internal static bool MatchesFramework(ShadeReleaseAsset asset, ShadeFramework framework) =>
         asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
         && asset.Name.Contains(framework.AssetKeyword, StringComparison.OrdinalIgnoreCase)
         && !framework.ExcludeKeywords.Any(word => asset.Name.Contains(word, StringComparison.OrdinalIgnoreCase));

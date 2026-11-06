@@ -491,6 +491,7 @@ public sealed partial class UpdateWindow : WindowEx
     {
         try
         {
+            webview.Visibility = Visibility.Collapsed;
             StackPanel_Loading.Visibility = Visibility.Visible;
             StackPanel_Error.Visibility = Visibility.Collapsed;
 
@@ -521,12 +522,9 @@ public sealed partial class UpdateWindow : WindowEx
         catch (Exception ex) when (ex is HttpRequestException or SocketException or IOException)
         {
             _logger.LogError(ex, "Load recent update content");
-            string tag = NewVersion?.Version ?? AppConfig.AppVersion;
-            webview.Source = new Uri($"https://github.com/Scighost/Starward/releases/tag/{tag}");
-            webview.Visibility = Visibility.Visible;
+            TextBlock_Error.Text = ex.Message;
             StackPanel_Loading.Visibility = Visibility.Collapsed;
-            StackPanel_Error.Visibility = Visibility.Collapsed;
-            AppConfig.LastAppVersion = AppConfig.AppVersion;
+            StackPanel_Error.Visibility = Visibility.Visible;
         }
         catch (Exception ex)
         {
@@ -608,21 +606,10 @@ public sealed partial class UpdateWindow : WindowEx
         }
         if (markdown.Length == 0)
         {
-            try
+            var release = await _releaseClient.GetGithubReleaseAsync(NewVersion?.Version ?? AppConfig.AppVersion);
+            if (release is not null)
             {
-                var r = await _releaseClient.GetGithubReleaseAsync(NewVersion?.Version ?? AppConfig.AppVersion);
-                if (r is not null)
-                {
-                    AppendReleaseToStringBuilder(r, markdown);
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(ex);
-                if (releases.FirstOrDefault() is GithubRelease r)
-                {
-                    AppendReleaseToStringBuilder(r, markdown);
-                }
+                AppendReleaseToStringBuilder(release, markdown);
             }
         }
         return markdown.ToString();

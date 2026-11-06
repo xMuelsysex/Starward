@@ -11,6 +11,7 @@ using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -101,8 +102,7 @@ public class ReleaseClient
 
     public async Task<GithubRelease?> GetGithubLatestReleaseAsync(CancellationToken cancellationToken = default)
     {
-        const string url = "https://api.github.com/repos/Scighost/Starward/releases?page=1&per_page=1";
-        var list = await _httpClient.GetFromJsonAsync(url, ReleaseJsonContext.Default.ListGithubRelease, cancellationToken);
+        var list = await GetGithubReleaseAsync(1, 1, cancellationToken);
         return list?.FirstOrDefault();
     }
 
@@ -111,7 +111,7 @@ public class ReleaseClient
     public async Task<List<GithubRelease>> GetGithubReleaseAsync(int page, int perPage, CancellationToken cancellationToken = default)
     {
         string url = $"https://api.github.com/repos/Scighost/Starward/releases?page={page}&per_page={perPage}";
-        var list = await _httpClient.GetFromJsonAsync(url, ReleaseJsonContext.Default.ListGithubRelease, cancellationToken);
+        var list = await GetGithubAsync(url, ReleaseJsonContext.Default.ListGithubRelease, cancellationToken);
         return list ?? new List<GithubRelease>();
     }
 
@@ -120,7 +120,7 @@ public class ReleaseClient
     public async Task<GithubRelease?> GetGithubReleaseAsync(string tag, CancellationToken cancellationToken = default)
     {
         string url = $"https://api.github.com/repos/Scighost/Starward/releases/tags/{tag}";
-        return await _httpClient.GetFromJsonAsync(url, ReleaseJsonContext.Default.GithubRelease, cancellationToken);
+        return await GetGithubAsync(url, ReleaseJsonContext.Default.GithubRelease, cancellationToken);
     }
 
 
@@ -133,12 +133,20 @@ public class ReleaseClient
             Mode = "gfm",
             Context = "Scighost/Starward",
         };
-        var content = new StringContent(JsonSerializer.Serialize(request, ReleaseJsonContext.Default.GithubMarkdownRequest), Encoding.UTF8, "application/json");
-        var response = await _httpClient.PostAsync(url, content, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync();
+        using var content = new StringContent(JsonSerializer.Serialize(request, ReleaseJsonContext.Default.GithubMarkdownRequest), Encoding.UTF8, "application/json");
+        using var response = await _httpClient.PostAsync(url, content, cancellationToken);
+        GithubApiResponse.EnsureSuccessStatusCode(response);
+        return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
+
+
+    private async Task<T?> GetGithubAsync<T>(string url, JsonTypeInfo<T> jsonTypeInfo, CancellationToken cancellationToken)
+    {
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+        GithubApiResponse.EnsureSuccessStatusCode(response);
+        return await response.Content.ReadFromJsonAsync(jsonTypeInfo, cancellationToken);
+    }
 
 
     #endregion

@@ -330,10 +330,11 @@ public sealed partial class ShadePage : PageBase
     {
         var framework = SelectedFramework ?? throw new InvalidOperationException("请选择框架。");
         var targets = InitializeBothFrameworks ? Frameworks.ToArray() : [framework];
+        var releases = await _installer.GetReleasesAsync(false, token);
         var plan = new List<(ShadeFramework Framework, ShadeRelease Release)>();
         foreach (var target in targets)
         {
-            var release = (await _installer.GetReleasesAsync(false, token, target)).FirstOrDefault()
+            var release = releases.FirstOrDefault(item => item.Assets.Any(asset => ShadeInstallService.MatchesFramework(asset, target)))
                 ?? throw new InvalidOperationException(target.Name + " 没有稳定版本。");
             plan.Add((target, release));
         }
