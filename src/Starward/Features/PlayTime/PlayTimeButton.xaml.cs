@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Starward.Core;
 using Starward.Features.Database;
 using System;
+using System.Threading.Tasks;
 
 
 namespace Starward.Features.PlayTime;
@@ -87,25 +88,21 @@ public sealed partial class PlayTimeButton : UserControl
 
 
     [RelayCommand]
-    private void UpdatePlayTime()
+    private async Task UpdatePlayTimeAsync()
     {
         try
         {
-            PlayTimeTotal = _playTimeService.GetPlayTimeTotal(CurrentGameBiz);
-            PlayTimeMonth = _playTimeService.GetPlayCurrentMonth(CurrentGameBiz);
-            PlayTimeWeek = _playTimeService.GetPlayCurrentWeek(CurrentGameBiz);
-            PlayTimeDay = _playTimeService.GetPlayCurrentDay(CurrentGameBiz);
-            StartUpCount = _playTimeService.GetStartUpCount(CurrentGameBiz);
-            (var time, PlayTimeLast) = _playTimeService.GetLastPlayTime(CurrentGameBiz);
-            if (time > DateTimeOffset.MinValue)
-            {
-                LastPlayTimeText = time.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss");
-            }
-            DatabaseService.SetValue($"playtime_total_{CurrentGameBiz}", PlayTimeTotal);
-            DatabaseService.SetValue($"playtime_month_{CurrentGameBiz}", PlayTimeMonth);
-            DatabaseService.SetValue($"playtime_week_{CurrentGameBiz}", PlayTimeWeek);
-            DatabaseService.SetValue($"playtime_day_{CurrentGameBiz}", PlayTimeDay);
-            DatabaseService.SetValue($"startup_count_{CurrentGameBiz}", StartUpCount);
+            GameBiz biz = CurrentGameBiz;
+            var stats = await _playTimeService.RefreshStatisticsAsync(biz);
+            if (CurrentGameBiz != biz) return;
+            PlayTimeTotal = stats.Total;
+            PlayTimeMonth = stats.Month;
+            PlayTimeWeek = stats.Week;
+            PlayTimeDay = stats.Day;
+            StartUpCount = stats.StartUpCount;
+            PlayTimeLast = stats.LastSpan;
+            if (stats.LastTime > DateTimeOffset.MinValue)
+                LastPlayTimeText = stats.LastTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss");
         }
         catch (Exception ex)
         {

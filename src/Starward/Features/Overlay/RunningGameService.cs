@@ -76,6 +76,7 @@ internal static class RunningGameService
     {
         lock (_runningGameLock)
         {
+            if (!_timer.Enabled) return;
             for (int i = 0; i < _runningGames.Count; i++)
             {
                 RunningGame runningGame = _runningGames[i];
@@ -93,6 +94,7 @@ internal static class RunningGameService
             }
             if (_runningGames.Count == 0)
             {
+                _timer.Stop();
                 _overlayWindow?.DispatcherQueue.TryEnqueue(() =>
                 {
                     if (_overlayWindow?.AppWindow is not null)

@@ -106,11 +106,7 @@ internal class PlayTimeService
                     }
                 }
             }
-            DatabaseService.SetValue($"playtime_total_{biz}", GetPlayTimeTotal(biz));
-            DatabaseService.SetValue($"playtime_month_{biz}", GetPlayCurrentMonth(biz));
-            DatabaseService.SetValue($"playtime_week_{biz}", GetPlayCurrentWeek(biz));
-            DatabaseService.SetValue($"playtime_day_{biz}", GetPlayCurrentDay(biz));
-            DatabaseService.SetValue($"startup_count_{biz}", GetStartUpCount(biz));
+            await RefreshStatisticsAsync(biz);
             _logger.LogInformation("End log playtime ({biz}, {pid})", biz, pid);
         }
         catch (Exception ex)
@@ -226,6 +222,55 @@ internal class PlayTimeService
     #region Calculate Play Time
 
 
+
+
+    public sealed record Statistics(TimeSpan Total, TimeSpan Month, TimeSpan Week, TimeSpan Day,
+        int StartUpCount, DateTimeOffset LastTime, TimeSpan LastSpan);
+
+    public Task<Statistics> RefreshStatisticsAsync(GameBiz biz) => Task.Run(() =>
+    {
+        using var connection = DatabaseService.CreateConnection();
+        var items = connection.Query<PlayTimeItemStruct>(
+            "SELECT * FROM PlayTimeItem WHERE GameBiz = @biz ORDER BY TimeStamp;", new { biz }).ToList();
+        TimeSpan Window(DateTimeOffset? start = null, DateTimeOffset? end = null)
+        {
+            long first = start?.ToUnixTimeMilliseconds() ?? 0;
+            long last = end?.ToUnixTimeMilliseconds() ?? long.MaxValue;
+            return CalculatePlayTime(items.Where(x => x.TimeStamp >= first && x.TimeStamp <= last).ToList(), start, end);
+        }
+        var total = Window();
+        var now = DateTimeOffset.Now;
+        var month = Window(now.Add(-now.TimeOfDay).AddDays(1 - now.Day), now);
+        now = DateTimeOffset.Now;
+        var week = Window(now.Add(-now.TimeOfDay).AddDays(-(((int)now.DayOfWeek + 6) % 7)), now);
+        now = DateTimeOffset.Now;
+        var day = Window(now.Add(-now.TimeOfDay), now);
+        int count = items.Count(x => x.State == PlayTimeState.Start);
+        int startIndex = items.FindLastIndex(x => x.State == PlayTimeState.Start);
+        DateTimeOffset lastTime = DateTimeOffset.MinValue;
+        TimeSpan lastSpan = TimeSpan.Zero;
+        if (startIndex >= 0)
+        {
+            var start = items[startIndex];
+            var last = items.FindLast(x => x.Pid == start.Pid);
+            lastTime = DateTimeOffset.FromUnixTimeMilliseconds(start.TimeStamp);
+            lastSpan = TimeSpan.FromMilliseconds(last.TimeStamp - start.TimeStamp);
+        }
+        var result = new Statistics(total, month, week, day, count, lastTime, lastSpan);
+        var values = new Dictionary<string, string>
+        {
+            [$"playtime_total_{biz}"] = total.ToString(),
+            [$"playtime_month_{biz}"] = month.ToString(),
+            [$"playtime_week_{biz}"] = week.ToString(),
+            [$"playtime_day_{biz}"] = day.ToString(),
+            [$"startup_count_{biz}"] = count.ToString(),
+        };
+        using var transaction = connection.BeginTransaction();
+        connection.Execute("INSERT OR REPLACE INTO KVT (Key, Value, Time) VALUES (@Key, @Value, @Time);",
+            values.Select(x => new { x.Key, x.Value, Time = DateTime.Now }), transaction);
+        transaction.Commit();
+        return result;
+    });
 
 
     /// <summary>

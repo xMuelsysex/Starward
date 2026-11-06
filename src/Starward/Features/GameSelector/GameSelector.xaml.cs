@@ -843,86 +843,93 @@ public sealed partial class GameSelector : UserControl
     /// 初始化已安装游戏列表，计算已安装游戏的实际占用空间
     /// </summary>
     /// <returns></returns>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task InitializeInstalledGamesAsync()
     {
         const double GB = 1 << 30;
         try
         {
             _initializeInstalledGamesCancellationTokenSource?.Cancel();
+            _initializeInstalledGamesCancellationTokenSource?.Dispose();
             _initializeInstalledGamesCancellationTokenSource = new();
             CancellationToken token = _initializeInstalledGamesCancellationTokenSource.Token;
 
             InstalledGames.Clear();
             InstalledGamesActualSize = null;
             InstalledGamesSavedSize = null;
-            List<FileInfo> files = new();
-
-            foreach (GameBizDisplay display in GameBizDisplays)
+            var inputs = GameBizDisplays.Select(display => display.Servers.Select(server =>
             {
-                List<FileInfo> _duplicateFiles = new();
-                int serverCount = 0;
-                foreach (GameBizIcon server in display.Servers)
+                server.InstallPath = null;
+                server.TotalSize = 0;
+                string? installPath = GameLauncherService.GetSelectableGameInstallPath(server.GameBiz);
+                string? customPath = !Directory.Exists(installPath) && TryGetCustomLaunchPath(server.GameBiz, out string? path) ? path : null;
+                return (Server: server, InstallPath: installPath, CustomPath: customPath);
+            }).ToArray()).ToArray();
+            var snapshot = await Task.Run(() =>
+            {
+                var installed = new List<(GameBizIcon Server, string Path, long Size)>();
+                var files = new List<FileInfo>();
+                foreach (var display in inputs)
                 {
-                    server.InstallPath = null;
-                    server.TotalSize = 0;
-                    string? installPath = GameLauncherService.GetSelectableGameInstallPath(server.GameBiz);
-                    if (Directory.Exists(installPath))
+                    var duplicateFiles = new List<FileInfo>();
+                    int serverCount = 0;
+                    foreach (var input in display)
                     {
-                        server.InstallPath = installPath;
-                        var _files = new DirectoryInfo(installPath).EnumerateFiles("*", SearchOption.AllDirectories).ToList();
-                        server.TotalSize = _files.Sum(x => x.Length);
-                        InstalledGames.Add(server);
-                        if (_files.Count() > 0)
+                        token.ThrowIfCancellationRequested();
+                        if (Directory.Exists(input.InstallPath))
                         {
-                            serverCount++;
-                            _duplicateFiles.AddRange(_files);
+                            var serverFiles = new List<FileInfo>();
+                            long size = 0;
+                            foreach (var file in new DirectoryInfo(input.InstallPath).EnumerateFiles("*", SearchOption.AllDirectories))
+                            {
+                                token.ThrowIfCancellationRequested();
+                                size += file.Length;
+                                serverFiles.Add(file);
+                            }
+                            installed.Add((input.Server, input.InstallPath, size));
+                            if (serverFiles.Count > 0)
+                            {
+                                serverCount++;
+                                duplicateFiles.AddRange(serverFiles);
+                            }
                         }
+                        else if (input.CustomPath != null) installed.Add((input.Server, input.CustomPath, 0));
                     }
-                    else if (TryGetCustomLaunchPath(server.GameBiz, out string? customLaunchPath))
-                    {
-                        server.InstallPath = customLaunchPath;
-                        InstalledGames.Add(server);
-                    }
+                    if (serverCount > 1) files.AddRange(duplicateFiles);
                 }
-                if (serverCount > 1)
-                {
-                    files.AddRange(_duplicateFiles);
-                }
+                return (Installed: installed, Files: files);
+            }, token);
+            token.ThrowIfCancellationRequested();
+            foreach (var item in snapshot.Installed)
+            {
+                item.Server.InstallPath = item.Path;
+                item.Server.TotalSize = item.Size;
+                InstalledGames.Add(item.Server);
             }
-            long totalSize = InstalledGames.Sum(x => x.TotalSize);
+            long totalSize = snapshot.Installed.Sum(x => x.Size);
             InstalledGamesActualSize = $"{totalSize / GB:F2}GB";
-
-            if (token.IsCancellationRequested)
+            if (snapshot.Files.Count > 0)
             {
-                return;
-            }
-
-            if (files.Count > 0)
-            {
-                (long fileSize, long actualSize) = await Task.Run(() =>
+                var usage = await Task.Run(() =>
                 {
-                    long size = 0;
-                    Dictionary<string, long> dic = new();
-                    foreach (var file in files)
+                    long fileSize = 0;
+                    var identities = new Dictionary<string, long>();
+                    foreach (var file in snapshot.Files)
                     {
-                        size += file.Length;
+                        token.ThrowIfCancellationRequested();
+                        fileSize += file.Length;
                         using var handle = File.OpenHandle(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                         var idInfo = Kernel32.GetFileInformationByHandleEx<Kernel32.FILE_ID_INFO>(handle, Kernel32.FILE_INFO_BY_HANDLE_CLASS.FileIdInfo);
-                        var idInfoBytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref idInfo, 1));
-                        dic[Convert.ToHexString(idInfoBytes)] = file.Length;
+                        var bytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref idInfo, 1));
+                        identities[Convert.ToHexString(bytes)] = file.Length;
                     }
-                    return (size, dic.Values.Sum());
+                    return (FileSize: fileSize, ActualSize: identities.Values.Sum());
                 }, token);
-
-                if (token.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                InstalledGamesActualSize = $"{(totalSize - fileSize + actualSize) / GB:F2}GB";
-                InstalledGamesSavedSize = $"{(fileSize - actualSize) / GB:F2}GB";
+                token.ThrowIfCancellationRequested();
+                InstalledGamesActualSize = $"{(totalSize - usage.FileSize + usage.ActualSize) / GB:F2}GB";
+                InstalledGamesSavedSize = $"{(usage.FileSize - usage.ActualSize) / GB:F2}GB";
             }
+
         }
         catch (Exception ex)
         {
