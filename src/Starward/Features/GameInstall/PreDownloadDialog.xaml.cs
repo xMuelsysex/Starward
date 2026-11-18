@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Core.Hypergryph;
 using Starward.Features.GameLauncher;
 using Starward.Features.HoYoPlay;
 using Starward.Helpers;
@@ -52,315 +53,260 @@ public sealed partial class PreDownloadDialog : ContentDialog
     }
 
 
-    public GameId CurrentGameId { get; set; }
+    public GameId? CurrentGameId { get; set; }
+
+    public GameBiz CurrentGameBiz { get; set; }
+
+    public bool IsUpdate { get; set; }
+
+    public string DialogTitle => IsUpdate ? Lang.LauncherPage_UpdateGame : Lang.LauncherPage_PreInstall;
+
+    public string StartButtonText => IsUpdate ? Lang.LauncherPage_UpdateGame : Lang.PreDownloadDialog_StartPreInstall;
 
 
 
-    private bool CanPreDownloadCurrentGame()
+    private bool CanStartCurrentOperation()
     {
-        return CurrentGameId is not null
-            && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
-            && GameLauncherService.CanPreDownloadGame(CurrentGameId.GameBiz);
+        return IsUpdate
+            ? GameLauncherService.CanInstallGamePackage(CurrentGameBiz)
+            : CurrentGameId is not null
+                && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+                && GameLauncherService.CanPreDownloadGame(CurrentGameBiz);
     }
 
 
 
     private void PreDownloadDialog_Loaded(object sender, RoutedEventArgs e)
     {
-        if (CurrentGameId is null)
+        if (CurrentGameId is not null)
         {
-            _logger.LogWarning("CurrentGameId is null.");
+            CurrentGameBiz = CurrentGameId.GameBiz;
+        }
+        Bindings.Update();
+        if (!CanStartCurrentOperation())
+        {
+            _logger.LogWarning("The requested package operation is not supported for {GameBiz}.", CurrentGameBiz);
             this.Hide();
             return;
         }
-        if (!CanPreDownloadCurrentGame())
-        {
-            _logger.LogWarning("Predownload is not supported for {GameBiz}.", CurrentGameId.GameBiz);
-            this.Hide();
-            return;
-        }
-        _ = GetGamePackageAsync();
+        _ = PrepareAsync();
     }
 
 
 
 
-    private string _installationPath;
+    private string _installationPath = null!;
 
-    private string _localGameVersion;
-
-    /// <summary>
-    /// 有补丁包
-    /// </summary>
-    private bool _hasPatch;
-
-    /// <summary>
-    /// 可以下载补丁包
-    /// </summary>
-    private bool _canPatch;
-
-    private GamePackage? _gamePackage;
-
-    private GameSophonChunkBuild? _gameSophonChunkBuild;
-
-    private GameSophonPatchBuild? _gameSophonPatchBuild;
-
-    private AudioLanguage _audioLanguage;
-
-    private List<string> _ignoreMatchingFields;
-
-    private async Task GetGamePackageAsync()
+    private async Task PrepareAsync()
     {
         try
         {
-            if (!CanPreDownloadCurrentGame())
+            string? installPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
+            if (string.IsNullOrWhiteSpace(installPath) || !Path.IsPathFullyQualified(installPath))
             {
-                _logger.LogWarning("Predownload is not supported for {GameBiz}.", CurrentGameId.GameBiz);
-                TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
-                return;
-            }
-            // 安装路径
-            string? installPath = GamePackageService.GetGameInstallPath(CurrentGameId);
-            if (installPath is null)
-            {
-                _logger.LogWarning("InstallPath of ({GameBiz}) is null.", CurrentGameId.GameBiz);
-                TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
+                ErrorMessage = Lang.GameLauncherPage_LocateMissingGame;
                 return;
             }
             _installationPath = installPath;
-            // 本地版本
-            Version? version = await _gamePackageService.GetLocalGameVersionAsync(CurrentGameId, _installationPath);
-            if (version is null)
+            ReadAvailableSpace();
+            Button_StartPredownload.IsEnabled = IsUpdate;
+            await LoadDownloadEstimateAsync();
+            if (!IsUpdate)
             {
-                _logger.LogWarning("LocalGameVersion of ({GameBiz}) is null.", CurrentGameId.GameBiz);
-                TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
-                return;
-            }
-            _localGameVersion = version.ToString();
-            // 游戏配置
-            GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(CurrentGameId);
-            if (config is null)
-            {
-                _logger.LogWarning("GameConfig of ({GameBiz}) is null.", CurrentGameId.GameBiz);
-                TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
-                return;
-            }
-            _ignoreMatchingFields = GetIgnoreMatchingFields(_installationPath, config);
-            if (config.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_CHUNK or DownloadMode.DOWNLOAD_MODE_LDIFF)
-            {
-                GameBranch? gameBranch = await _hoYoPlayService.GetGameBranchAsync(CurrentGameId);
-                if (gameBranch?.PreDownload is null)
+                Button_StartPredownload.IsEnabled = PackageSizeBytes > 0;
+                if (!Button_StartPredownload.IsEnabled)
                 {
-                    _logger.LogWarning("GameBranch.PreDownload of ({GameBiz}) is null.", CurrentGameId.GameBiz);
-                    TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
-                    return;
-                }
-                _hasPatch = gameBranch.PreDownload.DiffTags.Count > 0;
-                _canPatch = gameBranch.PreDownload.DiffTags.Any(x => x == _localGameVersion);
-                if (_hasPatch && !_canPatch)
-                {
-                    TextBlock_NoPatches.Visibility = Visibility.Visible;
-                }
-                if (_canPatch)
-                {
-                    _gameSophonPatchBuild = await _hoYoPlayService.GetGameSophonPatchBuildAsync(gameBranch, gameBranch.PreDownload);
-                }
-                if (_gameSophonPatchBuild is null)
-                {
-                    _gameSophonChunkBuild = await _hoYoPlayService.GetGameSophonChunkBuildAsync(gameBranch, gameBranch.PreDownload);
+                    ErrorMessage ??= Lang.PreDownloadDialog_PreInstallIsNotAvailable;
                 }
             }
-            if (_gameSophonPatchBuild is null && _gameSophonChunkBuild is null)
-            {
-                GamePackage package = await _hoYoPlayService.GetGamePackageAsync(CurrentGameId);
-                if (package.PreDownload.Major is null)
-                {
-                    _logger.LogWarning("PreDownloadMajor of ({GameBiz}) is null.", CurrentGameId.GameBiz);
-                    TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
-                    return;
-                }
-                _gamePackage = package;
-            }
-            _audioLanguage = await _gamePackageService.GetAudioLanguageAsync(CurrentGameId);
-            await ComputePackageSizeAsync();
-            CheckCanPreDownload();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Get game package.");
+            _logger.LogError(ex, "Prepare game package dialog for {GameBiz}.", CurrentGameBiz);
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsLoadingEstimate = false;
         }
     }
-
-
 
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PackageSizeText))]
-    public partial long PackageSizeBytes { get; set; }
-
-    public string PackageSizeText => PackageSizeBytes == 0 ? "..." : $"{PackageSizeBytes / GB:F2} GB";
-
-
+    [NotifyPropertyChangedFor(nameof(AvailableSpaceText))]
+    private bool _isLoadingEstimate = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UnzipSpaceText))]
-    public partial long UnzipSpaceBytes { get; set; }
+    [NotifyPropertyChangedFor(nameof(PackageSizeText))]
+    public partial long? PackageSizeBytes { get; set; }
 
-    public string UnzipSpaceText => UnzipSpaceBytes == 0 ? "..." : $"{UnzipSpaceBytes / GB:F2} GB";
-
+    public string PackageSizeText => FormatSpace(PackageSizeBytes);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AvailableSpaceText))]
-    public partial long AvailableSpaceBytes { get; set; }
+    public partial long? AvailableSpaceBytes { get; set; }
 
-    public string AvailableSpaceText => AvailableSpaceBytes == 0 ? "..." : $"{AvailableSpaceBytes / GB:F2} GB";
+    public string AvailableSpaceText => FormatSpace(AvailableSpaceBytes);
+
+    private string FormatSpace(long? bytes) => bytes is long size ? $"{size / GB:F2} GB"
+        : IsLoadingEstimate ? "..." : Lang.InstallGameDialog_EstimateUnavailable;
+
+    public string? SpaceWarning { get; set => SetProperty(ref field, value); }
+
+    public string? ErrorMessage { get; set => SetProperty(ref field, value); }
 
 
-
-    private async Task ComputePackageSizeAsync()
+    private void ReadAvailableSpace()
     {
         try
         {
             AvailableSpaceBytes = DriveHelper.GetDriveAvailableSpace(_installationPath);
-            long size = 0, unzipSize = 0;
-            if (_gamePackage is not null)
-            {
-                if (_gamePackage.PreDownload.Patches.FirstOrDefault(x => x.Version == _localGameVersion) is GamePackageResource patch)
-                {
-                    size += patch.GamePackages.Sum(x => x.Size);
-                    unzipSize += patch.GamePackages.Sum(x => x.DecompressedSize);
-
-                    foreach (var lang in Enum.GetValues<AudioLanguage>())
-                    {
-                        if (_audioLanguage.HasFlag(lang))
-                        {
-                            if (patch.AudioPackages.FirstOrDefault(x => x.Language == lang.ToDescription()) is GamePackageFile packageFile)
-                            {
-                                size += packageFile.Size;
-                                unzipSize += packageFile.DecompressedSize;
-                            }
-                        }
-                    }
-                }
-                else if (_gamePackage.PreDownload.Major is not null)
-                {
-                    size += _gamePackage.PreDownload.Major.GamePackages.Sum(x => x.Size);
-                    unzipSize += _gamePackage.PreDownload.Major.GamePackages.Sum(x => x.DecompressedSize);
-
-                    foreach (var lang in Enum.GetValues<AudioLanguage>())
-                    {
-                        if (_audioLanguage.HasFlag(lang))
-                        {
-                            if (_gamePackage.PreDownload.Major.AudioPackages.FirstOrDefault(x => x.Language == lang.ToDescription()) is GamePackageFile packageFile)
-                            {
-                                size += packageFile.Size;
-                                unzipSize += packageFile.DecompressedSize;
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    _logger.LogWarning("PreDownloadMajor of ({GameBiz}) is null.", CurrentGameId.GameBiz);
-                    TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
-                }
-            }
-            else if (_gameSophonChunkBuild is not null)
-            {
-                List<GameSophonChunkManifest> manifests = GetAvailableGameSophonChunkManifests(_gameSophonChunkBuild, _audioLanguage, _ignoreMatchingFields);
-                foreach (GameSophonChunkManifest manifest in manifests)
-                {
-                    size += manifest.Stats.CompressedSize;
-                    unzipSize += manifest.Stats.UncompressedSize;
-                }
-            }
-            else if (_gameSophonPatchBuild is not null)
-            {
-                List<GameSophonPatchManifest> manifests = GetAvaliableGameSophonPatchManifests(_gameSophonPatchBuild, _audioLanguage, _ignoreMatchingFields);
-                foreach (GameSophonPatchManifest manifest in manifests)
-                {
-                    bool isGameOrAudio = manifest.MatchingField is "game" or "zh-cn" or "en-us" or "ja-jp" or "ko-kr";
-                    if (isGameOrAudio)
-                    {
-                        if (manifest.Stats.TryGetValue(_localGameVersion, out var stats))
-                        {
-                            size += stats.CompressedSize;
-                            unzipSize += stats.UncompressedSize;
-                        }
-                    }
-                    else
-                    {
-                        SophonPatchManifest patchManifest = await GetSophonPatchManifestAsync(manifest);
-                        List<SophonPatch> patches = new();
-                        foreach (SophonPatchFile item in patchManifest.Patches)
-                        {
-                            if (item.Patches.FirstOrDefault(x => x.Tag == _localGameVersion) is SophonPatchInfo info)
-                            {
-                                if (string.IsNullOrWhiteSpace(info.Patch?.OriginalFileName))
-                                {
-                                    string path = Path.Join(_installationPath, item.File);
-                                    if (File.Exists(path) && new FileInfo(path).Length == item.Size)
-                                    {
-                                        // 排除已存在的文件
-                                        continue;
-                                    }
-                                }
-                                if (info.Patch is not null)
-                                {
-                                    patches.Add(info.Patch);
-                                }
-                            }
-                        }
-                        long patchSize = patches.DistinctBy(x => x.Id).Sum(x => x.PatchFileSize);
-                        size += patchSize;
-                        unzipSize += patchSize;
-                    }
-                }
-            }
-            PackageSizeBytes = size;
-            UnzipSpaceBytes = unzipSize;
-            if (AvailableSpaceBytes > 0 && UnzipSpaceBytes > AvailableSpaceBytes)
-            {
-                TextBlock_AvailableSpace.Foreground = App.Current.Resources["SystemFillColorCautionBrush"] as Brush;
-            }
-            else
-            {
-                TextBlock_AvailableSpace.Foreground = App.Current.Resources["TextFillColorSecondaryBrush"] as Brush;
-            }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Compute package size.");
+            _logger.LogWarning(ex, "Read available space for {GameBiz}.", CurrentGameBiz);
+            ErrorMessage = ex.Message;
         }
     }
 
 
-
-
-    private void CheckCanPreDownload()
+    private async Task LoadDownloadEstimateAsync()
     {
         try
         {
-            if (_gamePackage is not null || _gameSophonChunkBuild is not null || _gameSophonPatchBuild is not null)
+            Version? version = await AppConfig.GetService<GameLauncherService>().GetLocalGameVersionAsync(CurrentGameBiz, _installationPath);
+            if (version is null)
             {
-                if (Path.IsPathFullyQualified(_installationPath) && !string.IsNullOrWhiteSpace(_localGameVersion))
-                {
-                    if (PackageSizeBytes > 0 && UnzipSpaceBytes > 0)
-                    {
-                        Button_StartPredownload.IsEnabled = true;
-                        return;
-                    }
-                }
+                _logger.LogWarning("LocalGameVersion of ({GameBiz}) is null.", CurrentGameBiz);
+                return;
             }
+            string localVersion = version.ToString();
+            if (IsUpdate && HypergryphGameId.FromGameBiz(CurrentGameBiz) is HypergryphGameId hypergryphGameId)
+            {
+                var latest = await AppConfig.GetService<HypergryphClient>().GetLatestGameAsync(hypergryphGameId, localVersion);
+                var package = HypergryphGamePackageConverter.ToGamePackage(latest, HypergryphGamePackageConverter.CreateGameId(hypergryphGameId), localVersion);
+                PackageSizeBytes = GetArchiveSize(package.Main.Patches.FirstOrDefault(x => x.Version == localVersion) ?? package.Main.Major, AudioLanguage.None);
+            }
+            else if (CurrentGameId is GameId gameId)
+            {
+                AudioLanguage audioLanguage = await _gamePackageService.GetAudioLanguageAsync(gameId, _installationPath);
+                PackageSizeBytes = await GetHoYoPlayDownloadSizeAsync(gameId, localVersion, audioLanguage);
+            }
+            UpdateSpaceWarning();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Check can start predownload.");
+            _logger.LogWarning(ex, "Estimate the game download for {GameBiz}.", CurrentGameBiz);
+            ErrorMessage ??= ex.Message;
         }
-        Button_StartPredownload.IsEnabled = false;
     }
 
 
+    private async Task<long?> GetHoYoPlayDownloadSizeAsync(GameId gameId, string localVersion, AudioLanguage audioLanguage)
+    {
+        GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameId);
+        if (config is null)
+        {
+            return null;
+        }
+        if (config.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_CHUNK or DownloadMode.DOWNLOAD_MODE_LDIFF)
+        {
+            GameBranch? branch = await _hoYoPlayService.GetGameBranchAsync(gameId);
+            GameBranchPackage? target = IsUpdate ? branch?.Main : branch?.PreDownload;
+            if (target is null)
+            {
+                return null;
+            }
+            var ignoreFields = GetIgnoreMatchingFields(_installationPath, config);
+            if (target.DiffTags.Contains(localVersion))
+            {
+                var patchBuild = await _hoYoPlayService.GetGameSophonPatchBuildAsync(branch!, target);
+                if (patchBuild is not null)
+                {
+                    return await GetPatchSizeAsync(patchBuild, localVersion, audioLanguage, ignoreFields);
+                }
+            }
+            else if (!IsUpdate && target.DiffTags.Count > 0)
+            {
+                TextBlock_NoPatches.Visibility = Visibility.Visible;
+            }
+            var chunkBuild = await _hoYoPlayService.GetGameSophonChunkBuildAsync(branch!, target);
+            return chunkBuild is null ? null : GetAvailableGameSophonChunkManifests(chunkBuild, audioLanguage, ignoreFields).Sum(x => x.Stats.CompressedSize);
+        }
+        GamePackage? package = await _hoYoPlayService.GetGamePackageAsync(gameId);
+        var targetPackage = IsUpdate ? package?.Main : package?.PreDownload;
+        return targetPackage is null ? null
+            : GetArchiveSize(targetPackage.Patches.FirstOrDefault(x => x.Version == localVersion) ?? targetPackage.Major, audioLanguage);
+    }
+
+
+    private static long? GetArchiveSize(GamePackageResource? resource, AudioLanguage audioLanguage)
+    {
+        if (resource is null)
+        {
+            return null;
+        }
+        long size = resource.GamePackages.Sum(x => x.Size);
+        foreach (AudioLanguage lang in Enum.GetValues<AudioLanguage>())
+        {
+            if (audioLanguage.HasFlag(lang) && resource.AudioPackages.FirstOrDefault(x => x.Language == lang.ToDescription()) is GamePackageFile file)
+            {
+                size += file.Size;
+            }
+        }
+        return size;
+    }
+
+
+    private async Task<long> GetPatchSizeAsync(GameSophonPatchBuild build, string localVersion, AudioLanguage audioLanguage, List<string> ignoreFields)
+    {
+        long size = 0;
+        foreach (GameSophonPatchManifest manifest in GetAvaliableGameSophonPatchManifests(build, audioLanguage, ignoreFields))
+        {
+            bool isGameOrAudio = manifest.MatchingField is "game" or "zh-cn" or "en-us" or "ja-jp" or "ko-kr";
+            if (isGameOrAudio)
+            {
+                if (manifest.Stats.TryGetValue(localVersion, out var stats))
+                {
+                    size += stats.CompressedSize;
+                }
+                continue;
+            }
+            SophonPatchManifest patchManifest = await GetSophonPatchManifestAsync(manifest);
+            List<SophonPatch> patches = new();
+            foreach (SophonPatchFile item in patchManifest.Patches)
+            {
+                var patch = item.Patches.FirstOrDefault(x => x.Tag == localVersion)?.Patch;
+                if (patch is null)
+                {
+                    continue;
+                }
+                if (string.IsNullOrWhiteSpace(patch.OriginalFileName))
+                {
+                    string path = Path.Join(_installationPath, item.File);
+                    if (File.Exists(path) && new FileInfo(path).Length == item.Size)
+                    {
+                        continue;
+                    }
+                }
+                patches.Add(patch);
+            }
+            size += patches.DistinctBy(x => x.Id).Sum(x => x.PatchFileSize);
+        }
+        return size;
+    }
+
+
+    private void UpdateSpaceWarning()
+    {
+        long? shortage = PackageSizeBytes - AvailableSpaceBytes;
+        SpaceWarning = shortage is > 0
+            ? string.Format(Lang.PreDownloadDialog_EstimatedSpaceShortfall, shortage.Value / GB)
+            : null;
+        TextBlock_AvailableSpace.Foreground = App.Current.Resources[shortage is > 0
+            ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush"] as Brush;
+    }
 
 
     [RelayCommand]
@@ -368,21 +314,36 @@ public sealed partial class PreDownloadDialog : ContentDialog
     {
         try
         {
-            if (!CanPreDownloadCurrentGame())
+            ErrorMessage = null;
+            GameInstallContext? task;
+            if (CurrentGameId is GameId gameId)
             {
-                TextBlock_PredownloadUnavailable.Visibility = Visibility.Visible;
+                AudioLanguage audioLanguage = await _gamePackageService.GetAudioLanguageAsync(gameId, _installationPath);
+                task = IsUpdate
+                    ? await _gameInstallService.StartUpdateAsync(gameId, _installationPath, audioLanguage)
+                    : await _gameInstallService.StartPredownloadAsync(gameId, _installationPath, audioLanguage);
+            }
+            else
+            {
+                task = await _gameInstallService.StartUpdateAsync(CurrentGameBiz, _installationPath, AudioLanguage.None);
+            }
+            if (task is null)
+            {
+                ErrorMessage = Lang.InstallGameDialog_AuthorizationCanceled;
                 return;
             }
-            GameInstallContext? task = await _gameInstallService.StartPredownloadAsync(CurrentGameId, _installationPath, _audioLanguage);
-            if (task is not null && task.State is not GameInstallState.Stop and not GameInstallState.Error)
+            if (task.State is GameInstallState.Stop or GameInstallState.Error)
             {
-                WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
-                Close();
+                ErrorMessage = string.IsNullOrWhiteSpace(task.ErrorMessage) ? Lang.InstallGameDialog_InstallationNotStarted : task.ErrorMessage;
+                return;
             }
+            WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
+            Close();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Start predownload.");
+            _logger.LogError(ex, "Start game package task for {GameBiz}.", CurrentGameBiz);
+            ErrorMessage = ex.Message;
         }
     }
 

@@ -22,6 +22,7 @@ using Starward.Helpers;
 using Starward.RPC.GameInstall;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -727,7 +728,14 @@ public sealed partial class GameLauncherPage : PageBase
             {
                 if (GameProcess.HasExited)
                 {
-                    DispatcherQueue.TryEnqueue(CheckGameVersion);
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        CheckGameVersion();
+                        if (EnableGameAccountSwitcher)
+                        {
+                            GameLauncherPage_GameAccountSwitcher?.UpdateGameAccount();
+                        }
+                    });
                     GameProcess = null;
                 }
             }
@@ -781,13 +789,62 @@ public sealed partial class GameLauncherPage : PageBase
             _logger.LogError(ex, "Start game with HoYoShade");
             InAppToast.MainWindow?.Error(ex, "着色器联动失败");
         }
-        catch (FileNotFoundException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException
+            || ex is Win32Exception { NativeErrorCode: 2 or 3 })
         {
+            _logger.LogError(ex, "Game executable not found for {GameBiz}", CurrentGameBiz);
             CheckGameVersion();
+            GameBiz gameBiz = CurrentGameBiz;
+            if (GameLauncherService.ShouldConfigureCustomLaunch(gameBiz) || AppConfig.GetEnableCustomLaunch(gameBiz))
+            {
+                ShowLaunchSettingsError(ex.Message);
+            }
+            else
+            {
+                InAppToast.MainWindow?.ShowWithButton(InfoBarSeverity.Error, Lang.GameLauncherPage_StartFailed,
+                    Lang.GameLauncherPage_LocateMissingGame, Lang.GameLauncherPage_Relocate, () =>
+                    {
+                        if (IsLoaded && CurrentGameBiz == gameBiz)
+                        {
+                            _ = LocateGameAsync();
+                        }
+                    });
+            }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Start game");
+            string message = ex is UnauthorizedAccessException or Win32Exception { NativeErrorCode: 5 or 740 }
+                ? Lang.GameLauncherPage_StartPermissionDenied : ex.Message;
+            ShowLaunchSettingsError(message);
+        }
+    }
+
+
+    private void ShowLaunchSettingsError(string message)
+    {
+        GameBiz gameBiz = CurrentGameBiz;
+        InAppToast.MainWindow?.ShowWithButton(InfoBarSeverity.Error, Lang.GameLauncherPage_StartFailed,
+            message, Lang.LauncherPage_GameSetting, () =>
+            {
+                if (IsLoaded && CurrentGameBiz == gameBiz)
+                {
+                    _ = OpenStartupSettingsAfterLaunchErrorAsync();
+                }
+            });
+    }
+
+
+    private async Task OpenStartupSettingsAfterLaunchErrorAsync()
+    {
+        try
+        {
+            await ShowGameLauncherSettingDialogAsync(GameLauncherSettingDialogPage.StartupArguments);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Open startup settings after launch failure");
+            InAppToast.MainWindow?.Error(ex, Lang.LauncherPage_GameSetting);
         }
     }
 
@@ -1042,22 +1099,13 @@ public sealed partial class GameLauncherPage : PageBase
             }
             if (localGameVersion is not null && latestGameVersion > localGameVersion)
             {
-                GameInstallContext? task;
-                GameId? currentGameId = CurrentHoYoPlayGameId;
-                if (currentGameId is not null)
+                await new PreDownloadDialog
                 {
-                    AudioLanguage audio = await _gamePackageService.GetAudioLanguageAsync(currentGameId, GameInstallPath);
-                    task = await _gameInstallService.StartUpdateAsync(currentGameId, GameInstallPath!, audio);
-                }
-                else
-                {
-                    task = await _gameInstallService.StartUpdateAsync(CurrentGameBiz, GameInstallPath!, AudioLanguage.None);
-                }
-                if (task is not null)
-                {
-                    _gameInstallTask = task;
-                    _dispatchTimer.Start();
-                }
+                    CurrentGameBiz = CurrentGameBiz,
+                    CurrentGameId = CurrentHoYoPlayGameId,
+                    IsUpdate = true,
+                    XamlRoot = XamlRoot,
+                }.ShowAsync();
             }
             else
             {
@@ -1067,6 +1115,7 @@ public sealed partial class GameLauncherPage : PageBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Update game {GameBiz}", CurrentGameBiz);
+            InAppToast.MainWindow?.Error(ex, Lang.LauncherPage_UpdateGame);
         }
     }
 

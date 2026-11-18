@@ -180,6 +180,12 @@ public static partial class AppConfig
         set => SetValue(value);
     }
 
+    public static string? LastDismissedUpdateContentVersion
+    {
+        get => GetValue<string>();
+        set => SetValue(value);
+    }
+
     /// <summary>
     /// 当前选择的游戏区服
     /// </summary>

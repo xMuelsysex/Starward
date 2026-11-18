@@ -52,6 +52,19 @@ public sealed partial class AboutSetting : PageBase
         }
     } = AppConfig.AutoCheckLauncherUpdateOnStartup;
 
+    public bool ShowUpdateContentAfterUpdateRestart
+    {
+        get => AppConfig.ShowUpdateContentAfterUpdateRestart;
+        set
+        {
+            AppConfig.ShowUpdateContentAfterUpdateRestart = value;
+            OnPropertyChanged();
+        }
+    }
+
+    [RelayCommand]
+    private void ViewUpdateContent() => new UpdateWindow().Activate();
+
     public IReadOnlyList<LauncherDownloadSource> DownloadSources => LauncherUpdateSettings.Current.DownloadSources;
 
     public LauncherDownloadSource? SelectedDownloadSource

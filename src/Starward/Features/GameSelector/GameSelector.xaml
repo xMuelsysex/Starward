@@ -87,25 +87,6 @@
         </Border>
 
 
-        <!--  提醒：点击此处选择或切换游戏  -->
-        <TeachingTip x:Name="TeachTip_SelectGame"
-                     ActionButtonCommand="{x:Bind AutoSearchInstalledGamesCommand}"
-                     Background="{ThemeResource CustomOverlayAcrylicBrush}"
-                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                     PreferredPlacement="Bottom"
-                     ShouldConstrainToRootBounds="True"
-                     Subtitle="{x:Bind lang:Lang.GameSelector_ClickToSelectOrSwitchGame}"
-                     Target="{x:Bind Border_CurrentGameIcon}">
-            <TeachingTip.ActionButtonContent>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon FontSize="16" Glyph="&#xE721;" />
-                    <TextBlock Text="{x:Bind lang:Lang.GameBizSelector_AutoSearch}" />
-                </StackPanel>
-            </TeachingTip.ActionButtonContent>
-        </TeachingTip>
-
-
-
         <!--  黑色半透明背景  -->
         <Border x:Name="Border_FullBackground"
                 Padding="68,80,0,0"

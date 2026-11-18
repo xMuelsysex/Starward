@@ -3051,4 +3051,94 @@
   <data name="WelcomeView_NetworkProbeRunning" xml:space="preserve">
     <value>正在探测网络草稿……</value>
   </data>
+  <data name="AboutSetting_RemindUpdateContent" xml:space="preserve">
+    <value>更新后提醒查看更新内容</value>
+  </data>
+  <data name="BlankPage_AddYourGames" xml:space="preserve">
+    <value>添加你的游戏</value>
+  </data>
+  <data name="BlankPage_AddYourGamesDescription" xml:space="preserve">
+    <value>自动查找已安装的游戏，或选择游戏后定位安装目录、开始安装。</value>
+  </data>
+  <data name="BlankPage_SearchGames" xml:space="preserve">
+    <value>查找已安装游戏</value>
+  </data>
+  <data name="BlankPage_SelectGame" xml:space="preserve">
+    <value>选择游戏</value>
+  </data>
+  <data name="Common_View" xml:space="preserve">
+    <value>查看</value>
+  </data>
+  <data name="GameAccountSwitcher_AccountChanged" xml:space="preserve">
+    <value>启动账号已更新</value>
+  </data>
+  <data name="GameAccountSwitcher_ChangeFailed" xml:space="preserve">
+    <value>账号切换失败</value>
+  </data>
+  <data name="GameAccountSwitcher_CurrentAccountUnknown" xml:space="preserve">
+    <value>无法读取启动账号，请刷新账号信息后再启动。</value>
+  </data>
+  <data name="GameAccountSwitcher_NextLaunchAccount" xml:space="preserve">
+    <value>下次启动账号：{0}（UID {1}）</value>
+  </data>
+  <data name="GameAccountSwitcher_NoCurrentAccount" xml:space="preserve">
+    <value>尚无本地登录信息，可选择已保存账号或进入游戏登录。</value>
+  </data>
+  <data name="GameLauncherPage_LocateMissingGame" xml:space="preserve">
+    <value>找不到游戏程序或所在目录，请重新定位已安装的游戏。</value>
+  </data>
+  <data name="GameLauncherPage_StartFailed" xml:space="preserve">
+    <value>游戏启动失败</value>
+  </data>
+  <data name="GameLauncherPage_StartPermissionDenied" xml:space="preserve">
+    <value>Windows 拒绝了启动权限，请检查游戏程序权限与启动设置。</value>
+  </data>
+  <data name="GameSelector_GamesFound" xml:space="preserve">
+    <value>找到 {0} 个已安装游戏，已保留原有选择。</value>
+  </data>
+  <data name="GameSelector_NoGamesFound" xml:space="preserve">
+    <value>未找到已安装游戏</value>
+  </data>
+  <data name="GameSelector_SelectGameToLocate" xml:space="preserve">
+    <value>已保留原有游戏选择。请选择游戏，再定位安装目录或开始安装。</value>
+  </data>
+  <data name="GameSelector_StorageCalculationFailed" xml:space="preserve">
+    <value>游戏空间统计失败</value>
+  </data>
+  <data name="InstallGameDialog_AuthorizationCanceled" xml:space="preserve">
+    <value>已取消管理员授权，可以再次点击重试。</value>
+  </data>
+  <data name="InstallGameDialog_InstallationNotStarted" xml:space="preserve">
+    <value>任务尚未启动，可以再次点击重试。</value>
+  </data>
+  <data name="InstallGameDialog_EstimatedGameSize" xml:space="preserve">
+    <value>预计安装体积</value>
+  </data>
+  <data name="InstallGameDialog_EstimateUnavailable" xml:space="preserve">
+    <value>暂不可用</value>
+  </data>
+  <data name="InstallGameDialog_PackageInfoUnavailable" xml:space="preserve">
+    <value>无法加载游戏包信息，请关闭对话框后重试。</value>
+  </data>
+  <data name="InstallGameDialog_SpaceEstimateDescription" xml:space="preserve">
+    <value>估算来自游戏包信息。复用已有文件可减少新增占用，临时文件可能需要额外空间。</value>
+  </data>
+  <data name="InstallGameDialog_SpaceShortfall" xml:space="preserve">
+    <value>当前可用空间比安装估算少 {0:F2} GB。建议更换目录或释放空间。</value>
+  </data>
+  <data name="MainView_NewVersionAvailable" xml:space="preserve">
+    <value>Starward {0} 可更新</value>
+  </data>
+  <data name="MainView_UpdateContentAvailable" xml:space="preserve">
+    <value>更新内容已可查看。关闭本条提醒后，仍可在“设置 → 关于”中打开。</value>
+  </data>
+  <data name="PreDownloadDialog_EstimatedDownloadSize" xml:space="preserve">
+    <value>预计下载</value>
+  </data>
+  <data name="PreDownloadDialog_EstimatedSpaceShortfall" xml:space="preserve">
+    <value>可用空间比预计下载量少 {0:F2} GB。建议释放该盘空间。已有下载文件可减少新增占用。</value>
+  </data>
+  <data name="PreDownloadDialog_SpaceEstimateDescription" xml:space="preserve">
+    <value>按当前版本与已选语音估算下载量，已有文件可复用；安装与临时文件可能还需额外空间。</value>
+  </data>
 </root>

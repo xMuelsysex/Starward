@@ -60,6 +60,66 @@ namespace Starward.Language {
             }
         }
 
+        public static string AboutSetting_RemindUpdateContent => ResourceManager.GetString("AboutSetting_RemindUpdateContent", resourceCulture);
+
+        public static string BlankPage_AddYourGames => ResourceManager.GetString("BlankPage_AddYourGames", resourceCulture);
+
+        public static string BlankPage_AddYourGamesDescription => ResourceManager.GetString("BlankPage_AddYourGamesDescription", resourceCulture);
+
+        public static string BlankPage_SearchGames => ResourceManager.GetString("BlankPage_SearchGames", resourceCulture);
+
+        public static string BlankPage_SelectGame => ResourceManager.GetString("BlankPage_SelectGame", resourceCulture);
+
+        public static string Common_View => ResourceManager.GetString("Common_View", resourceCulture);
+
+        public static string GameAccountSwitcher_AccountChanged => ResourceManager.GetString("GameAccountSwitcher_AccountChanged", resourceCulture);
+
+        public static string GameAccountSwitcher_ChangeFailed => ResourceManager.GetString("GameAccountSwitcher_ChangeFailed", resourceCulture);
+
+        public static string GameAccountSwitcher_CurrentAccountUnknown => ResourceManager.GetString("GameAccountSwitcher_CurrentAccountUnknown", resourceCulture);
+
+        public static string GameAccountSwitcher_NextLaunchAccount => ResourceManager.GetString("GameAccountSwitcher_NextLaunchAccount", resourceCulture);
+
+        public static string GameAccountSwitcher_NoCurrentAccount => ResourceManager.GetString("GameAccountSwitcher_NoCurrentAccount", resourceCulture);
+
+        public static string GameLauncherPage_LocateMissingGame => ResourceManager.GetString("GameLauncherPage_LocateMissingGame", resourceCulture);
+
+        public static string GameLauncherPage_StartFailed => ResourceManager.GetString("GameLauncherPage_StartFailed", resourceCulture);
+
+        public static string GameLauncherPage_StartPermissionDenied => ResourceManager.GetString("GameLauncherPage_StartPermissionDenied", resourceCulture);
+
+        public static string GameSelector_GamesFound => ResourceManager.GetString("GameSelector_GamesFound", resourceCulture);
+
+        public static string GameSelector_NoGamesFound => ResourceManager.GetString("GameSelector_NoGamesFound", resourceCulture);
+
+        public static string GameSelector_SelectGameToLocate => ResourceManager.GetString("GameSelector_SelectGameToLocate", resourceCulture);
+
+        public static string GameSelector_StorageCalculationFailed => ResourceManager.GetString("GameSelector_StorageCalculationFailed", resourceCulture);
+
+        public static string InstallGameDialog_AuthorizationCanceled => ResourceManager.GetString("InstallGameDialog_AuthorizationCanceled", resourceCulture);
+
+        public static string InstallGameDialog_InstallationNotStarted => ResourceManager.GetString("InstallGameDialog_InstallationNotStarted", resourceCulture);
+
+        public static string InstallGameDialog_EstimatedGameSize => ResourceManager.GetString("InstallGameDialog_EstimatedGameSize", resourceCulture);
+
+        public static string InstallGameDialog_EstimateUnavailable => ResourceManager.GetString("InstallGameDialog_EstimateUnavailable", resourceCulture);
+
+        public static string InstallGameDialog_PackageInfoUnavailable => ResourceManager.GetString("InstallGameDialog_PackageInfoUnavailable", resourceCulture);
+
+        public static string InstallGameDialog_SpaceEstimateDescription => ResourceManager.GetString("InstallGameDialog_SpaceEstimateDescription", resourceCulture);
+
+        public static string InstallGameDialog_SpaceShortfall => ResourceManager.GetString("InstallGameDialog_SpaceShortfall", resourceCulture);
+
+        public static string MainView_NewVersionAvailable => ResourceManager.GetString("MainView_NewVersionAvailable", resourceCulture);
+
+        public static string MainView_UpdateContentAvailable => ResourceManager.GetString("MainView_UpdateContentAvailable", resourceCulture);
+
+        public static string PreDownloadDialog_EstimatedDownloadSize => ResourceManager.GetString("PreDownloadDialog_EstimatedDownloadSize", resourceCulture);
+
+        public static string PreDownloadDialog_EstimatedSpaceShortfall => ResourceManager.GetString("PreDownloadDialog_EstimatedSpaceShortfall", resourceCulture);
+
+        public static string PreDownloadDialog_SpaceEstimateDescription => ResourceManager.GetString("PreDownloadDialog_SpaceEstimateDescription", resourceCulture);
+
         /// <summary>
         ///   查找类似 Captured credentials for UID {0}. 的本地化字符串。
         /// </summary>

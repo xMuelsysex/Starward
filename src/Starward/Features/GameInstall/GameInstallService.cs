@@ -1,5 +1,6 @@
 // 文件说明：GameInstallService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
+using CommunityToolkit.Mvvm.Messaging;
 using Grpc.Core;
 using Microsoft.Extensions.Logging;
 using Starward.Core;
@@ -234,11 +235,16 @@ internal class GameInstallService
         else
         {
             task = dto.UpdateTask();
-            _tasks.TryAdd(gameId, task);
+            if (task.State is not (GameInstallState.Stop or GameInstallState.Finish))
+            {
+                _tasks.TryAdd(gameId, task);
+            }
         }
-        if (task.State is GameInstallState.Stop or GameInstallState.Finish)
+        if (task.State is GameInstallState.Stop or GameInstallState.Finish
+            && _tasks.TryRemove(new KeyValuePair<GameId, GameInstallContext>(gameId, task))
+            && task.State == GameInstallState.Finish && operation is not GameInstallOperation.Predownload)
         {
-            _tasks.TryRemove(gameId, out _);
+            WeakReferenceMessenger.Default.Send(new GameInstallCompletedMessage());
         }
         return task;
     }
@@ -316,8 +322,9 @@ internal class GameInstallService
                 HardLinkPath: {hardLinkPath}
                 """, operation, gameId.Id, gameId.GameBiz, installPath, audioLanguage, request.HardLinkPath);
             var dto = await _gameInstallerClient.StartOrContinueTaskAsync(request, deadline: DateTime.UtcNow.AddSeconds(3));
+            GameInstallContext task = AddOrUpdateTask(dto);
             StartUpdateTaskProgress();
-            return AddOrUpdateTask(dto);
+            return task;
         }
         else
         {

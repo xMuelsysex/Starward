@@ -179,7 +179,7 @@ public sealed partial class InstallGameDialog : ContentDialog
             if (config is null)
             {
                 _logger.LogWarning("GameConfig of ({GameBiz}) is null.", gameId.GameBiz);
-                this.Hide();
+                ErrorMessage = Lang.InstallGameDialog_PackageInfoUnavailable;
                 return;
             }
             if (!string.IsNullOrWhiteSpace(config.AudioPackageScanDir))
@@ -203,6 +203,11 @@ public sealed partial class InstallGameDialog : ContentDialog
             if (_gameSophonChunkBuild is null)
             {
                 _gamePackage = await _hoYoPlayService.GetGamePackageAsync(gameId);
+                if (_gamePackage is null)
+                {
+                    ErrorMessage = Lang.InstallGameDialog_PackageInfoUnavailable;
+                    return;
+                }
             }
             ComputePackageSize();
             CheckCanStartInstallation();
@@ -210,6 +215,7 @@ public sealed partial class InstallGameDialog : ContentDialog
         catch (Exception ex)
         {
             _logger.LogError(ex, "Get game package.");
+            ErrorMessage = ex.Message;
         }
     }
 
@@ -264,7 +270,23 @@ public sealed partial class InstallGameDialog : ContentDialog
     [NotifyPropertyChangedFor(nameof(AvailableSpaceText))]
     public partial long AvailableSpaceBytes { get; set; }
 
-    public string AvailableSpaceText => AvailableSpaceBytes == 0 ? "..." : $"{AvailableSpaceBytes / GB:F2} GB";
+    public string AvailableSpaceText => IsAvailableSpaceKnown ? $"{AvailableSpaceBytes / GB:F2} GB" : Lang.InstallGameDialog_EstimateUnavailable;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AvailableSpaceText))]
+    public partial bool IsAvailableSpaceKnown { get; set; }
+
+    public string? SpaceWarning { get; set => SetProperty(ref field, value); }
+
+    private void UpdateSpaceWarning()
+    {
+        bool shortage = IsAvailableSpaceKnown && UnzipSpaceBytes > AvailableSpaceBytes;
+        SpaceWarning = shortage
+            ? string.Format(Lang.InstallGameDialog_SpaceShortfall, (UnzipSpaceBytes - AvailableSpaceBytes) / GB)
+            : null;
+        TextBlock_AvailableSpace.Foreground = App.Current.Resources[shortage
+            ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush"] as Brush;
+    }
 
 
     [ObservableProperty]
@@ -324,14 +346,7 @@ public sealed partial class InstallGameDialog : ContentDialog
                 }
             }
             UnzipSpaceBytes = size;
-            if (AvailableSpaceBytes > 0 && UnzipSpaceBytes > AvailableSpaceBytes)
-            {
-                TextBlock_AvailableSpace.Foreground = App.Current.Resources["SystemFillColorCautionBrush"] as Brush;
-            }
-            else
-            {
-                TextBlock_AvailableSpace.Foreground = App.Current.Resources["TextFillColorSecondaryBrush"] as Brush;
-            }
+            UpdateSpaceWarning();
         }
         catch (Exception ex)
         {
@@ -404,12 +419,18 @@ public sealed partial class InstallGameDialog : ContentDialog
         {
             TextBlock_InstallationPath.FontSize = 14;
             InstallationPath = path;
+            IsAvailableSpaceKnown = false;
             AvailableSpaceBytes = DriveHelper.GetDriveAvailableSpace(path);
+            IsAvailableSpaceKnown = true;
+            UpdateSpaceWarning();
             CheckCanStartInstallation();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Set installation path.");
+            _logger.LogError(ex, "Read installation drive space.");
+            UpdateSpaceWarning();
+            CheckCanStartInstallation();
+            ErrorMessage ??= ex.Message;
         }
     }
 
@@ -451,21 +472,30 @@ public sealed partial class InstallGameDialog : ContentDialog
                 return;
             }
             Button_StartInstallation.IsEnabled = false;
+            ErrorMessage = null;
             GameId? gameId = CurrentHoYoPlayGameId;
             GameInstallContext? task = gameId is not null
                 ? await _gameInstallService.StartInstallAsync(gameId, InstallationPath, _audioLanguage)
                 : await _gameInstallService.StartInstallAsync(GameBiz, InstallationPath, _audioLanguage);
-            if (task is not null && task.State is not GameInstallState.Stop and not GameInstallState.Error)
+            if (task is null)
             {
-                GameLauncherService.ChangeGameInstallPath(GameBiz, InstallationPath);
-                WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
-                if (_selectPath is not null && InstallationPath.EndsWith(GameBiz))
-                {
-                    AppConfig.DefaultGameInstallationPath = _selectPath;
-                }
-                Close();
+                CheckCanStartInstallation();
+                ErrorMessage = Lang.InstallGameDialog_AuthorizationCanceled;
+                return;
             }
-
+            if (task.State is GameInstallState.Stop or GameInstallState.Error)
+            {
+                CheckCanStartInstallation();
+                ErrorMessage = string.IsNullOrWhiteSpace(task.ErrorMessage) ? Lang.InstallGameDialog_InstallationNotStarted : task.ErrorMessage;
+                return;
+            }
+            GameLauncherService.ChangeGameInstallPath(GameBiz, InstallationPath);
+            WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
+            if (_selectPath is not null && InstallationPath.EndsWith(GameBiz))
+            {
+                AppConfig.DefaultGameInstallationPath = _selectPath;
+            }
+            Close();
         }
         catch (Exception ex)
         {

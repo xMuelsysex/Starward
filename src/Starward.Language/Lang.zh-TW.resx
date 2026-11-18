@@ -2952,4 +2952,94 @@
   <data name="NoPermissionWindow_RestartAsAdministrator" xml:space="preserve">
     <value>以系統管理員身分重新啟動</value>
   </data>
+  <data name="AboutSetting_RemindUpdateContent" xml:space="preserve">
+    <value>更新後提醒查看更新內容</value>
+  </data>
+  <data name="BlankPage_AddYourGames" xml:space="preserve">
+    <value>新增你的遊戲</value>
+  </data>
+  <data name="BlankPage_AddYourGamesDescription" xml:space="preserve">
+    <value>自動尋找已安裝的遊戲，或選擇遊戲後指定安裝目錄、開始安裝。</value>
+  </data>
+  <data name="BlankPage_SearchGames" xml:space="preserve">
+    <value>尋找已安裝遊戲</value>
+  </data>
+  <data name="BlankPage_SelectGame" xml:space="preserve">
+    <value>選擇遊戲</value>
+  </data>
+  <data name="Common_View" xml:space="preserve">
+    <value>檢視</value>
+  </data>
+  <data name="GameAccountSwitcher_AccountChanged" xml:space="preserve">
+    <value>啟動帳號已更新</value>
+  </data>
+  <data name="GameAccountSwitcher_ChangeFailed" xml:space="preserve">
+    <value>帳號切換失敗</value>
+  </data>
+  <data name="GameAccountSwitcher_CurrentAccountUnknown" xml:space="preserve">
+    <value>無法讀取啟動帳號，請重新整理帳號資訊後再啟動。</value>
+  </data>
+  <data name="GameAccountSwitcher_NextLaunchAccount" xml:space="preserve">
+    <value>下次啟動帳號：{0}（UID {1}）</value>
+  </data>
+  <data name="GameAccountSwitcher_NoCurrentAccount" xml:space="preserve">
+    <value>尚無本機登入資訊，可選擇已儲存帳號或進入遊戲登入。</value>
+  </data>
+  <data name="GameLauncherPage_LocateMissingGame" xml:space="preserve">
+    <value>找不到遊戲程式或所在目錄，請重新指定已安裝的遊戲。</value>
+  </data>
+  <data name="GameLauncherPage_StartFailed" xml:space="preserve">
+    <value>遊戲啟動失敗</value>
+  </data>
+  <data name="GameLauncherPage_StartPermissionDenied" xml:space="preserve">
+    <value>Windows 拒絕了啟動權限，請檢查遊戲程式權限與啟動設定。</value>
+  </data>
+  <data name="GameSelector_GamesFound" xml:space="preserve">
+    <value>找到 {0} 個已安裝遊戲，已保留原有選擇。</value>
+  </data>
+  <data name="GameSelector_NoGamesFound" xml:space="preserve">
+    <value>找不到已安裝遊戲</value>
+  </data>
+  <data name="GameSelector_SelectGameToLocate" xml:space="preserve">
+    <value>已保留原有遊戲選擇。請選擇遊戲，再指定安裝目錄或開始安裝。</value>
+  </data>
+  <data name="GameSelector_StorageCalculationFailed" xml:space="preserve">
+    <value>遊戲空間統計失敗</value>
+  </data>
+  <data name="InstallGameDialog_AuthorizationCanceled" xml:space="preserve">
+    <value>已取消系統管理員授權，可以再次點擊重試。</value>
+  </data>
+  <data name="InstallGameDialog_InstallationNotStarted" xml:space="preserve">
+    <value>工作尚未啟動，可以再次點擊重試。</value>
+  </data>
+  <data name="InstallGameDialog_EstimatedGameSize" xml:space="preserve">
+    <value>預估安裝大小</value>
+  </data>
+  <data name="InstallGameDialog_EstimateUnavailable" xml:space="preserve">
+    <value>暫時無法取得</value>
+  </data>
+  <data name="InstallGameDialog_PackageInfoUnavailable" xml:space="preserve">
+    <value>無法載入遊戲套件資訊，請關閉對話框後再試。</value>
+  </data>
+  <data name="InstallGameDialog_SpaceEstimateDescription" xml:space="preserve">
+    <value>估算依據遊戲套件資訊。重複使用現有檔案可減少新增佔用，暫存檔案可能需要額外空間。</value>
+  </data>
+  <data name="InstallGameDialog_SpaceShortfall" xml:space="preserve">
+    <value>目前可用空間比安裝估算少 {0:F2} GB。建議更換目錄或釋放空間。</value>
+  </data>
+  <data name="MainView_NewVersionAvailable" xml:space="preserve">
+    <value>Starward {0} 可更新</value>
+  </data>
+  <data name="MainView_UpdateContentAvailable" xml:space="preserve">
+    <value>更新內容已可檢視。關閉此提醒後，仍可在「設定 → 關於」中開啟。</value>
+  </data>
+  <data name="PreDownloadDialog_EstimatedDownloadSize" xml:space="preserve">
+    <value>預估下載</value>
+  </data>
+  <data name="PreDownloadDialog_EstimatedSpaceShortfall" xml:space="preserve">
+    <value>可用空間比預估下載量少 {0:F2} GB。建議釋放該磁碟空間。現有下載檔案可減少新增佔用。</value>
+  </data>
+  <data name="PreDownloadDialog_SpaceEstimateDescription" xml:space="preserve">
+    <value>依目前版本與已選語音預估下載量，現有檔案可重複使用；安裝與暫存檔案可能還需額外空間。</value>
+  </data>
 </root>

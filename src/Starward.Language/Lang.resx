@@ -3051,4 +3051,94 @@ Existing target files: {4}. This is local user-provided payload data, not an off
   <data name="WelcomeView_NetworkProbeRunning" xml:space="preserve">
     <value>Probing the network draft…</value>
   </data>
+  <data name="AboutSetting_RemindUpdateContent" xml:space="preserve">
+    <value>Remind me about release notes after updating</value>
+  </data>
+  <data name="BlankPage_AddYourGames" xml:space="preserve">
+    <value>Add your games</value>
+  </data>
+  <data name="BlankPage_AddYourGamesDescription" xml:space="preserve">
+    <value>Find installed games automatically, or select a game to locate its folder or install it.</value>
+  </data>
+  <data name="BlankPage_SearchGames" xml:space="preserve">
+    <value>Find installed games</value>
+  </data>
+  <data name="BlankPage_SelectGame" xml:space="preserve">
+    <value>Select a game</value>
+  </data>
+  <data name="Common_View" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="GameAccountSwitcher_AccountChanged" xml:space="preserve">
+    <value>Launch account updated</value>
+  </data>
+  <data name="GameAccountSwitcher_ChangeFailed" xml:space="preserve">
+    <value>Account switch failed</value>
+  </data>
+  <data name="GameAccountSwitcher_CurrentAccountUnknown" xml:space="preserve">
+    <value>Launch account could not be read. Refresh account information before launching.</value>
+  </data>
+  <data name="GameAccountSwitcher_NextLaunchAccount" xml:space="preserve">
+    <value>Next launch account: {0} (UID {1})</value>
+  </data>
+  <data name="GameAccountSwitcher_NoCurrentAccount" xml:space="preserve">
+    <value>No local login found. Select a saved account or sign in from the game.</value>
+  </data>
+  <data name="GameLauncherPage_LocateMissingGame" xml:space="preserve">
+    <value>The game executable or its folder could not be found. Locate the installed game again.</value>
+  </data>
+  <data name="GameLauncherPage_StartFailed" xml:space="preserve">
+    <value>Could not launch the game</value>
+  </data>
+  <data name="GameLauncherPage_StartPermissionDenied" xml:space="preserve">
+    <value>Windows denied launch permission. Check the game executable permissions and launch settings.</value>
+  </data>
+  <data name="GameSelector_GamesFound" xml:space="preserve">
+    <value>Found {0} installed games; existing selections were kept.</value>
+  </data>
+  <data name="GameSelector_NoGamesFound" xml:space="preserve">
+    <value>No installed games found</value>
+  </data>
+  <data name="GameSelector_SelectGameToLocate" xml:space="preserve">
+    <value>Your selected games were kept. Select a game, then locate its installation folder or install it.</value>
+  </data>
+  <data name="GameSelector_StorageCalculationFailed" xml:space="preserve">
+    <value>Could not calculate game storage</value>
+  </data>
+  <data name="InstallGameDialog_AuthorizationCanceled" xml:space="preserve">
+    <value>Administrator authorization was canceled. You can try again.</value>
+  </data>
+  <data name="InstallGameDialog_InstallationNotStarted" xml:space="preserve">
+    <value>The task did not start. You can try again.</value>
+  </data>
+  <data name="InstallGameDialog_EstimatedGameSize" xml:space="preserve">
+    <value>Estimated install size</value>
+  </data>
+  <data name="InstallGameDialog_EstimateUnavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="InstallGameDialog_PackageInfoUnavailable" xml:space="preserve">
+    <value>Could not load the game package information. Close this dialog and try again.</value>
+  </data>
+  <data name="InstallGameDialog_SpaceEstimateDescription" xml:space="preserve">
+    <value>The estimate is based on the package metadata. Reused files may reduce additional space; temporary files may require more.</value>
+  </data>
+  <data name="InstallGameDialog_SpaceShortfall" xml:space="preserve">
+    <value>Available space is {0:F2} GB below the install estimate. Consider choosing another folder or freeing space.</value>
+  </data>
+  <data name="MainView_NewVersionAvailable" xml:space="preserve">
+    <value>Starward {0} is available</value>
+  </data>
+  <data name="MainView_UpdateContentAvailable" xml:space="preserve">
+    <value>Release notes are available. Dismissing this reminder keeps them accessible in Settings → About.</value>
+  </data>
+  <data name="PreDownloadDialog_EstimatedDownloadSize" xml:space="preserve">
+    <value>Estimated download</value>
+  </data>
+  <data name="PreDownloadDialog_EstimatedSpaceShortfall" xml:space="preserve">
+    <value>Available space is {0:F2} GB below the estimated download. Consider freeing space on this drive. Existing downloads may reduce additional space.</value>
+  </data>
+  <data name="PreDownloadDialog_SpaceEstimateDescription" xml:space="preserve">
+    <value>Download estimate for the current version and selected audio. Existing files can be reused; installation and temporary files may require additional space.</value>
+  </data>
 </root>

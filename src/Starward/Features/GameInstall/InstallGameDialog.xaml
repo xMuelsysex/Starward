@@ -96,13 +96,12 @@
             <StackPanel x:Name="StackPanel_FreeSpace"
                         Margin="1,8,0,0"
                         Orientation="Horizontal"
-                        Spacing="8"
-                        Visibility="{x:Bind ErrorMessage, Converter={StaticResource ObjectToVisibilityReversedConverter}}">
+                        Spacing="8">
                 <TextBlock FontSize="12"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            IsTextScaleFactorEnabled="False"
                            Text="">
-                    <Run Text="{x:Bind lang:Lang.InstallGameDialog_SpaceRequiredToUnzip}" />
+                    <Run Text="{x:Bind lang:Lang.InstallGameDialog_EstimatedGameSize}" />
                     <Run Text="" />
                     <Run Text="{x:Bind UnzipSpaceText}" />
                 </TextBlock>
@@ -116,6 +115,15 @@
                     <Run Text="{x:Bind AvailableSpaceText}" />
                 </TextBlock>
             </StackPanel>
+
+            <TextBlock Margin="1,8,1,0" FontSize="12"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="{x:Bind lang:Lang.InstallGameDialog_SpaceEstimateDescription}" TextWrapping="Wrap" />
+
+            <TextBlock Margin="1,8,1,0" FontSize="12"
+                       Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                       Text="{x:Bind SpaceWarning}" TextWrapping="Wrap"
+                       Visibility="{x:Bind SpaceWarning, Converter={StaticResource ObjectToVisibilityConverter}}" />
 
             <!--  不要选择驱动器的根目录  -->
             <TextBlock Margin="1,8,1,0"

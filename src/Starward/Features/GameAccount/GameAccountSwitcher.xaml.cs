@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Starward.Core;
 using Starward.Features;
+using Starward.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -54,9 +55,10 @@ public sealed partial class GameAccountSwitcher : UserControl
         get;
         set
         {
-            if (SetProperty(ref field, value) && !IsGameAccountSwitcherSupported)
+            if (SetProperty(ref field, value))
             {
                 ClearGameAccountState();
+                if (IsLoaded) UpdateGameAccount();
             }
         }
     }
@@ -73,9 +75,9 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         get; set
         {
-            if (SetProperty(ref field, value) && value is not null)
+            if (SetProperty(ref field, value))
             {
-                CanChangeGameAccount = true;
+                CanChangeGameAccount = value is not null && value.SHA256 != _currentAccountHash;
             }
         }
     }
@@ -83,9 +85,33 @@ public sealed partial class GameAccountSwitcher : UserControl
 
     public bool CanChangeGameAccount { get; set => SetProperty(ref field, value); }
 
+    private string? _currentAccountHash;
+
+    public string? CurrentAccountText { get; set => SetProperty(ref field, value); }
+
+    private void RefreshCurrentAccount()
+    {
+        GameAccount? current = _gameAccountService.GetGameAccountFromRegistry(CurrentGameBiz);
+        _currentAccountHash = current?.SHA256;
+        if (current is null)
+        {
+            CurrentAccountText = Lang.GameAccountSwitcher_NoCurrentAccount;
+        }
+        else
+        {
+            GameAccount account = GameAccountList.FirstOrDefault(x => x.SHA256 == current.SHA256) ?? current;
+            string uid = current.Uid > 0 ? current.Uid.ToString() : "—";
+            string maskedUid = uid.Length > 4 ? $"{uid[..2]}***{uid[^2..]}" : "—";
+            CurrentAccountText = string.Format(Lang.GameAccountSwitcher_NextLaunchAccount, account.Name, maskedUid);
+        }
+        CanChangeGameAccount = SelectGameAccount is not null && SelectGameAccount.SHA256 != _currentAccountHash;
+    }
+
 
     private void ClearGameAccountState()
     {
+        _currentAccountHash = null;
+        CurrentAccountText = null;
         SelectGameAccount = null;
         GameAccountList = null!;
         CanChangeGameAccount = false;
@@ -111,12 +137,15 @@ public sealed partial class GameAccountSwitcher : UserControl
                 return;
             }
             GameAccountList = _gameAccountService.GetGameAccounts(CurrentGameBiz);
-            SelectGameAccount = GameAccountList.FirstOrDefault();
+            RefreshCurrentAccount();
+            SelectGameAccount = GameAccountList.FirstOrDefault(x => x.SHA256 == _currentAccountHash);
             CanChangeGameAccount = false;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Cannot get game account ({biz})", CurrentGameBiz);
+            MarkCurrentAccountUnknown();
+            InAppToast.MainWindow?.Error(ex, Lang.LauncherPage_AccountInformation);
         }
     }
 
@@ -131,16 +160,34 @@ public sealed partial class GameAccountSwitcher : UserControl
                 ClearGameAccountState();
                 return;
             }
-            if (SelectGameAccount is not null)
+            if (SelectGameAccount is GameAccount selected)
             {
-                _gameAccountService.ChangeGameAccount(SelectGameAccount);
-                CanChangeGameAccount = false;
+                _gameAccountService.ChangeGameAccount(selected);
+                RefreshCurrentAccount();
+                if (_currentAccountHash == selected.SHA256)
+                {
+                    InAppToast.MainWindow?.Success(Lang.GameAccountSwitcher_AccountChanged, CurrentAccountText);
+                }
+                else
+                {
+                    InAppToast.MainWindow?.Warning(Lang.GameAccountSwitcher_ChangeFailed, CurrentAccountText);
+                }
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Cannot change game {biz} account to {name}", CurrentGameBiz, SelectGameAccount?.Name);
+            MarkCurrentAccountUnknown();
+            InAppToast.MainWindow?.Error(ex, Lang.GameAccountSwitcher_ChangeFailed);
         }
+    }
+
+
+    private void MarkCurrentAccountUnknown()
+    {
+        _currentAccountHash = null;
+        CurrentAccountText = Lang.GameAccountSwitcher_CurrentAccountUnknown;
+        CanChangeGameAccount = SelectGameAccount is not null;
     }
 
 
@@ -176,6 +223,7 @@ public sealed partial class GameAccountSwitcher : UserControl
                 }
                 SelectGameAccount.Time = DateTime.Now;
                 _gameAccountService.SaveGameAccount(SelectGameAccount);
+                RefreshCurrentAccount();
                 FontIcon_SaveGameAccount.Glyph = "\uE8FB";
                 await Task.Delay(3000);
                 FontIcon_SaveGameAccount.Glyph = "\uE74E";
@@ -184,6 +232,7 @@ public sealed partial class GameAccountSwitcher : UserControl
         catch (Exception ex)
         {
             _logger.LogError(ex, "Save game account");
+            InAppToast.MainWindow?.Error(ex, Lang.Common_Save);
         }
     }
 
@@ -207,6 +256,7 @@ public sealed partial class GameAccountSwitcher : UserControl
         catch (Exception ex)
         {
             _logger.LogError(ex, "Delete game account");
+            InAppToast.MainWindow?.Error(ex, Lang.Common_Delete);
         }
     }
 

@@ -283,7 +283,7 @@ public sealed partial class MainView : UserControl
         {
             MainView_NavigationView.SelectedItem = null;
         }
-        object? navigationParameter = param ?? (object?)CurrentGameId ?? CurrentGameBiz;
+        object? navigationParameter = page == typeof(BlankPage) ? GameSelector : param ?? (object?)CurrentGameId ?? CurrentGameBiz;
         MainView_Frame.Navigate(page, navigationParameter, infoOverride);
         if (page.Name is nameof(BlankPage) or nameof(GameLauncherPage))
         {
@@ -337,16 +337,14 @@ public sealed partial class MainView : UserControl
             if (_lastCheckUpdateTime == default && NuGetVersion.TryParse(AppConfig.AppVersion, out var appVersion))
             {
                 _ = NuGetVersion.TryParse(AppConfig.LastAppVersion, out var lastVersion);
-                if (appVersion != lastVersion)
+                if (appVersion != lastVersion && AppConfig.ShowUpdateContentAfterUpdateRestart
+                    && AppConfig.LastDismissedUpdateContentVersion != AppConfig.AppVersion)
                 {
-                    if (AppConfig.ShowUpdateContentAfterUpdateRestart)
-                    {
-                        new UpdateWindow().Activate();
-                    }
-                    else
-                    {
-                        AppConfig.LastAppVersion = AppConfig.AppVersion;
-                    }
+                    string reminderVersion = AppConfig.AppVersion;
+                    InAppToast.MainWindow?.ShowWithButton(InfoBarSeverity.Informational,
+                        Lang.UpdateContentWindow_RecentlyUpdatedContent, Lang.MainView_UpdateContentAvailable,
+                        Lang.Common_View, () => new UpdateWindow().Activate(),
+                        () => AppConfig.LastDismissedUpdateContentVersion = reminderVersion);
                     _lastCheckUpdateTime = DateTimeOffset.Now - TimeSpan.FromMinutes(55);
                     return;
                 }
@@ -358,7 +356,9 @@ public sealed partial class MainView : UserControl
                 _lastCheckUpdateTime = now;
                 if (release != null && now - _lastShowUpdateTime > TimeSpan.FromHours(6) && now.Date != _lastShowUpdateTime.Date)
                 {
-                    new UpdateWindow { NewVersion = release }.Activate();
+                    InAppToast.MainWindow?.ShowWithButton(InfoBarSeverity.Informational,
+                        string.Format(Lang.MainView_NewVersionAvailable, release.Version), null,
+                        Lang.Common_View, () => new UpdateWindow { NewVersion = release }.Activate());
                     _lastShowUpdateTime = now;
                 }
             }

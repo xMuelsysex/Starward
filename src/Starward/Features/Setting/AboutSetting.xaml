@@ -54,6 +54,12 @@
                           IsOn="{x:Bind AutoCheckLauncherUpdateOnStartup, Mode=TwoWay}"
                           OffContent="{x:Bind lang:Lang.AboutSetting_AutoCheckLauncherUpdate}"
                           OnContent="{x:Bind lang:Lang.AboutSetting_AutoCheckLauncherUpdate}" />
+            <ToggleSwitch Margin="0,8,0,0"
+                          IsOn="{x:Bind ShowUpdateContentAfterUpdateRestart, Mode=TwoWay}"
+                          OffContent="{x:Bind lang:Lang.AboutSetting_RemindUpdateContent}"
+                          OnContent="{x:Bind lang:Lang.AboutSetting_RemindUpdateContent}" />
+            <HyperlinkButton Margin="0,8,0,0" Command="{x:Bind ViewUpdateContentCommand}"
+                             Content="{x:Bind lang:Lang.UpdateContentWindow_RecentlyUpdatedContent}" />
             <TextBlock Margin="0,8,0,0" Text="{x:Bind LastCheckStatus}" TextWrapping="Wrap" />
 
             <TextBlock Margin="0,12,0,4" Text="{x:Bind lang:Lang.AboutSetting_DownloadSource}" />

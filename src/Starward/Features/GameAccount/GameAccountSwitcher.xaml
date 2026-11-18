@@ -15,6 +15,9 @@
         <local:GameAccountUidStringConverter x:Key="GameAccountUidStringConverter" />
     </UserControl.Resources>
 
+    <StackPanel Spacing="8">
+        <TextBlock HorizontalAlignment="Right" MaxWidth="480" Text="{x:Bind CurrentAccountText}"
+                   TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
     <StackPanel Name="StackPanel_Account"
                 Height="40"
                 Orientation="Horizontal"
@@ -150,5 +153,6 @@
         </Grid>
 
 
+    </StackPanel>
     </StackPanel>
 </UserControl>

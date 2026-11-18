@@ -32,7 +32,7 @@
             <TextBlock FontSize="18"
                        FontWeight="Bold"
                        IsTextScaleFactorEnabled="False"
-                       Text="{x:Bind lang:Lang.LauncherPage_PreInstall}" />
+                       Text="{x:Bind DialogTitle}" />
 
 
             <Border Margin="0,20,0,0"
@@ -45,19 +45,12 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                IsTextScaleFactorEnabled="False"
                                Text="">
-                        <Run Text="{x:Bind lang:Lang.DownloadGameDialog_PackageSize}" />
+                        <Run Text="{x:Bind lang:Lang.PreDownloadDialog_EstimatedDownloadSize}" />
                         <Run Text="" />
                         <Run Text="{x:Bind PackageSizeText}" />
                     </TextBlock>
-                    <!--  解压占用空间  -->
-                    <TextBlock FontSize="12"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               IsTextScaleFactorEnabled="False"
-                               Text="">
-                        <Run Text="{x:Bind lang:Lang.InstallGameDialog_SpaceRequiredToUnzip}" />
-                        <Run Text="" />
-                        <Run Text="{x:Bind UnzipSpaceText}" />
-                    </TextBlock>
+                    <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="{x:Bind lang:Lang.PreDownloadDialog_SpaceEstimateDescription}" TextWrapping="Wrap" />
                     <!--  可以空间  -->
                     <TextBlock x:Name="TextBlock_AvailableSpace"
                                FontSize="12"
@@ -72,6 +65,13 @@
 
 
 
+            <TextBlock Margin="1,8,1,0" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                       Text="{x:Bind SpaceWarning}" TextWrapping="Wrap"
+                       Visibility="{x:Bind SpaceWarning, Converter={StaticResource ObjectToVisibilityConverter}}" />
+            <TextBlock Margin="1,8,1,0" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                       Text="{x:Bind ErrorMessage}" TextWrapping="Wrap"
+                       Visibility="{x:Bind ErrorMessage, Converter={StaticResource ObjectToVisibilityConverter}}" />
+
             <!--  无补丁包可用，建议先更新  -->
             <TextBlock x:Name="TextBlock_NoPatches"
                        Margin="1,8,1,0"
@@ -83,15 +83,9 @@
                        Visibility="Collapsed" />
 
 
-            <!--  预下载不可用  -->
-            <TextBlock x:Name="TextBlock_PredownloadUnavailable"
-                       Margin="1,8,1,0"
-                       FontSize="12"
-                       Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                       IsTextScaleFactorEnabled="False"
-                       Text="{x:Bind lang:Lang.PreDownloadDialog_PreInstallIsNotAvailable}"
-                       TextWrapping="Wrap"
-                       Visibility="Collapsed" />
+            <ProgressRing Width="24" Height="24" Margin="0,12,0,0"
+                          IsActive="{x:Bind IsLoadingEstimate}"
+                          Visibility="{x:Bind IsLoadingEstimate, Converter={StaticResource BoolToVisibilityConverter}}" />
 
 
 
@@ -101,7 +95,7 @@
                     Margin="0,20,0,0"
                     HorizontalAlignment="Right"
                     Command="{x:Bind StartPredownloadCommand}"
-                    Content="{x:Bind lang:Lang.PreDownloadDialog_StartPreInstall}"
+                    Content="{x:Bind StartButtonText}"
                     FontSize="14"
                     IsEnabled="False"
                     IsTextScaleFactorEnabled="False"

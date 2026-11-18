@@ -3,6 +3,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -43,6 +44,8 @@ public sealed partial class GameSelector : UserControl
     public event EventHandler<(GameBiz GameBiz, GameId? GameId, bool DoubleTapped)>? CurrentGameChanged;
 
 
+    private readonly ILogger<GameSelector> _logger = AppConfig.GetLogger<GameSelector>();
+
     private readonly HoYoPlayService _hoyoplayService = AppConfig.GetService<HoYoPlayService>();
 
 
@@ -56,6 +59,9 @@ public sealed partial class GameSelector : UserControl
         InitializeGameSelector();
         this.Loaded += GameSelector_Loaded;
         WeakReferenceMessenger.Default.Register<LanguageChangedMessage>(this, OnLanguageChanged);
+        WeakReferenceMessenger.Default.Register<GameInstallPathChangedMessage>(this, (_, _) => InitializeInstalledGamesCommand.Execute(null));
+        WeakReferenceMessenger.Default.Register<GameInstallCompletedMessage>(this, (_, _) => DispatcherQueue.TryEnqueue(() => InitializeInstalledGamesCommand.Execute(null)));
+        WeakReferenceMessenger.Default.Register<RemovableStorageDeviceChangedMessage>(this, (_, _) => InitializeInstalledGamesCommand.Execute(null));
         WeakReferenceMessenger.Default.Register<MainWindowStateChangedMessage>(this, OnMainWindowStateChanged);
         WeakReferenceMessenger.Default.Register<MainWindowDragRectAdaptToGameIconMessage>(this, OnMainWindowStateChanged);
     }
@@ -245,10 +251,7 @@ public sealed partial class GameSelector : UserControl
             GameBizIcons.CollectionChanged += GameBizIcons_CollectionChanged;
         }
         catch { }
-        if (GameBizIcons.Count == 0 && CurrentGameBizIcon is null)
-        {
-            TeachTip_SelectGame.IsOpen = true;
-        }
+
     }
 
 
@@ -623,6 +626,7 @@ public sealed partial class GameSelector : UserControl
             .Concat(gameInfos.Where(x => IsSelectableGameBiz(x.GameBiz)).Select(x => GetGameFamily(x.GameBiz)))
             .Distinct();
         var list = new List<GameBizDisplay>();
+        var previousServers = GameBizDisplays?.SelectMany(x => x.Servers).ToLookup(x => x.GameBiz);
         string preferredServer = LanguageUtil.FilterLanguage(CultureInfo.CurrentUICulture.Name) is "zh-cn" ? "cn" : "global";
 
         foreach (string game in games)
@@ -650,10 +654,18 @@ public sealed partial class GameSelector : UserControl
             };
             foreach (GameBiz biz in serverBizs)
             {
-                item.Servers.Add(new GameBizIcon(biz, FindPresentation(gameInfos, biz))
+                GameInfo? serverPresentation = FindPresentation(gameInfos, biz);
+                var server = previousServers?[biz].FirstOrDefault();
+                if (server is null)
                 {
-                    IsPinned = GameBizIcons.Any(x => x.GameBiz == biz),
-                });
+                    server = new GameBizIcon(biz, serverPresentation);
+                }
+                else
+                {
+                    server.UpdateInfo(serverPresentation);
+                }
+                server.IsPinned = GameBizIcons.Any(x => x.GameBiz == biz);
+                item.Servers.Add(server);
             }
             list.Add(item);
         }
@@ -676,9 +688,12 @@ public sealed partial class GameSelector : UserControl
             {
                 icon.UpdateInfo(FindPresentation(gameInfos, icon.GameBiz));
             }
-            await InitializeInstalledGamesCommand.ExecuteAsync(null);
+            await RefreshInstalledGamesAsync(refreshSizes: false);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Refresh game presentation metadata");
+        }
     }
 
 
@@ -844,30 +859,51 @@ public sealed partial class GameSelector : UserControl
     /// </summary>
     /// <returns></returns>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task InitializeInstalledGamesAsync()
+    private Task InitializeInstalledGamesAsync() => RefreshInstalledGamesAsync(refreshSizes: true);
+
+
+    private async Task RefreshInstalledGamesAsync(bool refreshSizes)
     {
         const double GB = 1 << 30;
         try
         {
+            var inputs = GameBizDisplays.Select(display => display.Servers.Select(server =>
+            {
+                string? installPath = GameLauncherService.GetSelectableGameInstallPath(server.GameBiz);
+                bool installed = Directory.Exists(installPath);
+                string? customPath = !installed && TryGetCustomLaunchPath(server.GameBiz, out string? path) ? path : null;
+                return (Server: server, InstallPath: installed ? installPath : null, CustomPath: customPath);
+            }).Where(x => x.InstallPath != null || x.CustomPath != null).ToArray()).ToArray();
+            var available = inputs.SelectMany(x => x).ToArray();
+            if (!refreshSizes && available.Length == InstalledGames.Count
+                && available.Zip(InstalledGames).All(pair => ReferenceEquals(pair.First.Server, pair.Second)
+                    && string.Equals(pair.Second.InstallPath, pair.First.InstallPath ?? pair.First.CustomPath, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
             _initializeInstalledGamesCancellationTokenSource?.Cancel();
             _initializeInstalledGamesCancellationTokenSource?.Dispose();
             _initializeInstalledGamesCancellationTokenSource = new();
             CancellationToken token = _initializeInstalledGamesCancellationTokenSource.Token;
 
-            InstalledGames.Clear();
-            InstalledGamesActualSize = null;
-            InstalledGamesSavedSize = null;
-            var inputs = GameBizDisplays.Select(display => display.Servers.Select(server =>
+            foreach (GameBizIcon server in InstalledGames)
             {
                 server.InstallPath = null;
                 server.TotalSize = 0;
-                string? installPath = GameLauncherService.GetSelectableGameInstallPath(server.GameBiz);
-                string? customPath = !Directory.Exists(installPath) && TryGetCustomLaunchPath(server.GameBiz, out string? path) ? path : null;
-                return (Server: server, InstallPath: installPath, CustomPath: customPath);
-            }).ToArray()).ToArray();
+            }
+            InstalledGames.Clear();
+            InstalledGamesActualSize = null;
+            InstalledGamesSavedSize = null;
+            foreach (var item in available)
+            {
+                item.Server.InstallPath = item.InstallPath ?? item.CustomPath;
+                item.Server.TotalSize = 0;
+                InstalledGames.Add(item.Server);
+            }
             var snapshot = await Task.Run(() =>
             {
-                var installed = new List<(GameBizIcon Server, string Path, long Size)>();
+                var installed = new List<(GameBizIcon Server, long Size)>();
                 var files = new List<FileInfo>();
                 foreach (var display in inputs)
                 {
@@ -876,7 +912,7 @@ public sealed partial class GameSelector : UserControl
                     foreach (var input in display)
                     {
                         token.ThrowIfCancellationRequested();
-                        if (Directory.Exists(input.InstallPath))
+                        if (input.InstallPath != null)
                         {
                             var serverFiles = new List<FileInfo>();
                             long size = 0;
@@ -886,14 +922,13 @@ public sealed partial class GameSelector : UserControl
                                 size += file.Length;
                                 serverFiles.Add(file);
                             }
-                            installed.Add((input.Server, input.InstallPath, size));
+                            installed.Add((input.Server, size));
                             if (serverFiles.Count > 0)
                             {
                                 serverCount++;
                                 duplicateFiles.AddRange(serverFiles);
                             }
                         }
-                        else if (input.CustomPath != null) installed.Add((input.Server, input.CustomPath, 0));
                     }
                     if (serverCount > 1) files.AddRange(duplicateFiles);
                 }
@@ -902,9 +937,7 @@ public sealed partial class GameSelector : UserControl
             token.ThrowIfCancellationRequested();
             foreach (var item in snapshot.Installed)
             {
-                item.Server.InstallPath = item.Path;
                 item.Server.TotalSize = item.Size;
-                InstalledGames.Add(item.Server);
             }
             long totalSize = snapshot.Installed.Sum(x => x.Size);
             InstalledGamesActualSize = $"{totalSize / GB:F2}GB";
@@ -931,9 +964,14 @@ public sealed partial class GameSelector : UserControl
             }
 
         }
+        catch (OperationCanceledException)
+        {
+            // A newer scan owns publication.
+        }
         catch (Exception ex)
         {
-            Debug.WriteLine(ex);
+            _logger.LogError(ex, "Calculate installed game storage");
+            InAppToast.MainWindow?.Warning(Lang.GameSelector_StorageCalculationFailed, ex.Message);
         }
     }
 
@@ -960,13 +998,12 @@ public sealed partial class GameSelector : UserControl
                 }
             }
 
-            foreach (GameInfo item in gameInfos)
+            var hoYoPlayGames = gameInfos.Select(x => x.IsBilibiliServer() ? (GameBiz)$"{x.GameBiz.Game}_bilibili" : x.GameBiz)
+                .Concat(GameBiz.AllGameBizs.Where(x => LauncherId.FromGameBiz(x) is not null))
+                .Where(IsSelectableGameBiz)
+                .Distinct();
+            foreach (GameBiz gameBiz in hoYoPlayGames)
             {
-                GameBiz gameBiz = item.GameBiz;
-                if (item.IsBilibiliServer())
-                {
-                    gameBiz = $"{gameBiz.Game}_bilibili";
-                }
                 string? path = GameLauncherService.GetGameInstallPath(gameBiz);
                 if (!string.IsNullOrWhiteSpace(path))
                 {
@@ -1010,12 +1047,30 @@ public sealed partial class GameSelector : UserControl
                     AddSelectedGameBiz(gameBiz);
                 }
             }
-            AppConfig.SelectedGameBizs = string.Join(',', selectedGameBizs.Select(x => x.Value));
-            InitializeGameSelector();
+            if (selectedGameBizs.Count == 0)
+            {
+                ShowFullBackground();
+                InAppToast.MainWindow?.Information(Lang.GameSelector_NoGamesFound, Lang.GameSelector_SelectGameToLocate, 0);
+                return;
+            }
+            foreach (GameBiz gameBiz in selectedGameBizs)
+            {
+                if (GameBizIcons.All(x => x.GameBiz != gameBiz))
+                {
+                    GameBizIcons.Add(new GameBizIcon(gameBiz, FindPresentation(gameInfos, gameBiz)));
+                }
+            }
+            InitializeGameServerArea(gameInfos);
+            InitializeInstalledGamesCommand.Execute(null);
             if (!IsPinned)
             {
                 Pin();
             }
+            if (CurrentGameBizIcon is null)
+            {
+                ShowFullBackground();
+            }
+            InAppToast.MainWindow?.Success(string.Format(Lang.GameSelector_GamesFound, selectedGameBizs.Count));
         }
         catch (Exception ex)
         {
