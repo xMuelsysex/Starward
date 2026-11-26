@@ -203,8 +203,7 @@ internal sealed partial class ShadeToolService(ShadeService storage, ShadeNetwor
             text = text.Replace(profile.Replace('\\', '/'), "<USERPROFILE>", StringComparison.OrdinalIgnoreCase);
         }
         text = Regex.Replace(text, @"(?i)([a-z]:[\\/]Users[\\/])[^\\/\r\n""<>]+", "$1<USER>");
-        foreach (string? secret in new[] { AppConfig.stoken, AppConfig.mid })
-            if (!string.IsNullOrEmpty(secret)) text = text.Replace(secret, "<REDACTED>", StringComparison.Ordinal);
+        text = Regex.Replace(text, @"(?i)((?:stoken|mid|cookie_token|ltoken|account_id)\s*[:=]\s*)[^;\s""'&]+", "$1<REDACTED>");
         return Regex.Replace(text, @"(?i)(https?://)[^/\s@]+@", "$1<REDACTED>@");
     }
 

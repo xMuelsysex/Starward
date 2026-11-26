@@ -113,13 +113,14 @@ internal sealed partial class ShadeNetworkService
     {
         ValidateTransferName(name);
         ActiveTransfer active;
+        bool cancelNeeded = false;
         lock (_transferLock)
         {
             if (_activeTransfers.TryGetValue(name, out active!))
             {
                 if (active.Stopping) throw new InvalidOperationException("该任务已经在停止，请等待清理完成。");
                 active.Stopping = true;
-                active.Cancellation.Cancel();
+                cancelNeeded = true;
             }
             else
             {
@@ -128,10 +129,14 @@ internal sealed partial class ShadeNetworkService
                 _activeTransfers.Add(name, active);
             }
         }
-        DownloadTasksChanged?.Invoke(this, EventArgs.Empty);
-        await active.Released.Task;
         try
         {
+            if (cancelNeeded)
+            {
+                active.Cancellation.Cancel();
+            }
+            DownloadTasksChanged?.Invoke(this, EventArgs.Empty);
+            await active.Released.Task;
             lock (_transferLock)
             {
                 // A published file may already be in use by an installer; retain its handoff.

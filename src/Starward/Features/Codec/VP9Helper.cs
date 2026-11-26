@@ -280,12 +280,13 @@ public partial class VP9Helper
             return new VP9ProfileFlags(true, profile != 0, false);
         }
 
-        if (!reader.TryReadBit(out bool keyFrame)
+        if (!reader.TryReadBit(out bool nonKeyFrame)
             || !reader.TryReadBit(out bool showFrame)
             || !reader.TryReadBit(out bool errorResilientMode))
         {
             return default;
         }
+        bool keyFrame = !nonKeyFrame;
 
         bool intraOnly = false;
         if (!keyFrame)

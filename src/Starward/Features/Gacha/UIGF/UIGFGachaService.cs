@@ -279,6 +279,15 @@ internal class UIGFGachaService
             List = list.ToList(),
             Lang = list.LastOrDefault()?.Lang is { Length: > 0 } l ? l : null,
         };
+        string uidStr = uid.ToString();
+        archive.Timezone = uidStr.Length >= 10
+            ? uidStr[..2] switch
+            {
+                "10" => -5,
+                "15" => 1,
+                _ => 8,
+            }
+            : 8;
         return archive;
     }
 

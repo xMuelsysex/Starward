@@ -1,6 +1,4 @@
-// 文件说明：ZZZGachaService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Dapper;
+﻿using Dapper;
 using Microsoft.Extensions.Logging;
 using MiniExcelLibs;
 using Starward.Core;
@@ -12,7 +10,7 @@ using Starward.Core.GameRecord;
 using Starward.Core.GameRecord.ZZZ.GachaRecord;
 using Starward.Features.Database;
 using Starward.Features.Gacha.UIGF;
-using Starward.Features.GameRecord;
+using Starward.Features.GameRecord.ZZZ;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -34,11 +32,11 @@ internal class ZZZGachaService : GachaLogService
     protected override string GachaTableName { get; } = "ZZZGachaItem";
 
 
-    private readonly GameRecordService _gameRecordService;
+    private readonly GameRecordZZZService _gameRecordService;
 
 
 
-    public ZZZGachaService(ILogger<ZZZGachaService> logger, ZZZGachaClient client, GameRecordService gameRecordService) : base(logger, client)
+    public ZZZGachaService(ILogger<ZZZGachaService> logger, ZZZGachaClient client, GameRecordZZZService gameRecordService) : base(logger, client)
     {
         _gameRecordService = gameRecordService;
     }

@@ -1,6 +1,4 @@
-// 文件说明：DatabaseService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Dapper;
+﻿using Dapper;
 using Microsoft.Data.Sqlite;
 using SharpSevenZip;
 using System;
@@ -9,7 +7,9 @@ using System.ComponentModel;
 using System.Data;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Hashing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace Starward.Features.Database;
@@ -43,6 +43,7 @@ internal static class DatabaseService
     {
         var con = new SqliteConnection(_connectionString);
         con.Open();
+        con.Execute("PRAGMA busy_timeout = 5000;");
         return con;
     }
 
@@ -53,7 +54,13 @@ internal static class DatabaseService
         if (Directory.Exists(folder))
         {
             _databasePath = Path.GetFullPath(Path.Combine(folder, "StarwardDatabase.db"));
-            _connectionString = $"DataSource={_databasePath};";
+            _connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = _databasePath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Pooling = true,
+                DefaultTimeout = 10,
+            }.ToString();
             InitializeDatabase();
         }
     }
@@ -98,19 +105,19 @@ internal static class DatabaseService
             return;
 #endif
 #pragma warning disable CS0162 // 检测到无法访问的代码
-            string folder = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Starward\DatabaseBackup");
+            string folder = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Starward\DatabaseBackup");
 #pragma warning restore CS0162 // 检测到无法访问的代码
             Directory.CreateDirectory(folder);
-            string file = Path.Combine(folder, $"StarwardDatabase_AutoBackup_{DateTime.Now:yyyyMMdd_HHmmss}.db");
+            string hash = Convert.ToHexStringLower(XxHash3.Hash(MemoryMarshal.AsBytes(AppConfig.UserDataFolder.AsSpan())));
+            string file = Path.Combine(folder, $"StarwardDatabase_AutoBackup_{hash}_{DateTime.Now:yyyyMMdd_HHmmss}.db");
             string archive = Path.ChangeExtension(file, ".7z");
-            string archive_tmp = archive + "_tmp";
-            string[] files = Directory.GetFiles(folder, "StarwardDatabase_AutoBackup_*.7z");
+            string archive_tmp = archive + ".tmp";
+            string[] files = Directory.GetFiles(folder, $"StarwardDatabase_AutoBackup_{hash}_*.7z");
             if (files.Length == 0)
             {
                 BackupDatabase(file);
                 new SharpSevenZipCompressor().CompressFiles(archive_tmp, file);
                 File.Move(archive_tmp, archive, true);
-                File.Delete(file);
             }
             else
             {
@@ -120,9 +127,18 @@ internal static class DatabaseService
                     BackupDatabase(file);
                     new SharpSevenZipCompressor().CompressFiles(archive_tmp, file);
                     File.Move(archive_tmp, archive, true);
-                    File.Delete(file);
                     File.Delete(last);
                 }
+            }
+            files = Directory.GetFiles(folder, $"StarwardDatabase_AutoBackup_{hash}_*.db");
+            foreach (string item in files)
+            {
+                File.Delete(item);
+            }
+            files = Directory.GetFiles(folder, $"StarwardDatabase_AutoBackup_{hash}_*.tmp");
+            foreach (string item in files)
+            {
+                File.Delete(item);
             }
         }
         catch (Exception ex)
@@ -265,7 +281,6 @@ internal static class DatabaseService
         Sql_v23,
         Sql_v24,
         Sql_v25,
-        Sql_v26,
     ];
 
 
@@ -1024,36 +1039,10 @@ internal static class DatabaseService
     private const string Sql_v19 = """
         BEGIN TRANSACTION;
 
-        CREATE TABLE IF NOT EXISTS ArknightsGachaCategory
-        (
-            Id   INTEGER NOT NULL PRIMARY KEY,
-            Name TEXT    NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS ArknightsGachaItem
-        (
-            Uid       INTEGER NOT NULL,
-            Id        INTEGER NOT NULL,
-            Name      TEXT    NOT NULL,
-            Time      TEXT    NOT NULL,
-            ItemId    INTEGER NOT NULL,
-            ItemType  TEXT    NOT NULL,
-            RankType  INTEGER NOT NULL,
-            GachaType INTEGER NOT NULL,
-            Count     INTEGER NOT NULL,
-            Lang      TEXT,
-            PoolName  TEXT,
-            Position  INTEGER NOT NULL,
-            GachaTs   INTEGER NOT NULL,
-            IsNew     INTEGER NOT NULL,
-            PRIMARY KEY (Uid, GachaType, Position, GachaTs)
-        );
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_Id ON ArknightsGachaItem (Id);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_RankType ON ArknightsGachaItem (RankType);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_GachaType ON ArknightsGachaItem (GachaType);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_Name ON ArknightsGachaItem (Name);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_Uid_GachaType_Cursor ON ArknightsGachaItem (Uid, GachaType, GachaTs, Position);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaItem_Uid_Cursor ON ArknightsGachaItem (Uid, GachaTs, Position, Id);
+        ALTER TABLE StarRailApocalypticShadowInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
+        ALTER TABLE StarRailApocalypticShadowInfo ADD COLUMN TierceBossIcon TEXT;
+        ALTER TABLE StarRailPureFictionInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
+        ALTER TABLE StarRailForgottenHallInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
 
         PRAGMA USER_VERSION = 19;
         COMMIT TRANSACTION;
@@ -1062,16 +1051,9 @@ internal static class DatabaseService
     private const string Sql_v20 = """
         BEGIN TRANSACTION;
 
-        CREATE TABLE IF NOT EXISTS ArknightsGachaInfo
-        (
-            CharId   TEXT    NOT NULL PRIMARY KEY,
-            Name     TEXT    NOT NULL,
-            Icon     TEXT    NOT NULL,
-            Rarity   INTEGER NOT NULL,
-            Priority INTEGER NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaInfo_Name_Rarity_Priority ON ArknightsGachaInfo (Name, Rarity, Priority);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaInfo_CharId ON ArknightsGachaInfo (CharId);
+        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HasHard INTEGER DEFAULT 0 NOT NULL;
+        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HardTotalScore INTEGER DEFAULT 0 NOT NULL;
+        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HardTotalStar INTEGER DEFAULT 0 NOT NULL;
 
         PRAGMA USER_VERSION = 20;
         COMMIT TRANSACTION;
@@ -1080,120 +1062,7 @@ internal static class DatabaseService
     private const string Sql_v21 = """
         BEGIN TRANSACTION;
 
-        DROP TABLE IF EXISTS ArknightsGachaItem;
-        DROP TABLE IF EXISTS ArknightsGachaCategory;
-
-        CREATE TABLE IF NOT EXISTS ArknightsGachaRecord
-        (
-            GameBiz      TEXT    NOT NULL DEFAULT 'arknights_cn',
-            Uid          INTEGER NOT NULL,
-            CategoryId   TEXT,
-            CategoryName TEXT,
-            PoolName     TEXT,
-            CharName     TEXT    NOT NULL,
-            Rarity       INTEGER NOT NULL,
-            IsNew        INTEGER,
-            Position     INTEGER NOT NULL,
-            GachaTs      INTEGER NOT NULL,
-            Lang         TEXT,
-            UNIQUE (GameBiz, Uid, Position, GachaTs, CharName)
-        );
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_GameBiz_Uid_Cursor ON ArknightsGachaRecord (GameBiz, Uid, GachaTs, Position, CharName);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_CharName ON ArknightsGachaRecord (CharName);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_PoolName_GachaTs ON ArknightsGachaRecord (PoolName, GachaTs);
-
-        CREATE TABLE IF NOT EXISTS ArknightsGachaPool
-        (
-            GachaPoolId   TEXT    NOT NULL PRIMARY KEY,
-            GachaPoolName TEXT    NOT NULL,
-            OpenTime      INTEGER NOT NULL,
-            EndTime       INTEGER NOT NULL,
-            GachaRuleType INTEGER,
-            GuaranteeName TEXT
-        );
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaPool_Name_Time ON ArknightsGachaPool (GachaPoolName, OpenTime, EndTime);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaPool_RuleType ON ArknightsGachaPool (GachaRuleType);
-
-        PRAGMA USER_VERSION = 21;
-        COMMIT TRANSACTION;
-        """;
-
-    private const string Sql_v22 = """
-        BEGIN TRANSACTION;
-
-        CREATE TABLE IF NOT EXISTS ArknightsGachaRecord_v22
-        (
-            GameBiz      TEXT    NOT NULL DEFAULT 'arknights_cn',
-            Uid          INTEGER NOT NULL,
-            CategoryId   TEXT,
-            CategoryName TEXT,
-            PoolName     TEXT,
-            CharName     TEXT    NOT NULL,
-            Rarity       INTEGER NOT NULL,
-            IsNew        INTEGER,
-            Position     INTEGER NOT NULL,
-            GachaTs      INTEGER NOT NULL,
-            Lang         TEXT,
-            UNIQUE (GameBiz, Uid, Position, GachaTs, CharName)
-        );
-
-        INSERT OR IGNORE INTO ArknightsGachaRecord_v22
-            (GameBiz, Uid, CategoryId, CategoryName, PoolName, CharName, Rarity, IsNew, Position, GachaTs, Lang)
-        SELECT
-            'arknights_cn', Uid, CategoryId, CategoryName, PoolName, CharName, Rarity, IsNew, Position, GachaTs, Lang
-        FROM ArknightsGachaRecord;
-
-        DROP TABLE ArknightsGachaRecord;
-        ALTER TABLE ArknightsGachaRecord_v22 RENAME TO ArknightsGachaRecord;
-
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_GameBiz_Uid_Cursor ON ArknightsGachaRecord (GameBiz, Uid, GachaTs, Position, CharName);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_CharName ON ArknightsGachaRecord (CharName);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_PoolName_GachaTs ON ArknightsGachaRecord (PoolName, GachaTs);
-
-        PRAGMA USER_VERSION = 22;
-        COMMIT TRANSACTION;
-        """;
-
-    private const string Sql_v23 = """
-        BEGIN TRANSACTION;
-
-        ALTER TABLE ArknightsGachaRecord ADD COLUMN GachaPoolId TEXT;
-        ALTER TABLE ArknightsGachaRecord ADD COLUMN ItemId TEXT;
-        ALTER TABLE ArknightsGachaRecord ADD COLUMN ItemType TEXT;
-        ALTER TABLE ArknightsGachaRecord ADD COLUMN SeqId TEXT;
-        CREATE UNIQUE INDEX IF NOT EXISTS UX_ArknightsGachaRecord_GameBiz_Uid_Category_Pool_SeqId ON ArknightsGachaRecord (GameBiz, Uid, COALESCE(CategoryId, ''), COALESCE(GachaPoolId, ''), SeqId) WHERE SeqId IS NOT NULL AND SeqId <> '';
-
-        PRAGMA USER_VERSION = 23;
-        COMMIT TRANSACTION;
-        """;
-
-    private const string Sql_v24 = """
-        BEGIN TRANSACTION;
-
-        ALTER TABLE StarRailApocalypticShadowInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
-        ALTER TABLE StarRailApocalypticShadowInfo ADD COLUMN TierceBossIcon TEXT;
-        ALTER TABLE StarRailPureFictionInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
-        ALTER TABLE StarRailForgottenHallInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
-
-        PRAGMA USER_VERSION = 24;
-        COMMIT TRANSACTION;
-        """;
-
-    private const string Sql_v25 = """
-        BEGIN TRANSACTION;
-
-        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HasHard INTEGER DEFAULT 0 NOT NULL;
-        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HardTotalScore INTEGER DEFAULT 0 NOT NULL;
-        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HardTotalStar INTEGER DEFAULT 0 NOT NULL;
-
-        PRAGMA USER_VERSION = 25;
-        COMMIT TRANSACTION;
-        """;
-
-    private const string Sql_v26 = """
-        BEGIN TRANSACTION;
-
-        UPDATE PlayTimeItem SET GameBiz = REPLACE(GameBiz, '_bilibili', '_cn') WHERE GameBiz LIKE '%_bilibili';
+        UPDATE PlayTimeItem SET GameBiz = REPLACE(GameBiz, '_bilibili', '_cn') WHERE GameBiz IN ('hk4e_bilibili', 'hkrpg_bilibili', 'nap_bilibili');
 
         CREATE TABLE IF NOT EXISTS PlayTimeStats
         (
@@ -1207,7 +1076,201 @@ internal static class DatabaseService
         );
         CREATE UNIQUE INDEX IF NOT EXISTS IX_PlayTimeStats_GameBiz_StartTime_Pid ON PlayTimeStats (GameBiz, StartTime, Pid);
 
-        PRAGMA USER_VERSION = 26;
+        PRAGMA USER_VERSION = 21;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v22 = """
+        BEGIN TRANSACTION;
+
+        DROP TABLE IF EXISTS Setting_dg_tmp;
+        CREATE TABLE Setting_dg_tmp
+        (
+            Key    TEXT NOT NULL,
+            GameId TEXT NOT NULL DEFAULT '',
+            Value  TEXT NULL,
+            PRIMARY KEY (Key, GameId)
+        );
+
+        CREATE TEMP TABLE GameBizSplit_tmp
+        (
+            Suffix TEXT NOT NULL PRIMARY KEY,
+            GameId TEXT NOT NULL
+        );
+        INSERT INTO GameBizSplit_tmp (Suffix, GameId) VALUES
+            ('_hk4e_cn',       'hk4e_cn-1Z8W5NHUQb'),
+            ('_hk4e_global',   'hk4e_global-gopR6Cufr3'),
+            ('_hk4e_bilibili', 'hk4e_bilibili-T2S0Gz4Dr2'),
+            ('_hkrpg_cn',      'hkrpg_cn-64kMb5iAWu'),
+            ('_hkrpg_global',  'hkrpg_global-4ziysqXOQ8'),
+            ('_hkrpg_bilibili','hkrpg_bilibili-EdtUqXfCHh'),
+            ('_nap_cn',        'nap_cn-x6znKlJ0xK'),
+            ('_nap_global',    'nap_global-U5hbdsT9W7'),
+            ('_nap_bilibili',  'nap_bilibili-HXAFlmYa17'),
+            ('_bh3_cn',        'bh3_cn-osvnlOc0S8'),
+            ('_bh3_global',    'bh3_global-5TIVvvcwtM'),
+            ('_bh3_jp',        'bh3_global-g0mMIvshDb'),
+            ('_bh3_kr',        'bh3_global-uxB4MC7nzC'),
+            ('_bh3_os',        'bh3_global-bxPTXSET5t'),
+            ('_bh3_asia',      'bh3_global-wkE5P5WsIf'),
+            ('_bh3_overseas',  'bh3_global-bxPTXSET5t'),
+            ('_bh3_tw',        'bh3_global-wkE5P5WsIf'),
+            ('_hyg_cn',        'hyg_cn-ERYDdvf0w8'),
+            ('_hyg_global',    'hyg_global-viiywh5G2H'),
+            ('_abc_cn',        'abc_cn-m8TGERqknS'),
+            ('_abc_global',    'abc_global-yneO4yGc4x'),
+            ('_hk4e',          'hk4e'),
+            ('_hkrpg',         'hkrpg'),
+            ('_nap',           'nap'),
+            ('_bh3',           'bh3');
+
+        CREATE TEMP TABLE KeyRename_tmp
+        (
+            Old TEXT NOT NULL PRIMARY KEY,
+            New TEXT NOT NULL
+        );
+        INSERT INTO KeyRename_tmp (Old, New) VALUES
+            ('bg',                           'Bg'),
+            ('custom_bg',                    'CustomBg'),
+            ('enable_third_party_tool',      'EnableThirdPartyTool'),
+            ('third_party_tool_path',        'ThirdPartyToolPath'),
+            ('start_argument',               'StartArgument'),
+            ('external_screenshot_folder',   'ExternalScreenshotFolder'),
+            ('enable_dx12',                  'EnableDX12'),
+            ('last_gacha_uid',               'LastGachaUid'),
+            ('display_gacha_banners',        'DisplayGachaBanners');
+
+        INSERT OR REPLACE INTO Setting_dg_tmp (Key, GameId, Value)
+        SELECT CASE
+            WHEN sp.Suffix IS NULL THEN s.Key ELSE substr(s.Key, 1, length(s.Key) - length(sp.Suffix)) END,
+            IFNULL(sp.GameId, ''),
+            s.Value
+        FROM Setting AS s
+        LEFT JOIN GameBizSplit_tmp AS sp
+               ON substr(s.Key, -length(sp.Suffix)) = sp.Suffix
+              AND substr(s.Key, 1, length(s.Key) - length(sp.Suffix)) IN (SELECT Old FROM KeyRename_tmp)
+        WHERE sp.Suffix IS NOT NULL
+           OR s.Key IN (SELECT Old FROM KeyRename_tmp);
+
+        UPDATE Setting_dg_tmp
+        SET Key = (SELECT New FROM KeyRename_tmp WHERE Old = Key)
+        WHERE Key IN (SELECT Old FROM KeyRename_tmp);
+
+        INSERT OR REPLACE INTO Setting_dg_tmp (Key, GameId, Value)
+        SELECT Key, '', Value
+        FROM Setting
+        WHERE Key GLOB '[A-Z]*';
+
+        DROP TABLE GameBizSplit_tmp;
+        DROP TABLE KeyRename_tmp;
+        DROP TABLE IF EXISTS Setting;
+        ALTER TABLE Setting_dg_tmp RENAME TO Setting;
+
+        PRAGMA USER_VERSION = 22;
+        COMMIT TRANSACTION;
+        """;
+    private const string Sql_v23 = """
+        BEGIN TRANSACTION;
+
+        CREATE TABLE IF NOT EXISTS CacheEntry
+        (
+            Key        TEXT    NOT NULL PRIMARY KEY,
+            Value      BLOB    NULL,
+            ExpireTime INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS IX_CacheEntry_ExpireTime ON CacheEntry (ExpireTime);
+
+        CREATE TABLE IF NOT EXISTS GameEntry
+        (
+            GameId      TEXT    NOT NULL PRIMARY KEY,
+            GameBiz     TEXT    NOT NULL,
+            LauncherId  TEXT    NOT NULL,
+            InstallPath TEXT    NULL,
+            Removable   INTEGER NOT NULL,
+            IsPinned    INTEGER NOT NULL,
+            PinnedOrder INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS IX_GameEntry_LauncherId ON GameEntry (LauncherId);
+        CREATE INDEX IF NOT EXISTS IX_GameEntry_IsPinned ON GameEntry (IsPinned);
+
+        CREATE TABLE IF NOT EXISTS PassportUserInfo
+        (
+            Region     INTEGER NOT NULL,
+            Aid        INTEGER NOT NULL,
+            Mid        TEXT    NOT NULL,
+            Stoken     BLOB    NOT NULL,
+            SecretType INTEGER NOT NULL,
+            Nickname   TEXT    NULL,
+            AvatarUrl  TEXT    NULL,
+            Pendant    TEXT    NULL,
+            PRIMARY KEY (Region, Aid)
+        );
+
+        PRAGMA USER_VERSION = 23;
+        COMMIT TRANSACTION;
+        """;
+    private const string Sql_v24 = """
+        BEGIN TRANSACTION;
+
+        DELETE FROM GameRecordUser WHERE TRUE;
+        DELETE FROM GameRecordRole WHERE TRUE;
+        ALTER TABLE GameRecordRole ADD COLUMN Aid INTEGER NOT NULL DEFAULT 0;
+
+        PRAGMA USER_VERSION = 24;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v25 = """
+        BEGIN TRANSACTION;
+
+        CREATE TABLE IF NOT EXISTS ArknightsGachaInfo
+        (
+            CharId   TEXT    NOT NULL PRIMARY KEY,
+            Name     TEXT    NOT NULL,
+            Icon     TEXT    NOT NULL,
+            Rarity   INTEGER NOT NULL,
+            Priority INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaInfo_Name_Rarity_Priority ON ArknightsGachaInfo (Name, Rarity, Priority);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaInfo_CharId ON ArknightsGachaInfo (CharId);
+
+        CREATE TABLE IF NOT EXISTS ArknightsGachaRecord
+        (
+            GameBiz      TEXT    NOT NULL DEFAULT 'arknights_cn',
+            Uid          INTEGER NOT NULL,
+            CategoryId   TEXT,
+            CategoryName TEXT,
+            PoolName     TEXT,
+            GachaPoolId  TEXT,
+            ItemId       TEXT,
+            ItemType     TEXT,
+            CharName     TEXT    NOT NULL,
+            Rarity       INTEGER NOT NULL,
+            IsNew        INTEGER,
+            Position     INTEGER NOT NULL,
+            GachaTs      INTEGER NOT NULL,
+            SeqId        TEXT,
+            Lang         TEXT,
+            UNIQUE (GameBiz, Uid, Position, GachaTs, CharName)
+        );
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_GameBiz_Uid_Cursor ON ArknightsGachaRecord (GameBiz, Uid, GachaTs, Position, CharName);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_CharName ON ArknightsGachaRecord (CharName);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_PoolName_GachaTs ON ArknightsGachaRecord (PoolName, GachaTs);
+        CREATE UNIQUE INDEX IF NOT EXISTS UX_ArknightsGachaRecord_GameBiz_Uid_Category_Pool_SeqId ON ArknightsGachaRecord (GameBiz, Uid, COALESCE(CategoryId, ''), COALESCE(GachaPoolId, ''), SeqId) WHERE SeqId IS NOT NULL AND SeqId <> '';
+
+        CREATE TABLE IF NOT EXISTS ArknightsGachaPool
+        (
+            GachaPoolId   TEXT    NOT NULL PRIMARY KEY,
+            GachaPoolName TEXT    NOT NULL,
+            OpenTime      INTEGER NOT NULL,
+            EndTime       INTEGER NOT NULL,
+            GachaRuleType INTEGER,
+            GuaranteeName TEXT
+        );
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaPool_Name_Time ON ArknightsGachaPool (GachaPoolName, OpenTime, EndTime);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaPool_RuleType ON ArknightsGachaPool (GachaRuleType);
+
+        PRAGMA USER_VERSION = 25;
         COMMIT TRANSACTION;
         """;
 

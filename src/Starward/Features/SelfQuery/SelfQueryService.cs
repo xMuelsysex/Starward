@@ -61,7 +61,7 @@ internal class SelfQueryService
         _selfQueryClient.EnsureInitialized();
         if (_selfQueryClient.UserInfo?.GameBiz.ToGame() != gameBiz.ToGame())
         {
-            throw new InvalidOperationException($"SelfQuery is not initialized for {gameBiz}.");
+            throw new InvalidOperationException("Not initialized.");
         }
     }
 
@@ -81,7 +81,7 @@ internal class SelfQueryService
         _selfQueryClient.EnsureInitialized();
         if (_selfQueryClient.UserInfo?.GameBiz.ToGame() != gameBiz.ToGame())
         {
-            throw new InvalidOperationException($"SelfQuery is not initialized for {gameBiz}.");
+            throw new InvalidOperationException("Not initialized.");
         }
     }
 

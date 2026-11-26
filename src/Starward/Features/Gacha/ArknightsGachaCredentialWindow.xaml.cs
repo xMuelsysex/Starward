@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.Web.WebView2.Core;
 using Starward.Core;
 using Starward.Core.Gacha.Arknights;
-using Starward.Frameworks;
+using Starward.Features;
 using Starward.Language;
 using System;
 using System.Text.Json.Nodes;
@@ -15,7 +15,7 @@ using System.Web;
 
 namespace Starward.Features.Gacha;
 
-public sealed partial class ArknightsGachaCredentialWindow : WindowEx
+public sealed partial class ArknightsGachaCredentialWindow : WindowBase
 {
 
     private const string AccountCenterUrl = "https://ak.hypergryph.com/user/headhunting";

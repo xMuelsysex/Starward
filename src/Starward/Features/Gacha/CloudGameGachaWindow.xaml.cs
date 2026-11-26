@@ -1,9 +1,6 @@
-// 文件说明：CloudGameGachaWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.Messaging;
+﻿using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Xaml;
 using Starward.Core;
-using Starward.Frameworks;
 using System;
 using System.Text.Json.Nodes;
 using System.Web;
@@ -11,7 +8,7 @@ using System.Web;
 
 namespace Starward.Features.Gacha;
 
-public sealed partial class CloudGameGachaWindow : WindowEx
+public sealed partial class CloudGameGachaWindow : WindowBase
 {
 
 

@@ -1,6 +1,4 @@
-// 文件说明：GameBannerAndPost XAML 控件的代码后置，负责交互事件和绑定状态。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
@@ -11,8 +9,8 @@ using Microsoft.UI.Xaml.Media;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Core.Hypergryph;
-using Starward.Features.HoYoPlay;
 using Starward.Features.ViewHost;
+using Starward.GameInstall;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;

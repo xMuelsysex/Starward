@@ -17,7 +17,7 @@ namespace Starward.Controls;
 public sealed partial class CachedImage : ImageEx
 {
 
-
+    // todo 优化缩略图大小
 
     public bool IsThumbnail
     {
@@ -77,9 +77,29 @@ public sealed partial class CachedImage : ImageEx
                 {
                     throw new FileNotFoundException(imageUri.ToString());
                 }
+                string remoteUrl = imageUri.ToString();
                 var bitmap = new BitmapImage(new Uri(file));
-                bitmap.ImageOpened += BitmapImage_ImageOpened;
-                bitmap.ImageFailed += BitmapImage_ImageFailed;
+                RoutedEventHandler? onOpened = null;
+                ExceptionRoutedEventHandler? onFailed = null;
+                onOpened = (sender, _) =>
+                {
+                    if (sender is BitmapImage image)
+                    {
+                        image.ImageOpened -= onOpened;
+                        image.ImageFailed -= onFailed;
+                    }
+                };
+                onFailed = (sender, _) =>
+                {
+                    if (sender is BitmapImage image)
+                    {
+                        image.ImageOpened -= onOpened;
+                        image.ImageFailed -= onFailed;
+                    }
+                    FileCache.DeleteCacheFile(remoteUrl);
+                };
+                bitmap.ImageOpened += onOpened;
+                bitmap.ImageFailed += onFailed;
                 return bitmap;
             }
         }
@@ -93,29 +113,8 @@ public sealed partial class CachedImage : ImageEx
         }
         catch (Exception)
         {
+            FileCache.DeleteCacheFile(imageUri.ToString());
             throw;
-        }
-    }
-
-
-
-    private void BitmapImage_ImageOpened(object sender, RoutedEventArgs e)
-    {
-        if (sender is BitmapImage image)
-        {
-            image.ImageOpened -= BitmapImage_ImageOpened;
-            image.ImageFailed -= BitmapImage_ImageFailed;
-        }
-    }
-
-
-    private void BitmapImage_ImageFailed(object sender, ExceptionRoutedEventArgs e)
-    {
-        if (sender is BitmapImage image)
-        {
-            image.ImageOpened -= BitmapImage_ImageOpened;
-            image.ImageFailed -= BitmapImage_ImageFailed;
-            FileCache.DeleteCacheFile(image.UriSource.ToString());
         }
     }
 

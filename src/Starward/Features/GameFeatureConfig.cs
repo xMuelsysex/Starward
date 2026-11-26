@@ -1,11 +1,8 @@
-// 文件说明：GameFeatureConfig 配置模型，描述当前功能或外部服务的配置项。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Starward.Core;
+﻿using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.Gacha;
 using Starward.Features.GameLauncher;
 using Starward.Features.GameRecord;
-using Starward.Features.GameSetting;
 using Starward.Features.Screenshot;
 using Starward.Features.SelfQuery;
 using Starward.Features.Shade;
@@ -16,7 +13,6 @@ namespace Starward.Features;
 
 internal partial class GameFeatureConfig
 {
-
 
     private GameFeatureConfig()
     {
@@ -29,30 +25,15 @@ internal partial class GameFeatureConfig
     /// </summary>
     public List<string> SupportedPages { get; init; } = [];
 
-
     /// <summary>
     /// 游戏内通知内容
     /// </summary>
     public bool InGameNoticesWindow { get; init; }
 
-
-    /// <summary>
-    /// 支持硬链接
-    /// </summary>
-    public bool SupportHardLink { get; init; }
-
-
     /// <summary>
     /// 支持云游戏
     /// </summary>
     public bool SupportCloudGame { get; init; }
-
-
-    /// <summary>
-    /// 支持游戏账号切换
-    /// </summary>
-    public bool SupportGameAccountSwitcher { get; init; }
-
 
     /// <summary>
     /// 支持实时便笺
@@ -60,63 +41,66 @@ internal partial class GameFeatureConfig
     public bool SupportDailyNote { get; init; }
 
 
-
-    public static GameFeatureConfig FromGameId(GameId? gameId)
+    public static GameFeatureConfig FromGameBiz(GameBiz gameBiz)
     {
-        if (!GameId.IsSupportedHoYoPlayGameId(gameId))
-        {
-            return None;
-        }
-        return FromGameBiz(gameId!.GameBiz);
+        return FromGameId(GameId.FromAnyGameBiz(gameBiz));
     }
 
 
-    public static GameFeatureConfig FromGameBiz(GameBiz? gameBiz)
+    public static GameFeatureConfig FromGameId(GameId? gameId)
     {
-        if (gameBiz is null)
+        if (gameId is null)
         {
             return None;
         }
-        GameFeatureConfig config = gameBiz.Value.IsLocalOnly()
-            ? new() { SupportedPages = [nameof(GameLauncherPage)] }
-            : gameBiz.Value.Value switch
+        GameFeatureConfig config;
+        if (gameId.GameBiz.IsHypergryph())
         {
-            GameBiz.bh3_cn => bh3_cn,
-            GameBiz.bh3_global => bh3_global,
-            GameBiz.hk4e_cn => hk4e_cn,
-            GameBiz.hk4e_global => hk4e_global,
-            GameBiz.hk4e_bilibili => hk4e_bilibili,
-            GameBiz.hkrpg_cn => hkrpg_cn,
-            GameBiz.hkrpg_global => hkrpg_global,
-            GameBiz.hkrpg_bilibili => hkrpg_bilibili,
-            GameBiz.nap_cn => nap_cn,
-            GameBiz.nap_global => nap_global,
-            GameBiz.nap_bilibili => nap_bilibili,
-            GameBiz.arknights_cn => arknights_cn,
-            GameBiz.arknights_global => arknights_global,
-            GameBiz.arknights_bilibili => arknights_bilibili,
-            GameBiz.endfield_cn => endfield_cn,
-            GameBiz.endfield_global => endfield_global,
-            GameBiz.endfield_bilibili => endfield_bilibili,
-            _ => gameBiz.Value.IsKnown() ? Default : None,
-        };
-        if (ShadeSettings.Current.Supports(gameBiz.Value) && !config.SupportedPages.Contains(nameof(ShadePage)))
+            config = gameId.GameBiz.Value switch
+            {
+                GameBiz.arknights_cn => arknights_cn,
+                GameBiz.arknights_global => arknights_global,
+                GameBiz.arknights_bilibili => arknights_bilibili,
+                GameBiz.endfield_cn => endfield_cn,
+                GameBiz.endfield_global => endfield_global,
+                GameBiz.endfield_bilibili => endfield_bilibili,
+                _ => None,
+            };
+        }
+        else if (GameId.IsSupportedHoYoPlayGameId(gameId))
+        {
+            config = gameId.Id switch
+            {
+                GameId.bh3_cn => bh3_cn,
+                GameId.bh3_glb or GameId.bh3_jp or GameId.bh3_kr or GameId.bh3_os or GameId.bh3_asia => bh3_global,
+                GameId.hk4e_cn => hk4e_cn,
+                GameId.hk4e_global => hk4e_global,
+                GameId.hk4e_bili => hk4e_bilibili,
+                GameId.hkrpg_cn => hkrpg_cn,
+                GameId.hkrpg_global => hkrpg_global,
+                GameId.hkrpg_bili => hkrpg_bilibili,
+                GameId.nap_cn => nap_cn,
+                GameId.nap_global => nap_global,
+                GameId.nap_bili => nap_bilibili,
+                _ => Default,
+            };
+        }
+        else
+        {
+            return None;
+        }
+        if (ShadeSettings.Current.Supports(gameId.GameBiz.Value) && !config.SupportedPages.Contains(nameof(ShadePage)))
         {
             return new()
             {
                 SupportedPages = [.. config.SupportedPages, nameof(ShadePage)],
                 InGameNoticesWindow = config.InGameNoticesWindow,
-                SupportHardLink = config.SupportHardLink,
                 SupportCloudGame = config.SupportCloudGame,
-                SupportGameAccountSwitcher = config.SupportGameAccountSwitcher,
                 SupportDailyNote = config.SupportDailyNote,
             };
         }
         return config;
     }
-
-
-
 
 
     private static readonly GameFeatureConfig None = new();
@@ -128,33 +112,13 @@ internal partial class GameFeatureConfig
     };
 
 
-    private static readonly GameFeatureConfig arknights_cn = new()
-    {
-        SupportedPages =
-        [
-            nameof(GameLauncherPage),
-            nameof(GameSettingPage),
-            nameof(ScreenshotPage),
-            nameof(GachaLogPage),
-            nameof(SklandPage),
-        ],
-    };
+    private static readonly GameFeatureConfig arknights_cn = CreateHypergryphSklandConfig();
 
 
     private static readonly GameFeatureConfig arknights_global = CreateHypergryphGachaConfig();
 
 
-    private static readonly GameFeatureConfig arknights_bilibili = new()
-    {
-        SupportedPages =
-        [
-            nameof(GameLauncherPage),
-            nameof(GameSettingPage),
-            nameof(ScreenshotPage),
-            nameof(GachaLogPage),
-            nameof(SklandPage),
-        ],
-    };
+    private static readonly GameFeatureConfig arknights_bilibili = CreateHypergryphSklandConfig();
 
 
     private static readonly GameFeatureConfig endfield_cn = CreateHypergryphSklandConfig();
@@ -173,7 +137,6 @@ internal partial class GameFeatureConfig
             SupportedPages =
             [
                 nameof(GameLauncherPage),
-                nameof(GameSettingPage),
                 nameof(ScreenshotPage),
                 nameof(GachaLogPage),
             ],
@@ -194,12 +157,10 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GameRecordPage),
         ],
         InGameNoticesWindow = true,
-        SupportGameAccountSwitcher = true,
         SupportDailyNote = true,
     };
 
@@ -209,7 +170,6 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GameRecordPage),
         ],
@@ -223,7 +183,6 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
             nameof(GameRecordPage),
@@ -231,9 +190,7 @@ internal partial class GameFeatureConfig
             nameof(GenshinBeyondGachaPage),
         ],
         InGameNoticesWindow = true,
-        SupportHardLink = true,
         SupportCloudGame = true,
-        SupportGameAccountSwitcher = true,
         SupportDailyNote = true,
     };
 
@@ -243,7 +200,6 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
             nameof(GameRecordPage),
@@ -251,9 +207,7 @@ internal partial class GameFeatureConfig
             nameof(GenshinBeyondGachaPage),
         ],
         InGameNoticesWindow = true,
-        SupportHardLink = true,
         SupportCloudGame = true,
-        SupportGameAccountSwitcher = true,
         SupportDailyNote = true,
     };
 
@@ -263,7 +217,6 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
             nameof(GameRecordPage),
@@ -271,7 +224,6 @@ internal partial class GameFeatureConfig
             nameof(GenshinBeyondGachaPage),
         ],
         InGameNoticesWindow = true,
-        SupportHardLink = true,
         SupportDailyNote = true,
     };
 
@@ -281,15 +233,12 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
             nameof(GameRecordPage),
             nameof(SelfQueryPage),
         ],
         InGameNoticesWindow = true,
-        SupportHardLink = true,
-        SupportGameAccountSwitcher = true,
         SupportDailyNote = true,
     };
 
@@ -299,15 +248,12 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
             nameof(GameRecordPage),
             nameof(SelfQueryPage),
         ],
         InGameNoticesWindow = true,
-        SupportHardLink = true,
-        SupportGameAccountSwitcher = true,
         SupportDailyNote = true,
     };
 
@@ -317,14 +263,12 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
             nameof(GameRecordPage),
             nameof(SelfQueryPage),
         ],
         InGameNoticesWindow = true,
-        SupportHardLink = true,
         SupportDailyNote = true,
     };
 
@@ -335,15 +279,12 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
             nameof(GameRecordPage),
             nameof(SelfQueryPage),
         ],
         InGameNoticesWindow = true,
-        SupportHardLink = true,
-        SupportGameAccountSwitcher = true,
         SupportDailyNote = true,
         SupportCloudGame = true,
     };
@@ -354,15 +295,12 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
             nameof(GameRecordPage),
             nameof(SelfQueryPage),
         ],
         InGameNoticesWindow = true,
-        SupportHardLink = true,
-        SupportGameAccountSwitcher = true,
         SupportDailyNote = true,
     };
 
@@ -372,14 +310,12 @@ internal partial class GameFeatureConfig
         SupportedPages =
         [
             nameof(GameLauncherPage),
-            nameof(GameSettingPage),
             nameof(ScreenshotPage),
             nameof(GachaLogPage),
             nameof(GameRecordPage),
             nameof(SelfQueryPage),
         ],
         InGameNoticesWindow = true,
-        SupportHardLink = true,
         SupportDailyNote = true,
     };
 

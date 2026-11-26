@@ -1,10 +1,7 @@
-// 文件说明：BackgroundViewPage 页面的代码后置，负责数据加载、事件处理和界面状态同步。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Collections.Concurrent;
@@ -86,7 +83,7 @@ public sealed partial class BackgroundViewPage : PageBase
             if (Directory.Exists(folder))
             {
                 string[] files = Directory.GetFiles(folder);
-                var result = files.Select(x => new BackgroundFileItem(x));
+                var result = files.Where(x => !x.EndsWith(".tmp")).Select(x => new BackgroundFileItem(x));
                 if (RadioMenuFlyoutItem_Filter_Image.IsChecked)
                 {
                     result = result.Where(x => !x.IsVideo);

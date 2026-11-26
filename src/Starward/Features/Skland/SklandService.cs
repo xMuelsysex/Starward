@@ -980,14 +980,15 @@ internal sealed record SklandLoginResult(
 
     private static SklandGameDataRecord CreateEndfieldRoomRecord(SklandEndfieldCard card, SklandEndfieldRoom room, int typeIndex, int index)
     {
-        var avatars = room.Characters
+        List<string?> avatars = room.Characters
             .Select(character => ReadEndfieldRoomCharacterAvatar(card, character))
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Take(3)
+            .Cast<string?>()
             .ToList();
         while (avatars.Count < 3)
         {
-            avatars.Add("");
+            avatars.Add(null);
         }
         string accent = room.Type switch
         {
@@ -1266,12 +1267,9 @@ internal sealed record SklandLoginResult(
                 current += max;
                 continue;
             }
-            double elapsed = Math.Max(0, now - manufacture.LastUpdateTime);
             double costTime = formula.CostPoint / manufacture.Speed;
-            double processed = (manufacture.CompleteWorkTime - manufacture.LastUpdateTime) / (costTime / manufacture.Speed);
-            double fractionalProcessed = processed - Math.Truncate(processed);
-            int additional = (int)Math.Max(0, (elapsed - fractionalProcessed * costTime) / costTime);
-            current += Math.Clamp(manufacture.Complete + additional + 1, 0, max);
+            int produced = max - (int)Math.Ceiling((manufacture.CompleteWorkTime - now) / costTime);
+            current += Math.Clamp(produced, manufacture.Complete, max);
         }
         return new() { Current = current, Total = total };
     }
@@ -1393,20 +1391,20 @@ public sealed class SklandGameDataRecord : ObservableObject
         string? secondaryValue = null,
         double progressValue = 0,
         double progressMaximum = 1,
-        List<string>? iconUrls = null,
+        IEnumerable<string?>? iconUrls = null,
         List<SklandGameDataRecord>? children = null,
         double cardWidth = 0)
     {
         Title = title;
         Detail = detail;
         Subtitle = subtitle ?? "";
-        IconUrl = iconUrl ?? "";
+        IconUrl = string.IsNullOrWhiteSpace(iconUrl) ? null : iconUrl;
         Accent = accent ?? "#C8F04A";
         Value = value ?? "";
         SecondaryValue = secondaryValue ?? "";
         ProgressValue = progressValue;
         ProgressMaximum = progressMaximum <= 0 ? 1 : progressMaximum;
-        IconUrls = iconUrls ?? [];
+        IconUrls = iconUrls?.Select(x => string.IsNullOrWhiteSpace(x) ? null : x).ToList() ?? [];
         Children = children ?? [];
         CardWidth = cardWidth;
     }
@@ -1417,7 +1415,7 @@ public sealed class SklandGameDataRecord : ObservableObject
 
     public string Subtitle { get; set; }
 
-    public string IconUrl { get; set; }
+    public string? IconUrl { get; set; }
 
     public string Accent { get; set; }
 
@@ -1429,7 +1427,7 @@ public sealed class SklandGameDataRecord : ObservableObject
 
     public double ProgressMaximum { get; set; } = 1;
 
-    public List<string> IconUrls { get; set; }
+    public List<string?> IconUrls { get; set; }
 
     public List<SklandGameDataRecord> Children { get; set; }
 
@@ -1502,7 +1500,7 @@ public sealed class SklandCharacterView : ObservableObject
         DefaultEquipInfo = defaultEquipInfo;
         CharId = character.CharId;
         Name = string.IsNullOrWhiteSpace(info?.Name) ? character.CharId : info!.Name;
-        AvatarUrl = string.IsNullOrWhiteSpace(character.SkinId) ? "" : $"https://web.hycdn.cn/arknights/game/assets/char_skin/avatar/{Uri.EscapeDataString(character.SkinId)}.png";
+        AvatarUrl = string.IsNullOrWhiteSpace(character.SkinId) ? null : $"https://web.hycdn.cn/arknights/game/assets/char_skin/avatar/{Uri.EscapeDataString(character.SkinId)}.png";
         Rarity = info?.Rarity is > 0 ? info.Rarity : character.Rarity;
         Profession = info?.Profession ?? "UNKNOWN";
         ProfessionText = Profession switch
@@ -1541,7 +1539,8 @@ public sealed class SklandCharacterView : ObservableObject
         EndfieldCharacter = character;
         CharId = character.CharData.Id ?? character.Id ?? "";
         Name = string.IsNullOrWhiteSpace(character.CharData.Name) ? CharId : character.CharData.Name!;
-        AvatarUrl = character.CharData.AvatarSquareUrl ?? character.CharData.AvatarRectangleUrl ?? character.CharData.IllustrationUrl ?? "";
+        string? avatarUrl = character.CharData.AvatarSquareUrl ?? character.CharData.AvatarRectangleUrl ?? character.CharData.IllustrationUrl;
+        AvatarUrl = string.IsNullOrWhiteSpace(avatarUrl) ? null : avatarUrl;
         Rarity = ParseRarity(character.CharData.Rarity.Value ?? character.CharData.Rarity.Key);
         Profession = character.CharData.Profession.Key ?? character.CharData.Profession.Value ?? "UNKNOWN";
         ProfessionText = character.CharData.Profession.Value ?? Profession;
@@ -1579,7 +1578,7 @@ public sealed class SklandCharacterView : ObservableObject
 
     public string Name { get; }
 
-    public string AvatarUrl { get; }
+    public string? AvatarUrl { get; }
 
     public int Rarity { get; }
 

@@ -6,7 +6,11 @@ using Starward.Setup.Services;
 
 if (args.Length > 0 && args[0] is "uninstall-clear")
 {
-    await UninstallService.ClearAsync(int.Parse(args[1]), args[2]);
+    if (args.Length < 3 || !int.TryParse(args[1], out int parentId) || string.IsNullOrWhiteSpace(args[2]))
+    {
+        return 1;
+    }
+    await UninstallService.ClearAsync(parentId, args[2]);
     return 0;
 }
 

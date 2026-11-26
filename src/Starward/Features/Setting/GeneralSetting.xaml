@@ -1,6 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<!-- 文件说明：GeneralSetting 设置页的 WinUI XAML 布局。 -->
-<!-- 注意：此注释仅用于帮助理解配置/界面，不改变程序行为。 -->
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <sf:PageBase x:Class="Starward.Features.Setting.GeneralSetting"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -8,7 +6,7 @@
              xmlns:lang="using:Starward.Language"
              xmlns:local="using:Starward.Features.Setting"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:sf="using:Starward.Frameworks"
+             xmlns:sf="using:Starward.Features"
              xmlns:sfv="using:Starward.Features.ViewHost"
              x:DefaultBindMode="OneWay"
              mc:Ignorable="d">
@@ -54,18 +52,6 @@
                              GroupName="CloseWindowOption"
                              Tag="{x:Bind sfv:MainWindowCloseOption.Exit}" />
             </StackPanel>
-
-            <ToggleSwitch Margin="0,12,0,0"
-                          IsOn="{x:Bind EnableGameAccountSwitcher, Mode=TwoWay}"
-                          OffContent="{x:Bind lang:Lang.SettingPage_RegistryBasedGameAccountSwitchingFeature}"
-                          OnContent="{x:Bind lang:Lang.SettingPage_RegistryBasedGameAccountSwitchingFeature}" />
-
-
-            <ToggleSwitch Margin="0,12,0,0"
-                          IsOn="{x:Bind DefaultDisableVideoBackgroundPlayback, Mode=TwoWay}"
-                          OffContent="{x:Bind lang:Lang.SettingPage_DefaultDisableVideoBackgroundPlayback}"
-                          OnContent="{x:Bind lang:Lang.SettingPage_DefaultDisableVideoBackgroundPlayback}" />
-
 
             <MenuFlyoutSeparator Margin="0,20,0,0" />
 

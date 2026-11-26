@@ -132,7 +132,7 @@ internal sealed class PlayTimeStatsService
     /// <returns></returns>
     public TimeSpan GetPlayTimeTotal(GameBiz biz)
     {
-        biz = biz.IsBilibili() ? $"{biz.Game}_cn" : biz;
+        biz = biz.IsHoYoPlayBilibili() ? $"{biz.Game}_cn" : biz;
         long total = 0;
         foreach (var session in GetPlayTimeInRange(biz, DateTimeOffset.FromUnixTimeMilliseconds(0), DateTimeOffset.Now))
         {
@@ -153,7 +153,7 @@ internal sealed class PlayTimeStatsService
     /// <returns></returns>
     public List<PlayTimeStats> GetPlayTimeInRange(GameBiz biz, DateTimeOffset start, DateTimeOffset end)
     {
-        biz = biz.IsBilibili() ? $"{biz.Game}_cn" : biz;
+        biz = biz.IsHoYoPlayBilibili() ? $"{biz.Game}_cn" : biz;
         List<PlayTimeStats> result = new();
         long ts_start = start.ToUnixTimeMilliseconds();
         long ts_end = end.ToUnixTimeMilliseconds();

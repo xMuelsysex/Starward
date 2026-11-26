@@ -1,5 +1,3 @@
-﻿// 文件说明：GamePackage HoYoPlay 元数据模型或客户端逻辑，描述游戏、资源、包体或启动器内容。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using System.Text.Json.Serialization;
 
 namespace Starward.Core.HoYoPlay;
@@ -45,6 +43,13 @@ public class GamePackageVersion
     /// </summary>
     [JsonPropertyName("patches")]
     public List<GamePackageResource> Patches { get; set; }
+
+
+    /// <summary>
+    /// 最低客户端版本，空字符串表示无限制
+    /// </summary>
+    [JsonPropertyName("required_client_version")]
+    public string? RequiredClientVersion { get; set; }
 
 }
 

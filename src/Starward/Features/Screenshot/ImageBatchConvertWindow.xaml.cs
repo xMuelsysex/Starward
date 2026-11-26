@@ -1,6 +1,4 @@
-// 文件说明：ImageBatchConvertWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Xaml;
@@ -12,7 +10,6 @@ using Starward.Codec.JpegXL.CMS;
 using Starward.Codec.JpegXL.CodeStream;
 using Starward.Codec.JpegXL.Encode;
 using Starward.Features.Codec;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -32,7 +29,7 @@ using Windows.System;
 namespace Starward.Features.Screenshot;
 
 [INotifyPropertyChanged]
-public sealed partial class ImageBatchConvertWindow : WindowEx
+public sealed partial class ImageBatchConvertWindow : WindowBase
 {
 
     private readonly ILogger<ImageBatchConvertWindow> _logger = AppConfig.GetLogger<ImageBatchConvertWindow>();
@@ -531,6 +528,39 @@ public sealed partial class ImageBatchConvertWindow : WindowEx
     }
 
 
+    private static async Task RunConverterProcessAsync(string fileName, string arguments, string toolName, string outputPath, CancellationToken cancellationToken)
+    {
+        using Process process = Process.Start(new ProcessStartInfo
+        {
+            FileName = fileName,
+            Arguments = arguments,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        }) ?? throw new NullReferenceException($"{toolName} process is null");
+        using CancellationTokenRegistration registration = cancellationToken.Register(() =>
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch { }
+        });
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        await process.WaitForExitAsync(cancellationToken);
+        await stdoutTask;
+        string error = await stderrTask;
+        if (process.ExitCode != 0 || !File.Exists(outputPath))
+        {
+            throw new Exception($"{toolName} failed: {error}");
+        }
+    }
+
+
     private async Task ConvertJpegPngToAvifJxlAsync(ImageConvertItem item, CancellationToken cancellationToken = default)
     {
         string outputPath = GetOutputPath(item);
@@ -541,42 +571,16 @@ public sealed partial class ImageBatchConvertWindow : WindowEx
         }
         if (_format == ".avif")
         {
-            Process? process = Process.Start(new ProcessStartInfo
-            {
-                FileName = _avifenc,
-                Arguments = $"""
-                      "{item.SourceFilePath}" "{outputPath}" -q {_quality} --cicp 1/13/1
-                      """,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            }) ?? throw new NullReferenceException("avifenc process is null");
-            await process.WaitForExitAsync(cancellationToken);
-            if (process.ExitCode != 0 || !File.Exists(outputPath))
-            {
-                string error = await process.StandardError.ReadToEndAsync();
-                throw new Exception($"avifenc failed: {error}");
-            }
+            await RunConverterProcessAsync(_avifenc, $"""
+                  "{item.SourceFilePath}" "{outputPath}" -q {_quality} --cicp 1/13/1
+                  """, "avifenc", outputPath, cancellationToken);
             item.OutputFilePath = outputPath;
         }
         if (_format == ".jxl")
         {
-            Process? process = Process.Start(new ProcessStartInfo
-            {
-                FileName = _cjxl,
-                Arguments = $"""
-                      "{item.SourceFilePath}" "{outputPath}" -q {_quality} --lossless_jpeg={(_quality == 100 ? 1 : 0)}
-                      """,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            }) ?? throw new NullReferenceException("cjxl process is null");
-            await process.WaitForExitAsync(cancellationToken);
-            if (process.ExitCode != 0 || !File.Exists(outputPath))
-            {
-                string error = await process.StandardError.ReadToEndAsync();
-                throw new Exception($"cjxl failed: {error}");
-            }
+            await RunConverterProcessAsync(_cjxl, $"""
+                  "{item.SourceFilePath}" "{outputPath}" -q {_quality} --lossless_jpeg={(_quality == 100 ? 1 : 0)}
+                  """, "cjxl", outputPath, cancellationToken);
             item.OutputFilePath = outputPath;
         }
     }
@@ -592,42 +596,16 @@ public sealed partial class ImageBatchConvertWindow : WindowEx
         }
         if (item.SourceExtension == ".avif")
         {
-            Process? process = Process.Start(new ProcessStartInfo
-            {
-                FileName = _avifdec,
-                Arguments = $"""
-                      "{item.SourceFilePath}" "{outputPath}" -q {_quality}
-                      """,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            }) ?? throw new NullReferenceException("avifdec process is null");
-            await process.WaitForExitAsync(cancellationToken);
-            if (process.ExitCode != 0 || !File.Exists(outputPath))
-            {
-                string error = await process.StandardError.ReadToEndAsync();
-                throw new Exception($"avifdec failed: {error}");
-            }
+            await RunConverterProcessAsync(_avifdec, $"""
+                  "{item.SourceFilePath}" "{outputPath}" -q {_quality}
+                  """, "avifdec", outputPath, cancellationToken);
             item.OutputFilePath = outputPath;
         }
         if (item.SourceExtension == ".jxl")
         {
-            Process? process = Process.Start(new ProcessStartInfo
-            {
-                FileName = _djxl,
-                Arguments = $"""
-                      "{item.SourceFilePath}" "{outputPath}" -q {_quality} -j
-                      """,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            }) ?? throw new NullReferenceException("djxl process is null");
-            await process.WaitForExitAsync(cancellationToken);
-            if (process.ExitCode != 0 || !File.Exists(outputPath))
-            {
-                string error = await process.StandardError.ReadToEndAsync();
-                throw new Exception($"djxl failed: {error}");
-            }
+            await RunConverterProcessAsync(_djxl, $"""
+                  "{item.SourceFilePath}" "{outputPath}" -q {_quality} -j
+                  """, "djxl", outputPath, cancellationToken);
             item.OutputFilePath = outputPath;
         }
     }
@@ -650,8 +628,16 @@ public sealed partial class ImageBatchConvertWindow : WindowEx
             _ => throw new NotSupportedException("Unsupported format"),
         };
         using var ms = new MemoryStream();
-        List<KeyValuePair<string, BitmapTypedValue>> options = [KeyValuePair.Create("ImageQuality", new BitmapTypedValue(_quality / 100f, PropertyType.Single)), KeyValuePair.Create("JpegYCrCbSubsampling", new BitmapTypedValue(3, PropertyType.UInt8))];
-        var encoder = await BitmapEncoder.CreateAsync(encoderId, ms.AsRandomAccessStream(), options).AsTask(cancellationToken);
+        BitmapEncoder encoder;
+        if (encoderId == BitmapEncoder.JpegEncoderId)
+        {
+            List<KeyValuePair<string, BitmapTypedValue>> options = [KeyValuePair.Create("ImageQuality", new BitmapTypedValue(_quality / 100f, PropertyType.Single)), KeyValuePair.Create("JpegYCrCbSubsampling", new BitmapTypedValue(3, PropertyType.UInt8))];
+            encoder = await BitmapEncoder.CreateAsync(encoderId, ms.AsRandomAccessStream(), options).AsTask(cancellationToken);
+        }
+        else
+        {
+            encoder = await BitmapEncoder.CreateAsync(encoderId, ms.AsRandomAccessStream()).AsTask(cancellationToken);
+        }
         encoder.SetSoftwareBitmap(await decoder.GetSoftwareBitmapAsync().AsTask(cancellationToken));
         await encoder.FlushAsync().AsTask(cancellationToken);
         using var fs_write = File.Create(outputPath);

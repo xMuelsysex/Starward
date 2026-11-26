@@ -1,8 +1,4 @@
-// 文件说明：GameBiz 源文件，属于 Starward.Core 项目的一部分。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using System.Collections.ObjectModel;
-
-namespace Starward.Core;
+﻿namespace Starward.Core;
 
 public record struct GameBiz
 {
@@ -39,9 +35,6 @@ public record struct GameBiz
     public const string hk4e_global = "hk4e_global";
     public const string hk4e_bilibili = "hk4e_bilibili";
 
-    //public const string clgm_cn = "clgm_cn";
-    //public const string clgm_global = "clgm_global";
-
 
     public const string hkrpg = "hkrpg";
     public const string hkrpg_cn = "hkrpg_cn";
@@ -55,6 +48,11 @@ public record struct GameBiz
     public const string nap_bilibili = "nap_bilibili";
 
 
+    public const string hyg = "hyg";
+    public const string hyg_cn = "hyg_cn";
+    public const string hyg_global = "hyg_global";
+
+
     public const string arknights = "arknights";
     public const string arknights_cn = "arknights_cn";
     public const string arknights_global = "arknights_global";
@@ -65,39 +63,6 @@ public record struct GameBiz
     public const string endfield_cn = "endfield_cn";
     public const string endfield_global = "endfield_global";
     public const string endfield_bilibili = "endfield_bilibili";
-
-
-    public const string None = "";
-
-
-
-    public static ReadOnlyCollection<GameBiz> AllGameBizs { get; private set; } = new List<GameBiz>
-    {
-        bh3_cn,
-        bh3_global,
-        //bh3_os,
-        //bh3_jp,
-        //bh3_kr,
-        //bh3_usa,
-        //bh3_asia,
-        //bh3_eur,
-        hk4e_cn,
-        hk4e_global,
-        hk4e_bilibili,
-        //clgm_cn,
-        //clgm_global,
-        hkrpg_cn,
-        hkrpg_global,
-        hkrpg_bilibili,
-        nap_cn,
-        nap_global,
-        nap_bilibili,
-        arknights_cn,
-        arknights_bilibili,
-        endfield_cn,
-        endfield_global,
-        endfield_bilibili,
-    }.AsReadOnly();
 
 
 
@@ -123,6 +88,12 @@ public record struct GameBiz
     public bool IsBetaServer() => GameSelectorCatalog.Current.FindLocalServer(this)?.Beta == true;
 
 
+    public bool IsHypergryph() => Game is arknights or endfield;
+
+
+    public bool IsHoYoPlayBilibili() => Value is hk4e_bilibili or hkrpg_bilibili or nap_bilibili;
+
+
     public bool IsKnown() => IsLocalOnly() || (Value switch
     {
         bh3_cn or bh3_global => true,
@@ -130,6 +101,7 @@ public record struct GameBiz
         //clgm_cn or clgm_global => true,
         hkrpg_cn or hkrpg_global or hkrpg_bilibili => true,
         nap_cn or nap_global or nap_bilibili => true,
+        hyg_cn or hyg_global => true,
         arknights_cn or arknights_global or arknights_bilibili => true,
         endfield_cn or endfield_global or endfield_bilibili => true,
         _ => false,

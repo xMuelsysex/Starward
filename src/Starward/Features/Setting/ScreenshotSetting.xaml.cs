@@ -1,17 +1,13 @@
-// 文件说明：ScreenshotSetting XAML 控件的代码后置，负责交互事件和绑定状态。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Display;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Starward.Codec.ICC;
 using Starward.Features.Codec;
 using Starward.Features.Screenshot;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.IO;
@@ -478,15 +474,6 @@ public sealed partial class ScreenshotSetting : PageBase
         {
             _logger.LogError(ex, "Failed to clear thumbnail cache");
             InAppToast.MainWindow?.Error(ex, Lang.ScreenshotSetting_ClearFailed);
-        }
-    }
-
-
-    private void TextBlock_IsTextTrimmedChanged(TextBlock sender, IsTextTrimmedChangedEventArgs args)
-    {
-        if (sender.FontSize > 12)
-        {
-            sender.FontSize -= 1;
         }
     }
 

@@ -1,6 +1,4 @@
-// 文件说明：GameId HoYoPlay 元数据模型或客户端逻辑，描述游戏、资源、包体或启动器内容。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Starward.Core.JsonConverter;
+﻿using Starward.Core.JsonConverter;
 using System.Text.Json.Serialization;
 
 namespace Starward.Core.HoYoPlay;
@@ -18,6 +16,18 @@ public class GameId : IEquatable<GameId>
     [JsonPropertyName("biz")]
     [JsonConverter(typeof(GameBizJsonConverter))]
     public GameBiz GameBiz { get; set; }
+
+
+
+    public GameId() { }
+
+
+    public GameId(string id, GameBiz gameBiz)
+    {
+        Id = id;
+        GameBiz = gameBiz;
+    }
+
 
 
     public static GameId? FromGameBiz(GameBiz gameBiz)
@@ -39,6 +49,8 @@ public class GameId : IEquatable<GameId>
             GameBiz.nap_cn => new GameId { Id = "x6znKlJ0xK", GameBiz = "nap_cn" },
             GameBiz.nap_global => new GameId { Id = "U5hbdsT9W7", GameBiz = "nap_global" },
             GameBiz.nap_bilibili => new GameId { Id = "HXAFlmYa17", GameBiz = "nap_bilibili" },
+            GameBiz.hyg_cn => new GameId { Id = hyg_cn, GameBiz = GameBiz.hyg_cn },
+            GameBiz.hyg_global => new GameId { Id = hyg_global, GameBiz = GameBiz.hyg_global },
             GameBiz.arknights_cn or GameBiz.arknights_global or GameBiz.arknights_bilibili => null,
             GameBiz.endfield_cn or GameBiz.endfield_global or GameBiz.endfield_bilibili => null,
             _ => null,
@@ -46,57 +58,51 @@ public class GameId : IEquatable<GameId>
     }
 
 
+    public static GameId? FromHypergryphGameBiz(GameBiz gameBiz)
+    {
+        return gameBiz.Value switch
+        {
+            GameBiz.arknights_cn => new GameId(arknights_cn, GameBiz.arknights_cn),
+            GameBiz.arknights_global => new GameId(arknights_global, GameBiz.arknights_global),
+            GameBiz.arknights_bilibili => new GameId(arknights_bilibili, GameBiz.arknights_bilibili),
+            GameBiz.endfield_cn => new GameId(endfield_cn, GameBiz.endfield_cn),
+            GameBiz.endfield_global => new GameId(endfield_global, GameBiz.endfield_global),
+            GameBiz.endfield_bilibili => new GameId(endfield_bilibili, GameBiz.endfield_bilibili),
+            _ => null,
+        };
+    }
+
+
+    public static GameId? FromAnyGameBiz(GameBiz gameBiz)
+    {
+        return FromGameBiz(gameBiz) ?? FromHypergryphGameBiz(gameBiz);
+    }
+
+
     public static bool IsSupportedHoYoPlayGameId(GameId? gameId)
     {
-        if (gameId is null)
+        if (gameId is null || string.IsNullOrWhiteSpace(gameId.Id))
         {
             return false;
         }
-        GameId? expected = FromGameBiz(gameId.GameBiz);
-        if (expected is null)
+        if (gameId.GameBiz.IsHypergryph() || gameId.GameBiz.IsLocalOnly())
         {
             return false;
         }
-        if (gameId.Id == expected.Id)
-        {
-            return true;
-        }
-        return gameId.GameBiz == GameBiz.bh3_global && IsBH3GlobalGameServerId(gameId.Id);
+        return !gameId.Id.StartsWith("hypergryph_", StringComparison.OrdinalIgnoreCase);
     }
 
 
-    public static GameId? NormalizeHoYoPlayGameId(GameId gameId)
+    public static GameId? NormalizeHoYoPlayGameId(GameId? gameId)
     {
-        if (IsSupportedHoYoPlayGameId(gameId))
-        {
-            return gameId;
-        }
-        return FromGameBiz(gameId.GameBiz);
+        return IsSupportedHoYoPlayGameId(gameId) ? gameId : null;
     }
 
 
-    public static bool IsBH3GlobalGameServerId(string id)
+    public override string ToString()
     {
-        return id switch
-        {
-            "g0mMIvshDb" or "uxB4MC7nzC" or "bxPTXSET5t" or "wkE5P5WsIf" => true,
-            _ => false,
-        };
+        return $"{GameBiz}-{Id}";
     }
-
-
-
-    public bool IsBilibiliServer()
-    {
-        return Id switch
-        {
-            "T2S0Gz4Dr2" => true,
-            "EdtUqXfCHh" => true,
-            "HXAFlmYa17" => true,
-            _ => false,
-        };
-    }
-
 
 
     public bool Equals(GameId? other)
@@ -124,6 +130,49 @@ public class GameId : IEquatable<GameId>
 
 
     public static bool operator !=(GameId? left, GameId? right) => !(left == right);
+
+
+
+    public const string bh3_cn = "osvnlOc0S8";
+    public const string bh3_glb = "5TIVvvcwtM";
+    public const string bh3_jp = "g0mMIvshDb";
+    public const string bh3_kr = "uxB4MC7nzC";
+    public const string bh3_os = "bxPTXSET5t";
+    public const string bh3_asia = "wkE5P5WsIf";
+
+    public const string hk4e_cn = "1Z8W5NHUQb";
+    public const string hk4e_global = "gopR6Cufr3";
+    public const string hk4e_bili = "T2S0Gz4Dr2";
+
+    public const string hkrpg_cn = "64kMb5iAWu";
+    public const string hkrpg_global = "4ziysqXOQ8";
+    public const string hkrpg_bili = "EdtUqXfCHh";
+
+    public const string nap_cn = "x6znKlJ0xK";
+    public const string nap_global = "U5hbdsT9W7";
+    public const string nap_bili = "HXAFlmYa17";
+
+    public const string hyg_cn = "ERYDdvf0w8";
+    public const string hyg_global = "viiywh5G2H";
+
+    public const string abc_cn = "m8TGERqknS";
+    public const string abc_global = "yneO4yGc4x";
+
+    public const string arknights_cn = "hypergryph_arknights_cn";
+    public const string arknights_global = "hypergryph_arknights_global";
+    public const string arknights_bilibili = "hypergryph_arknights_bilibili";
+
+    public const string endfield_cn = "hypergryph_endfield_cn";
+    public const string endfield_global = "hypergryph_endfield_global";
+    public const string endfield_bilibili = "hypergryph_endfield_bilibili";
+
+
+
+
+
+
+
+
 
 
 }

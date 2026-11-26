@@ -1,21 +1,15 @@
-// 文件说明：MainWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.Windows.AppLifecycle;
 using Starward.Features.Background;
-using Starward.Features.Database;
 using Starward.Features.GameLauncher;
 using Starward.Features.Overlay;
 using Starward.Features.Screenshot;
-using Starward.Frameworks;
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using Vanara.PInvoke;
 using Windows.Graphics;
 
@@ -23,7 +17,7 @@ using Windows.Graphics;
 namespace Starward.Features.ViewHost;
 
 [INotifyPropertyChanged]
-public sealed partial class MainWindow : WindowEx
+public sealed partial class MainWindow : WindowBase
 {
 
 
@@ -131,11 +125,6 @@ public sealed partial class MainWindow : WindowEx
             }
             if (option is MainWindowCloseOption.Exit)
             {
-                Close();
-                AppInstance.GetCurrent().UnregisterKey();
-                Task backupTask = Task.Run(DatabaseService.AutoBackupToAppDataLocal);
-                Task timeTask = Task.Delay(30000);
-                await Task.WhenAny(backupTask, timeTask);
                 App.Current.Exit();
             }
         }

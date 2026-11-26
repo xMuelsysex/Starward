@@ -9,8 +9,8 @@ using Microsoft.Web.WebView2.Core;
 using Starward.Core;
 using Starward.Core.Gacha.Arknights;
 using Starward.Core.Hypergryph;
+using Starward.Features;
 using Starward.Features.Gacha;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Text.Json.Nodes;
@@ -22,7 +22,7 @@ using Windows.System;
 
 namespace Starward.Features.GameLauncher;
 
-public sealed partial class ArknightsAnnouncementWindow : WindowEx
+public sealed partial class ArknightsAnnouncementWindow : WindowBase
 {
 
     private static readonly Uri ArknightsWindowsAnnouncementCenterUri = new("https://ak-webview.hypergryph.com/gameBulletin?target=Windows");

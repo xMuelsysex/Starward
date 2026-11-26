@@ -50,10 +50,10 @@ public class GenshinGachaClient : GachaLogClient
         if (match.Success)
         {
             gachaUrl = match.Groups[1].Value;
-            gachaUrl = Regex.Replace(gachaUrl, @"&gacha_type=\d", "");
-            gachaUrl = Regex.Replace(gachaUrl, @"&page=\d", "");
-            gachaUrl = Regex.Replace(gachaUrl, @"&size=\d", "");
-            gachaUrl = Regex.Replace(gachaUrl, @"&end_id=\d", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&gacha_type=\d+", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&page=\d+", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&size=\d+", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&end_id=\d+", "");
             if (!string.IsNullOrWhiteSpace(lang))
             {
                 gachaUrl = Regex.Replace(gachaUrl, @"&lang=[^&]+", $"&lang={LanguageUtil.FilterLanguage(lang)}");
@@ -68,7 +68,7 @@ public class GenshinGachaClient : GachaLogClient
 
     public override async Task<IEnumerable<GachaLogItem>> GetGachaLogAsync(string gachaUrl, long endId = 0, string? lang = null, IProgress<(IGachaType GachaType, int Page)>? progress = null, CancellationToken cancellationToken = default)
     {
-        return await GetGachaLogAsync<GenshinGachaItem>(gachaUrl, endId, lang, progress, cancellationToken);
+        return await GetGachaLogAsync<GenshinGachaItem>(gachaUrl, endId, lang, progress, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -76,7 +76,7 @@ public class GenshinGachaClient : GachaLogClient
 
     public override async Task<IEnumerable<GachaLogItem>> GetGachaLogAsync(string gachaUrl, IGachaType gachaType, long endId = 0, string? lang = null, IProgress<(IGachaType GachaType, int Page)>? progress = null, CancellationToken cancellationToken = default)
     {
-        return await GetGachaLogAsync<GenshinGachaItem>(gachaUrl, gachaType, endId, lang, progress, cancellationToken);
+        return await GetGachaLogAsync<GenshinGachaItem>(gachaUrl, gachaType, endId, lang, progress, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -85,7 +85,7 @@ public class GenshinGachaClient : GachaLogClient
     public override async Task<IEnumerable<GachaLogItem>> GetGachaLogAsync(string gachaUrl, GachaLogQuery query, CancellationToken cancellationToken = default)
     {
         string prefix = GetGachaUrlPrefix(gachaUrl);
-        return await GetGachaLogByQueryAsync<GenshinGachaItem>(prefix, query, cancellationToken);
+        return await GetGachaLogByQueryAsync<GenshinGachaItem>(prefix, query, cancellationToken).ConfigureAwait(false);
     }
 
 

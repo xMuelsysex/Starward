@@ -1,12 +1,9 @@
-// 文件说明：UIGF4GachaWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Collections.ObjectModel;
@@ -20,7 +17,7 @@ using Windows.System;
 namespace Starward.Features.Gacha.UIGF;
 
 [INotifyPropertyChanged]
-public sealed partial class UIGF4GachaWindow : WindowEx
+public sealed partial class UIGF4GachaWindow : WindowBase
 {
 
     private readonly ILogger<UIGF4GachaWindow> _logger = AppConfig.GetLogger<UIGF4GachaWindow>();

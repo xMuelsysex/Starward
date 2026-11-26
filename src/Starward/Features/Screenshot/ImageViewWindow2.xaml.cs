@@ -290,10 +290,10 @@ public sealed partial class ImageViewWindow2 : Window
                     DisplayAdvancedColorKind.HighDynamicRange => ColorPrimaries.BT709,
                     DisplayAdvancedColorKind.StandardDynamicRange => new ColorPrimaries
                     {
-                        Red = Unsafe.BitCast<Point, Vector2>(info.RedPrimary),
-                        Green = Unsafe.BitCast<Point, Vector2>(info.GreenPrimary),
-                        Blue = Unsafe.BitCast<Point, Vector2>(info.BluePrimary),
-                        White = Unsafe.BitCast<Point, Vector2>(info.WhitePoint),
+                        Red = new Vector2((float)info.RedPrimary.X, (float)info.RedPrimary.Y),
+                        Green = new Vector2((float)info.GreenPrimary.X, (float)info.GreenPrimary.Y),
+                        Blue = new Vector2((float)info.BluePrimary.X, (float)info.BluePrimary.Y),
+                        White = new Vector2((float)info.WhitePoint.X, (float)info.WhitePoint.Y),
                     },
                     _ => null!,
                 };
@@ -1368,7 +1368,7 @@ public sealed partial class ImageViewWindow2 : Window
 
             using var ms = new MemoryStream();
             string extension = Path.GetExtension(path).ToLowerInvariant();
-            bool writeColorProfile = AppConfig.EnableScreenshotColorManagement;
+            bool writeColorProfile = AppConfig.EnableScreenshotColorManagement || imageHdr;
             Task task = Path.GetExtension(path).ToLowerInvariant() switch
             {
                 ".png" => ImageSaver.SaveAsPngAsync(bitmap, ms, colorPrimaries, null, writeColorProfile),

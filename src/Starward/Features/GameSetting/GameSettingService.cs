@@ -1,6 +1,4 @@
-// 文件说明：GameSettingService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Microsoft.Win32;
+﻿using Microsoft.Win32;
 using Starward.Core;
 using System;
 using System.Text;
@@ -271,7 +269,7 @@ internal static class GameSettingService
             if (string.IsNullOrWhiteSpace(value))
             {
                 value = $$"""
-                    {"FPS":{{fps}},"EnableVSync":false,"RenderScale":1.0,"ResolutionQuality":3,"ShadowQuality":3,"LightQuality":3,"CharacterQuality":3,"EnvDetailQuality":3,"ReflectionQuality":3,"SFXQuality":3,"BloomQuality":3,"AAMode":1,"EnableMetalFXSU":false,"EnableHalfResTransparent":false,"EnableSelfShadow":1,"DlssQuality":0}
+                    {"FPS":{{fps}}}
                     """;
             }
             value += "\0";
@@ -341,7 +339,7 @@ internal static class GameSettingService
                 node?["scenePaperWhite"] = sceneLuminance;
                 node?["uiPaperWhite"] = uiLuminance;
             }
-            string value = $"{node?.ToJsonString() ?? ($$"""{"maxLuminosity":{{maxLuminance}},"scenePaperWhite":{{sceneLuminance}},"uiPaperWhite":{{uiLuminance}}""")}\0";
+            string value = $"{node?.ToJsonString() ?? ($$"""{"maxLuminosity":{{maxLuminance}},"scenePaperWhite":{{sceneLuminance}},"uiPaperWhite":{{uiLuminance}}}""")}\0";
             Registry.SetValue(key, GENERAL_DATA_h2389025596, Encoding.UTF8.GetBytes(value));
         }
     }

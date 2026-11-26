@@ -32,7 +32,15 @@ internal static class SetupApplicationService
     public static async Task CompleteInstallAsync(string folder, CancellationToken cancellation)
     {
         await File.WriteAllTextAsync(Path.Combine(folder, "StarwardInstallFolder"), folder, cancellation);
-        CreateShortcut(folder, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Starward.lnk"));
+        try
+        {
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            if (!string.IsNullOrWhiteSpace(desktop) && Directory.Exists(desktop))
+            {
+                CreateShortcut(folder, Path.Combine(desktop, "Starward.lnk"));
+            }
+        }
+        catch { }
         string programs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Starward");
         Directory.CreateDirectory(programs);
         CreateShortcut(folder, Path.Combine(programs, "Starward.lnk"));

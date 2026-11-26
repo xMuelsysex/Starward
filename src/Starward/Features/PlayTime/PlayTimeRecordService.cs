@@ -1,13 +1,11 @@
-// 文件说明：PlayTimeRecordService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Dapper;
+﻿using Dapper;
 using Microsoft.Extensions.Logging;
 using Microsoft.Windows.AppLifecycle;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.Database;
 using Starward.Features.GameLauncher;
-using Starward.Features.HoYoPlay;
+using Starward.GameInstall;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -37,13 +35,9 @@ internal class PlayTimeRecordService
     private static void EnsureHoYoPlayGame(GameId gameId)
     {
         ArgumentNullException.ThrowIfNull(gameId);
-        if (GameId.FromGameBiz(gameId.GameBiz) is null)
-        {
-            throw new NotSupportedException($"{gameId.GameBiz} is not a HoYoPlay game.");
-        }
         if (!GameId.IsSupportedHoYoPlayGameId(gameId))
         {
-            throw new InvalidOperationException($"HoYoPlay game id for {gameId.GameBiz} does not match the verified game id.");
+            throw new NotSupportedException($"{gameId.GameBiz} is not a HoYoPlay game.");
         }
     }
 
@@ -79,8 +73,8 @@ internal class PlayTimeRecordService
             {
                 return;
             }
-            biz = biz.IsBilibili() ? $"{biz.Game}_cn" : biz;
-            var instance = AppInstance.FindOrRegisterForKey($"playtime_{pid}");
+            biz = biz.IsHoYoPlayBilibili() ? $"{biz.Game}_cn" : biz;
+            var instance = AppInstance.FindOrRegisterForKey($"Starward.PlayTime.{pid}");
             if (!instance.IsCurrent)
             {
                 _logger.LogWarning("Game process ({biz}, {gamePid}) has been recorded by process ({playtimePid})", biz, pid, instance.ProcessId);

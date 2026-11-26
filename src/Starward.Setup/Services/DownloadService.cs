@@ -56,7 +56,7 @@ public class DownloadService
 
     public async Task<ReleaseInfoDetail> GetReleaseInfoAsync(bool preview = false, CancellationToken cancellation = default)
     {
-        return await RetryHelper.ExecuteAsync(async (token) => await _releaseClient.GetLatestReleaseInfoDetailAsync(preview, "setup", RuntimeInformation.OSArchitecture, InstallType.Setup, token), cancellation);
+        return await RetryHelper.ExecuteAsync(async (token) => await _releaseClient.GetLatestReleaseInfoDetailAsync(preview, "setup", RuntimeInformation.OSArchitecture, InstallType.Setup, token).ConfigureAwait(false), cancellation).ConfigureAwait(false);
     }
 
 
@@ -64,7 +64,7 @@ public class DownloadService
     {
         return await RetryHelper.ExecuteAsync(async (token) =>
         {
-            var info = await _releaseClient.GetReleaseInfoAsync(version, token);
+            var info = await _releaseClient.GetReleaseInfoAsync(version, token).ConfigureAwait(false);
             if (info.TryGetReleaseInfoDetail(RuntimeInformation.OSArchitecture, InstallType.Setup, out var detail))
             {
                 return detail;
@@ -73,14 +73,14 @@ public class DownloadService
             {
                 throw new PlatformNotSupportedException("No suitable release found for this platform.");
             }
-        }, cancellation);
+        }, cancellation).ConfigureAwait(false);
     }
 
 
 
     public async Task<ReleaseManifest> GetReleaseManifestAsync(string url, CancellationToken cancellation = default)
     {
-        return await RetryHelper.ExecuteAsync(async (token) => await _releaseClient.GetReleaseManifestAsync(url, token), cancellation);
+        return await RetryHelper.ExecuteAsync(async (token) => await _releaseClient.GetReleaseManifestAsync(url, token).ConfigureAwait(false), cancellation).ConfigureAwait(false);
     }
 
 
@@ -120,14 +120,19 @@ public class DownloadService
         {
             try
             {
-                var request = new HttpRequestMessage(HttpMethod.Get, url) { VersionPolicy = HttpVersionPolicy.RequestVersionOrHigher };
+                using var request = new HttpRequestMessage(HttpMethod.Get, url) { VersionPolicy = HttpVersionPolicy.RequestVersionOrHigher };
                 request.Headers.Range = new RangeHeaderValue(fs.Length, null);
-                var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+                using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
-                if (response.Content.Headers.ContentRange?.From is not null)
+                if (response.Content.Headers.ContentRange?.From is long from)
                 {
-                    fs.Position = response.Content.Headers.ContentRange.From.Value;
+                    fs.Position = from;
                     Interlocked.Add(ref _downloadBytes, fs.Position);
+                }
+                else
+                {
+                    fs.Position = 0;
+                    fs.SetLength(0);
                 }
                 using var hs = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
                 byte[] buffer = ArrayPool<byte>.Shared.Rent(1 << 16);
@@ -198,8 +203,9 @@ public class DownloadService
         if (fs.Length < size)
         {
             fs.Position = 0;
-            var request = new HttpRequestMessage(HttpMethod.Get, url) { VersionPolicy = HttpVersionPolicy.RequestVersionOrHigher };
-            var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+            fs.SetLength(0);
+            using var request = new HttpRequestMessage(HttpMethod.Get, url) { VersionPolicy = HttpVersionPolicy.RequestVersionOrHigher };
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             using var hs = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
             using DecompressionStream ds = new(hs, 8192);

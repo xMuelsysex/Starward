@@ -484,7 +484,14 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
             }
         }
         Task monitor = progress is null ? Task.CompletedTask : MonitorAsync();
-        using var cancel = token.Register(() => { if (!process.HasExited) process.Kill(entireProcessTree: true); });
+        using var cancel = token.Register(() =>
+        {
+            try
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+            }
+            catch { }
+        });
         Exception? failure = null;
         try
         {

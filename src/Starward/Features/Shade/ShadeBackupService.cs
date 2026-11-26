@@ -111,7 +111,7 @@ internal sealed partial class ShadeService
             _ = InspectContentArchive(preview.ArchivePath, archive);
             // Apply the same child-path boundary used by ZIP package imports before native extraction.
             foreach (string name in archive.ArchiveFileNames) _ = Child(staging, name.Replace('\\', '/'));
-            archive.Extracting += (_, e) => progress.Report(new("正在提取内容备份", CompletionPercent: e.FinishPercent));
+            archive.Extracting += (_, e) => progress.Report(new("正在提取内容备份", CompletionPercent: e.PercentDone));
             archive.FileExtractionStarted += (_, e) => e.Cancel = token.IsCancellationRequested;
             token.ThrowIfCancellationRequested();
             try { archive.ExtractArchive(staging); }

@@ -1,6 +1,4 @@
-// 文件说明：ZZZGachaInfoWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dapper;
 using Microsoft.Extensions.Logging;
@@ -12,7 +10,6 @@ using Microsoft.Web.WebView2.Core;
 using Starward.Core;
 using Starward.Core.Gacha.ZZZ;
 using Starward.Features.Database;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -32,7 +29,7 @@ using Windows.System;
 namespace Starward.Features.Gacha.ZZZGachaToolbox;
 
 [INotifyPropertyChanged]
-public sealed partial class ZZZGachaInfoWindow : WindowEx
+public sealed partial class ZZZGachaInfoWindow : WindowBase
 {
 
     private readonly ILogger<ZZZGachaInfoWindow> _logger = AppConfig.GetLogger<ZZZGachaInfoWindow>();

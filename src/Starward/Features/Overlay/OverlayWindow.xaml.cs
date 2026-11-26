@@ -1,9 +1,6 @@
-// 文件说明：OverlayWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Microsoft.UI.Windowing;
+﻿using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Diagnostics;
@@ -14,7 +11,7 @@ using Vanara.PInvoke;
 
 namespace Starward.Features.Overlay;
 
-public sealed partial class OverlayWindow : WindowEx
+public sealed partial class OverlayWindow : WindowBase
 {
 
 

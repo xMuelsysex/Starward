@@ -1,6 +1,4 @@
-// 文件说明：ScreenCaptureInfoWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Graphics.Canvas;
@@ -12,7 +10,6 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
 using Starward.Features.Setting;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Diagnostics;
@@ -31,7 +28,7 @@ using Windows.System;
 namespace Starward.Features.Screenshot;
 
 [INotifyPropertyChanged]
-public sealed partial class ScreenCaptureInfoWindow : WindowEx
+public sealed partial class ScreenCaptureInfoWindow : WindowBase
 {
 
     private const int WindowWidth = 320;

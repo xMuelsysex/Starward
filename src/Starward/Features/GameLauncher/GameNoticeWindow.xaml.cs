@@ -1,13 +1,10 @@
-// 文件说明：GameNoticeWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.Messaging;
+﻿using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Web.WebView2.Core;
 using Starward.Core;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Globalization;
@@ -21,7 +18,7 @@ using Windows.System;
 
 namespace Starward.Features.GameLauncher;
 
-public sealed partial class GameNoticeWindow : WindowEx
+public sealed partial class GameNoticeWindow : WindowBase
 {
 
 

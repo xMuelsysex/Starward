@@ -67,9 +67,15 @@ function Get-MSBuildPath {
 }
 
 dotnet publish src/Starward -c Release -r "win-$Architecture" -o (Join-Path $OutputFullPath "app-$Version") -p:Platform=$Architecture -p:Version=$Version;
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet publish failed with exit code $LASTEXITCODE."
+}
 
 $MSBuildPath = Get-MSBuildPath
 & $MSBuildPath src/Starward.Launcher "-property:Configuration=Release;Platform=$Architecture;OutDir=$OutputFullPath\";
+if ($LASTEXITCODE -ne 0) {
+    throw "MSBuild Starward.Launcher failed with exit code $LASTEXITCODE."
+}
 
 Set-Content (Join-Path $OutputFullPath "version.ini") -Value "version=$Version";
 

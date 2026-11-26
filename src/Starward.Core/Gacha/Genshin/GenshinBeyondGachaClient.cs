@@ -1,7 +1,4 @@
-// 文件说明：GenshinBeyondGachaClient 客户端，封装外部 HTTP/API/gRPC 调用和响应解析。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using System.Net;
-using System.Net.Http.Json;
+﻿using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -47,7 +44,7 @@ public class GenshinBeyondGachaClient
         var result = new List<GenshinBeyondGachaItem>();
         foreach (var gachaType in QueryGachaTypes)
         {
-            result.AddRange(await GetGachaLogByTypeAsync(prefix, gachaType, endId, progress, cancellationToken));
+            result.AddRange(await GetGachaLogByTypeAsync(prefix, gachaType, endId, progress, cancellationToken).ConfigureAwait(false));
         }
         return result;
     }
@@ -61,7 +58,7 @@ public class GenshinBeyondGachaClient
         while (true)
         {
             progress?.Report((gachaType, param.Page));
-            var list = await GetGachaLogByQueryAsync(prefix, param, cancellationToken);
+            var list = await GetGachaLogByQueryAsync(prefix, param, cancellationToken).ConfigureAwait(false);
             result.AddRange(list);
             if (list.Count == 5 && list.Last().Id > endId)
             {
@@ -124,10 +121,10 @@ public class GenshinBeyondGachaClient
         if (match.Success)
         {
             gachaUrl = match.Groups[1].Value;
-            gachaUrl = Regex.Replace(gachaUrl, @"&gacha_type=\d", "");
-            gachaUrl = Regex.Replace(gachaUrl, @"&page=\d", "");
-            gachaUrl = Regex.Replace(gachaUrl, @"&size=\d", "");
-            gachaUrl = Regex.Replace(gachaUrl, @"&end_id=\d", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&gacha_type=\d+", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&page=\d+", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&size=\d+", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&end_id=\d+", "");
             if (!string.IsNullOrWhiteSpace(lang))
             {
                 gachaUrl = Regex.Replace(gachaUrl, @"&lang=[^&]+", $"&lang={LanguageUtil.FilterLanguage(lang)}");
@@ -141,9 +138,9 @@ public class GenshinBeyondGachaClient
 
     protected virtual async Task<List<GenshinBeyondGachaItem>> GetGachaLogByQueryAsync(string gachaUrlPrefix, BeyondGachaLogQuery param, CancellationToken cancellationToken = default)
     {
-        await Task.Delay(Random.Shared.Next(200, 300), cancellationToken);
+        await Task.Delay(Random.Shared.Next(200, 300), cancellationToken).ConfigureAwait(false);
         var url = $"{gachaUrlPrefix}&{param}";
-        var wrapper = await _httpClient.GetFromJsonAsync(url, typeof(miHoYoApiWrapper<GenshinBeyondGachaResult>), GachaLogJsonContext.Default, cancellationToken) as miHoYoApiWrapper<GenshinBeyondGachaResult>;
+        var wrapper = await _httpClient.GetFromJsonAsync(url, typeof(miHoYoApiWrapper<GenshinBeyondGachaResult>), GachaLogJsonContext.Default, cancellationToken).ConfigureAwait(false) as miHoYoApiWrapper<GenshinBeyondGachaResult>;
         if (wrapper is null)
         {
             return new List<GenshinBeyondGachaItem>();
@@ -205,9 +202,14 @@ public class GenshinBeyondGachaClient
             foreach (var item in Directory.GetDirectories(webCache))
             {
                 string target = Path.Join(item, @"Cache\Cache_Data\data_2");
-                if (File.Exists(target) && File.GetLastWriteTime(target) > lastWriteTime)
+                if (File.Exists(target))
                 {
-                    file = target;
+                    DateTime targetWriteTime = File.GetLastWriteTime(target);
+                    if (targetWriteTime > lastWriteTime)
+                    {
+                        lastWriteTime = targetWriteTime;
+                        file = target;
+                    }
                 }
             }
         }
@@ -252,7 +254,7 @@ public class GenshinBeyondGachaClient
         foreach (var gachaType in QueryGachaTypes)
         {
             var param = new BeyondGachaLogQuery(gachaType, 1, 1, 0);
-            var list = await GetGachaLogByQueryAsync(prefix, param);
+            var list = await GetGachaLogByQueryAsync(prefix, param).ConfigureAwait(false);
             if (list.Count != 0)
             {
                 return list.First().Uid;
@@ -266,7 +268,7 @@ public class GenshinBeyondGachaClient
     public async Task<List<GenshinBeyondGachaInfo>> GetGenshinBeyondGachaInfoAsync(CancellationToken cancellationToken = default)
     {
         const string url = "https://starward-static.scighost.com/game-assets/genshin/GenshinBeyondGachaInfo.json";
-        var result = await _httpClient.GetFromJsonAsync(url, typeof(List<GenshinBeyondGachaInfo>), GachaLogJsonContext.Default, cancellationToken) as List<GenshinBeyondGachaInfo>;
+        var result = await _httpClient.GetFromJsonAsync(url, typeof(List<GenshinBeyondGachaInfo>), GachaLogJsonContext.Default, cancellationToken).ConfigureAwait(false) as List<GenshinBeyondGachaInfo>;
         return result ?? [];
     }
 

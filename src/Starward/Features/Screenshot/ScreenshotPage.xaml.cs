@@ -1,8 +1,5 @@
-// 文件说明：ScreenshotPage 页面的代码后置，负责数据加载、事件处理和界面状态同步。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using Starward.Features.Shade;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -12,8 +9,8 @@ using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.GameLauncher;
-using Starward.Features.HoYoPlay;
-using Starward.Frameworks;
+using Starward.Features.Shade;
+using Starward.GameInstall;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -37,13 +34,6 @@ public sealed partial class ScreenshotPage : PageBase
 
 
     private readonly HoYoPlayService _hoyoplayService = AppConfig.GetService<HoYoPlayService>();
-
-
-    private GameId? CurrentHoYoPlayGameId => CurrentGameId is not null
-        && CurrentGameId.GameBiz == CurrentGameBiz
-        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
-            ? CurrentGameId
-            : GameId.FromGameBiz(CurrentGameBiz);
 
 
 
@@ -73,26 +63,16 @@ public sealed partial class ScreenshotPage : PageBase
 
     protected override async void OnLoaded()
     {
-        _isActive = true;
-        WeakReferenceMessenger.Default.Register<ShadeScreenshotDirectoryMessage>(this, (recipient, message) =>
-        {
-            if (message.GameBiz == CurrentGameBiz) DispatcherQueue.TryEnqueue(() => AddShadeDirectory(message.Directory));
-        });
+        WeakReferenceMessenger.Default.Register<ShadeScreenshotDirectoryMessage>(this, OnShadeScreenshotDirectoryAdded);
         await Task.Delay(16);
-        if (_isActive) Initialize();
+        Initialize();
     }
 
 
 
     protected override void OnUnloaded()
     {
-        _isActive = false;
-        _loadCancellation?.Cancel();
-        _loadCancellation?.Dispose();
-        _loadCancellation = null;
         WeakReferenceMessenger.Default.Unregister<ShadeScreenshotDirectoryMessage>(this);
-        _pendingScans.Clear();
-        _pendingShadeFolders.Clear();
         try
         {
             foreach (var item in _watchers)
@@ -101,7 +81,9 @@ public sealed partial class ScreenshotPage : PageBase
             }
             _watchers.Clear();
             _folders.Clear();
+            _folders = null!;
             _screenshotDict.Clear();
+            _screenshotDict = null!;
             _screenshotItems = null;
             ScreenshotGroups = null!;
             ScreenshotViewSource.Source = null;
@@ -124,19 +106,11 @@ public sealed partial class ScreenshotPage : PageBase
     public string SelectCountText { get; set => SetProperty(ref field, value); }
 
 
-    private bool _isActive;
-
-    private CancellationTokenSource? _loadCancellation;
-
-    private readonly List<Dictionary<string, ScreenshotItem?>> _pendingScans = new();
-
-    private readonly HashSet<string> _pendingShadeFolders = new(StringComparer.OrdinalIgnoreCase);
-
     private List<FileSystemWatcher> _watchers = new();
 
     private List<ScreenshotFolder> _folders = new();
 
-    private Dictionary<string, ScreenshotItem> _screenshotDict = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, ScreenshotItem> _screenshotDict = new();
 
     private ObservableCollection<ScreenshotItem>? _screenshotItems;
 
@@ -147,33 +121,23 @@ public sealed partial class ScreenshotPage : PageBase
 
     private async void Initialize()
     {
-        _loadCancellation?.Cancel();
-        _loadCancellation?.Dispose();
-        _loadCancellation = new();
-        CancellationToken token = _loadCancellation.Token;
-        _pendingScans.Clear();
-        var changes = new Dictionary<string, ScreenshotItem?>(StringComparer.OrdinalIgnoreCase);
-        _pendingScans.Add(changes);
         try
         {
             foreach (var item in _watchers)
             {
                 item.Dispose();
             }
-            _watchers.Clear();
             _folders.Clear();
             _screenshotDict.Clear();
-            _screenshotItems = null;
             ScreenshotGroups = null!;
 
             (string? defaultFolder, string? inGameFolder) = await GetGameScreenshotPathAsync();
-            token.ThrowIfCancellationRequested();
             if (defaultFolder is not null)
             {
                 string folder = Path.GetFullPath(defaultFolder);
                 if (_folders.FirstOrDefault(x => x.Folder == folder) is null)
                 {
-                    var watcher = CreateFileSystemWatcher(folder, token);
+                    var watcher = CreateFileSystemWatcher(folder);
                     _watchers.Add(watcher);
                     _folders.Add(new(folder) { Default = true });
                 }
@@ -183,13 +147,13 @@ public sealed partial class ScreenshotPage : PageBase
                 string folder = Path.GetFullPath(inGameFolder);
                 if (_folders.FirstOrDefault(x => x.Folder == folder) is null)
                 {
-                    var watcher = CreateFileSystemWatcher(folder, token);
+                    var watcher = CreateFileSystemWatcher(folder);
                     _watchers.Add(watcher);
                     _folders.Add(new(folder) { InGame = true });
                 }
             }
 
-            string? externalFolder = AppConfig.GetExternalScreenshotFolder(CurrentGameBiz);
+            string? externalFolder = AppConfig.GetExternalScreenshotFolder(CurrentGameId);
             if (!string.IsNullOrWhiteSpace(externalFolder))
             {
                 foreach (var item in externalFolder.Split(';'))
@@ -198,9 +162,9 @@ public sealed partial class ScreenshotPage : PageBase
                     if (Directory.Exists(folder))
                     {
                         folder = Path.GetFullPath(folder);
-                        if (_folders.FirstOrDefault(x => x.Folder == folder) is null)
+                        if (_folders.FirstOrDefault(x => x.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)) is null)
                         {
-                            var watcher = CreateFileSystemWatcher(folder, token);
+                            var watcher = CreateFileSystemWatcher(folder);
                             _watchers.Add(watcher);
                             _folders.Add(new(folder));
                         }
@@ -208,33 +172,57 @@ public sealed partial class ScreenshotPage : PageBase
                 }
             }
 
-            GameBiz biz = CurrentGameBiz;
-            var shadeFolders = await Task.Run(() => AppConfig.GetService<ShadeService>().GetScreenshotDirectories(biz), token);
-            token.ThrowIfCancellationRequested();
-            foreach (string folder in shadeFolders.Concat(_pendingShadeFolders))
+            foreach (string shadeDir in AppConfig.GetService<ShadeService>().GetScreenshotDirectories(CurrentGameBiz))
             {
-                if (_folders.Any(item => item.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase))) continue;
-                _watchers.Add(CreateFileSystemWatcher(folder, token));
-                _folders.Add(new(folder));
+                if (Directory.Exists(shadeDir))
+                {
+                    string folder = Path.GetFullPath(shadeDir);
+                    if (_folders.FirstOrDefault(x => x.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)) is null)
+                    {
+                        var watcher = CreateFileSystemWatcher(folder);
+                        _watchers.Add(watcher);
+                        _folders.Add(new(folder) { Shade = true });
+                    }
+                }
             }
 
-            _pendingShadeFolders.Clear();
-            string[] folders = _folders.Select(x => x.Folder).ToArray();
-            var snapshot = await Task.Run(() => ReadScreenshots(folders, token), token);
-            token.ThrowIfCancellationRequested();
-            CompleteScan(snapshot, changes);
-            _screenshotDict = snapshot;
-            var screenshots = snapshot.Values;
+            List<ScreenshotItem> screenshots = new();
+            foreach (var folderItem in _folders)
+            {
+                var files = Directory.GetFiles(folderItem.Folder);
+                foreach (var file in files)
+                {
+                    string name = Path.GetFileName(file);
+                    if (_screenshotDict.ContainsKey(name))
+                    {
+                        continue;
+                    }
+                    if (ScreenshotHelper.IsSupportedExtension(file))
+                    {
+                        var item = new ScreenshotItem(file);
+                        screenshots.Add(item);
+                        _screenshotDict[name] = item;
+                    }
+                }
+            }
+
             _screenshotItems = new(screenshots.OrderByDescending(x => x.CreationTime).ToList());
             var groups = _screenshotItems.GroupBy(x => x.TimeMonthDay).Select(x => new ScreenshotItemGroup(x.Key, x)).ToList();
             ScreenshotGroups = new(groups);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Initialize");
         }
-        finally { _pendingScans.Remove(changes); }
+    }
+
+
+    private void OnShadeScreenshotDirectoryAdded(object _, ShadeScreenshotDirectoryMessage message)
+    {
+        if (message.GameBiz == CurrentGameBiz)
+        {
+            DispatcherQueue.TryEnqueue(Initialize);
+        }
     }
 
 
@@ -245,10 +233,9 @@ public sealed partial class ScreenshotPage : PageBase
             string? backupFolder = null, screenshotFolder = null;
             string? name = ScreenshotFolderResolver.GetExecutableFolderName(GameLauncherService.GetGameExeName(CurrentGameBiz));
             string? relativePath = ScreenshotFolderResolver.GetKnownInGameScreenshotRelativePath(CurrentGameBiz);
-            GameId? currentGameId = CurrentHoYoPlayGameId;
-            if ((name is null || relativePath is null) && currentGameId is not null)
+            if ((name is null || relativePath is null) && GameId.IsSupportedHoYoPlayGameId(CurrentGameId))
             {
-                var config = await _hoyoplayService.GetGameConfigAsync(currentGameId);
+                var config = await _hoyoplayService.GetGameConfigAsync(CurrentGameId);
                 if (config is not null)
                 {
                     name ??= ScreenshotFolderResolver.GetExecutableFolderName(config.ExeFileName);
@@ -264,7 +251,7 @@ public sealed partial class ScreenshotPage : PageBase
             folder = Path.Join(folder, name);
             Directory.CreateDirectory(folder);
             backupFolder = folder;
-            string? installPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
+            string? installPath = GameLauncherService.GetGameInstallPath(CurrentGameId);
             if (!string.IsNullOrWhiteSpace(installPath) && !string.IsNullOrWhiteSpace(relativePath))
             {
                 folder = Path.Join(installPath, relativePath);
@@ -283,118 +270,93 @@ public sealed partial class ScreenshotPage : PageBase
     }
 
 
-    private static Dictionary<string, ScreenshotItem> ReadScreenshots(IEnumerable<string> folders, CancellationToken token)
+    private FileSystemWatcher CreateFileSystemWatcher(string folder)
     {
-        var result = new Dictionary<string, ScreenshotItem>(StringComparer.OrdinalIgnoreCase);
-        foreach (string folder in folders)
+        var watcher = new FileSystemWatcher(folder);
+        watcher.NotifyFilter = NotifyFilters.FileName;
+        foreach (var item in ScreenshotHelper.WatcherFilters)
         {
-            foreach (string file in Directory.EnumerateFiles(folder))
-            {
-                token.ThrowIfCancellationRequested();
-                string path = Path.GetFullPath(file);
-                if (ScreenshotHelper.IsSupportedExtension(file) && !result.ContainsKey(path))
-                {
-                    result.Add(path, new ScreenshotItem(file));
-                }
-            }
+            watcher.Filters.Add(item);
         }
-        return result;
-    }
-
-
-    private async void AddShadeDirectory(string folder)
-    {
-        if (!_isActive) return;
-        if (_loadCancellation is null)
-        {
-            _pendingShadeFolders.Add(folder);
-            return;
-        }
-        if (_folders.Any(item => item.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase))) return;
-        CancellationToken token = _loadCancellation.Token;
-        var changes = new Dictionary<string, ScreenshotItem?>(StringComparer.OrdinalIgnoreCase);
-        _pendingScans.Add(changes);
-        try
-        {
-            _folders.Add(new(folder));
-            _watchers.Add(CreateFileSystemWatcher(folder, token));
-            var items = await Task.Run(() => ReadScreenshots([folder], token), token);
-            token.ThrowIfCancellationRequested();
-            CompleteScan(items, changes);
-            foreach (var item in items.Values) AddScreenshot(item);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { _logger.LogError(ex, "Add Shade screenshot directory"); }
-        finally { _pendingScans.Remove(changes); }
-    }
-
-    private void CompleteScan(Dictionary<string, ScreenshotItem> snapshot, Dictionary<string, ScreenshotItem?> changes)
-    {
-        _pendingScans.Remove(changes);
-        foreach (var change in changes)
-        {
-            if (change.Value is null) snapshot.Remove(change.Key);
-            else snapshot[change.Key] = change.Value;
-        }
-    }
-
-    private FileSystemWatcher CreateFileSystemWatcher(string folder, CancellationToken token)
-    {
-        var watcher = new FileSystemWatcher(folder) { NotifyFilter = NotifyFilters.FileName };
-        foreach (var filter in ScreenshotHelper.WatcherFilters) watcher.Filters.Add(filter);
-        watcher.Created += (sender, e) => FileSystemWatcher_Created(e, token);
-        watcher.Deleted += (sender, e) => DispatcherQueue.TryEnqueue(() =>
-        {
-            if (!token.IsCancellationRequested) RemoveScreenshot(Path.GetFullPath(e.FullPath));
-        });
+        watcher.Created += FileSystemWatcher_Created;
+        watcher.Deleted += FileSystemWatcher_Deleted;
         watcher.EnableRaisingEvents = true;
         return watcher;
     }
 
-    private async void FileSystemWatcher_Created(FileSystemEventArgs e, CancellationToken token)
+
+    private async void FileSystemWatcher_Created(object sender, FileSystemEventArgs e)
     {
         try
         {
-            if (!ScreenshotHelper.IsSupportedExtension(e.FullPath) || !File.Exists(e.FullPath)) return;
-            await ScreenshotHelper.WaitForFileReleaseAsync(e.FullPath, token);
-            token.ThrowIfCancellationRequested();
-            var item = new ScreenshotItem(e.FullPath);
-            DispatcherQueue.TryEnqueue(() =>
+            if (e.ChangeType == WatcherChangeTypes.Created)
             {
-                if (!token.IsCancellationRequested && File.Exists(item.FilePath)) AddScreenshot(item);
-            });
+                string name = Path.GetFileName(e.FullPath);
+                if (_screenshotDict.ContainsKey(name))
+                {
+                    return;
+                }
+                if (ScreenshotHelper.IsSupportedExtension(e.FullPath) && File.Exists(e.FullPath))
+                {
+                    await ScreenshotHelper.WaitForFileReleaseAsync(e.FullPath, CancellationToken.None);
+                    var item = new ScreenshotItem(e.FullPath);
+                    _screenshotDict[name] = item;
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        ScreenshotGroups ??= new();
+                        _screenshotItems ??= new();
+                        _screenshotItems.Insert(0, item);
+                        if (ScreenshotGroups.FirstOrDefault(x => x.Header == item.TimeMonthDay) is ScreenshotItemGroup group)
+                        {
+                            group.Insert(0, item);
+                        }
+                        else
+                        {
+                            var newGroup = new ScreenshotItemGroup(item.TimeMonthDay, [item]);
+                            ScreenshotGroups.Insert(0, newGroup);
+                        }
+                        UpdateSelectCountText();
+                    });
+                }
+            }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { _logger.LogError(ex, "File system watcher created event"); }
-    }
-
-    // All dictionary, grouping and collection mutations belong to the UI dispatcher.
-    private void AddScreenshot(ScreenshotItem item)
-    {
-        string path = Path.GetFullPath(item.FilePath);
-        foreach (var changes in _pendingScans) changes[path] = item;
-        if (!_screenshotDict.TryAdd(path, item)) return;
-        ScreenshotGroups ??= new();
-        _screenshotItems ??= new();
-        _screenshotItems.Insert(0, item);
-        var group = ScreenshotGroups.FirstOrDefault(x => x.Header == item.TimeMonthDay);
-        if (group != null) group.Insert(0, item);
-        else ScreenshotGroups.Insert(0, new ScreenshotItemGroup(item.TimeMonthDay, [item]));
-        UpdateSelectCountText();
-    }
-
-    private void RemoveScreenshot(string path)
-    {
-        foreach (var changes in _pendingScans) changes[path] = null;
-        if (!_screenshotDict.Remove(path, out var item)) return;
-        _screenshotItems?.Remove(item);
-        var group = ScreenshotGroups?.FirstOrDefault(x => x.Header == item.TimeMonthDay);
-        if (group != null)
+        catch (Exception ex)
         {
-            group.Remove(item);
-            if (group.Count == 0) ScreenshotGroups!.Remove(group);
+            _logger.LogError(ex, "File system watcher created event");
         }
-        UpdateSelectCountText();
+    }
+
+
+    private void FileSystemWatcher_Deleted(object sender, FileSystemEventArgs e)
+    {
+        try
+        {
+            string name = Path.GetFileName(e.FullPath);
+            if (_screenshotDict.TryGetValue(name, out ScreenshotItem? item))
+            {
+                if (e.FullPath == item.FilePath)
+                {
+                    if (ScreenshotGroups?.FirstOrDefault(x => x.Header == item.TimeMonthDay) is ScreenshotItemGroup group)
+                    {
+                        if (group.Contains(item))
+                        {
+                            _screenshotDict.Remove(item.Name);
+                            DispatcherQueue.TryEnqueue(() =>
+                            {
+                                _screenshotItems?.Remove(item);
+                                group.Remove(item);
+                                if (group.Count == 0)
+                                {
+                                    ScreenshotGroups.Remove(group);
+                                }
+                                UpdateSelectCountText();
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        catch { }
     }
 
 
@@ -422,15 +384,14 @@ public sealed partial class ScreenshotPage : PageBase
             var dialog = new ScreenshotFolderManageDialog
             {
                 Folders = _folders,
-                CurrentGameBiz = CurrentGameBiz,
-                CurrentGameId = CurrentHoYoPlayGameId,
+                CurrentGameId = this.CurrentGameId,
                 XamlRoot = this.XamlRoot,
             };
             await dialog.ShowAsync();
             if (dialog.FolderChanged)
             {
                 string folder = string.Join(';', dialog.Folders.Where(x => x.CanRemove).Select(x => x.Folder));
-                AppConfig.SetExternalScreenshotFolder(CurrentGameBiz, folder);
+                AppConfig.SetExternalScreenshotFolder(CurrentGameId, folder);
                 Initialize();
                 UpdateSelectCountText();
             }
@@ -713,7 +674,7 @@ public sealed partial class ScreenshotPage : PageBase
                     {
                         if (group.Remove(item))
                         {
-                            _screenshotDict.Remove(Path.GetFullPath(item.FilePath));
+                            _screenshotDict.Remove(item.FileName);
                             if (group.Count == 0)
                             {
                                 ScreenshotGroups.Remove(group);
@@ -734,7 +695,7 @@ public sealed partial class ScreenshotPage : PageBase
                 {
                     if (group.Remove(item))
                     {
-                        _screenshotDict.Remove(Path.GetFullPath(item.FilePath));
+                        _screenshotDict.Remove(item.FileName);
                         if (group.Count == 0)
                         {
                             ScreenshotGroups.Remove(group);

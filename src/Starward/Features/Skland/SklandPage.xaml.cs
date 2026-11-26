@@ -9,7 +9,7 @@ using Starward.Core;
 using Starward.Core.Skland;
 using Starward.Features.GameLauncher;
 using Starward.Features.ViewHost;
-using Starward.Frameworks;
+using Starward.Features;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -28,6 +28,8 @@ public sealed partial class SklandPage : PageBase
     private CancellationTokenSource? _loginCts;
 
     private CancellationTokenSource? _refreshCts;
+
+    private bool _isUnloaded;
 
     private SklandLoginResult? _currentResult;
 
@@ -86,6 +88,7 @@ public sealed partial class SklandPage : PageBase
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _isUnloaded = false;
         bool isSupported = IsSklandSupported(CurrentGameBiz);
         ApplyVisualFoundation();
         IsUnsupportedVisible = isSupported ? Visibility.Collapsed : Visibility.Visible;
@@ -99,12 +102,9 @@ public sealed partial class SklandPage : PageBase
 
     protected override void OnUnloaded()
     {
-        _loginCts?.Cancel();
-        _loginCts?.Dispose();
-        _loginCts = null;
-        _refreshCts?.Cancel();
-        _refreshCts?.Dispose();
-        _refreshCts = null;
+        _isUnloaded = true;
+        CancelAndClearCts(ref _loginCts);
+        CancelAndClearCts(ref _refreshCts);
         _currentResult = null;
         FilteredCharacters.Clear();
         OverviewItems.Clear();
@@ -304,26 +304,51 @@ public sealed partial class SklandPage : PageBase
     }
 
 
-    [RelayCommand]
-    private async Task LoginAsync()
+    private static void CancelAndClearCts(ref CancellationTokenSource? field)
     {
-        if (!IsSklandSupported(CurrentGameBiz))
+        CancellationTokenSource? cts = Interlocked.Exchange(ref field, null);
+        if (cts is null)
         {
             return;
         }
-        _loginCts?.Cancel();
-        _loginCts?.Dispose();
-        _loginCts = new CancellationTokenSource();
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+
+    [RelayCommand]
+    private async Task LoginAsync()
+    {
+        if (_isUnloaded || !IsSklandSupported(CurrentGameBiz))
+        {
+            return;
+        }
+        CancelAndClearCts(ref _loginCts);
+        using var cts = new CancellationTokenSource();
+        _loginCts = cts;
         try
         {
             IsLoginPanelVisible = Visibility.Collapsed;
             OverviewName = "等待登录";
             OverviewLevel = "";
             OverviewSubtitle = "正在生成森空岛扫码登录二维码...";
-            string scanUrl = await _sklandService.CreateLoginScanUrlAsync(_loginCts.Token);
-            ContentDialog dialog = CreateLoginDialog(scanUrl, _loginCts);
-            var progress = new Progress<string>(message => OverviewSubtitle = message);
-            Task<SklandLoginResult> loginTask = _sklandService.CompleteLoginAsync(CurrentGameBiz, scanUrl, progress, _loginCts.Token);
+            string scanUrl = await _sklandService.CreateLoginScanUrlAsync(cts.Token);
+            if (_isUnloaded || cts.IsCancellationRequested || XamlRoot is null)
+            {
+                return;
+            }
+            ContentDialog dialog = CreateLoginDialog(scanUrl, cts);
+            var progress = new Progress<string>(message =>
+            {
+                if (!_isUnloaded)
+                {
+                    OverviewSubtitle = message;
+                }
+            });
+            Task<SklandLoginResult> loginTask = _sklandService.CompleteLoginAsync(CurrentGameBiz, scanUrl, progress, cts.Token);
             Task<ContentDialogResult> dialogTask = dialog.ShowAsync().AsTask();
             Task completed = await Task.WhenAny(loginTask, dialogTask);
             if (completed == loginTask)
@@ -331,7 +356,10 @@ public sealed partial class SklandPage : PageBase
                 try
                 {
                     SklandLoginResult result = await loginTask;
-                    ApplyResult(result);
+                    if (!_isUnloaded)
+                    {
+                        ApplyResult(result);
+                    }
                 }
                 finally
                 {
@@ -340,18 +368,31 @@ public sealed partial class SklandPage : PageBase
             }
             else
             {
-                _loginCts.Cancel();
-                RestoreCurrentOrLoginState();
+                try { cts.Cancel(); } catch (ObjectDisposedException) { }
+                if (!_isUnloaded)
+                {
+                    RestoreCurrentOrLoginState();
+                }
             }
         }
         catch (OperationCanceledException)
         {
-            RestoreCurrentOrLoginState();
+            if (!_isUnloaded)
+            {
+                RestoreCurrentOrLoginState();
+            }
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Skland login failed.");
-            RestoreCurrentOrLoginState(GetUserMessage(ex));
+            if (!_isUnloaded)
+            {
+                RestoreCurrentOrLoginState(GetUserMessage(ex));
+            }
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _loginCts, null, cts);
         }
     }
 
@@ -563,19 +604,21 @@ public sealed partial class SklandPage : PageBase
             return;
         }
         SklandLoginResult current = _currentResult;
-        _refreshCts?.Cancel();
-        _refreshCts?.Dispose();
+        CancelAndClearCts(ref _refreshCts);
         var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         _refreshCts = cts;
         try
         {
             OverviewSubtitle = current.IsEndfield ? "正在刷新终末地角色资料..." : "正在刷新森空岛角色练度...";
             SklandLoginResult result = await _sklandService.RefreshPlayerInfoAsync(current, cts.Token);
-            ApplyResult(result);
+            if (!_isUnloaded)
+            {
+                ApplyResult(result);
+            }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            if (ReferenceEquals(_refreshCts, cts) && _currentResult is not null)
+            if (!_isUnloaded && ReferenceEquals(_refreshCts, cts) && _currentResult is not null)
             {
                 ApplyResult(_currentResult);
             }
@@ -583,17 +626,14 @@ public sealed partial class SklandPage : PageBase
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Refresh Skland player info failed for uid {Uid}.", RedactUid(current.Uid));
-            if (ReferenceEquals(_refreshCts, cts))
+            if (!_isUnloaded && ReferenceEquals(_refreshCts, cts))
             {
                 OverviewSubtitle = "刷新失败，请重新登录森空岛。";
             }
         }
         finally
         {
-            if (ReferenceEquals(_refreshCts, cts))
-            {
-                _refreshCts = null;
-            }
+            Interlocked.CompareExchange(ref _refreshCts, null, cts);
             cts.Dispose();
         }
     }
@@ -630,7 +670,11 @@ public sealed partial class SklandPage : PageBase
             CloseButtonText = "取消",
             XamlRoot = XamlRoot,
         };
-        dialog.Closed += (_, _) => cts.Cancel();
+        dialog.Closed += (_, _) =>
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        };
         return dialog;
     }
 

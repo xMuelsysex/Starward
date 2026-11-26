@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
 using Starward.Core.GameRecord;
 using Starward.Core.GameRecord.StarRail.ChallengePeak;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -25,7 +24,7 @@ public sealed partial class ChallengePeakPage : PageBase
 
     private readonly ILogger<ChallengePeakPage> _logger = AppConfig.GetLogger<ChallengePeakPage>();
 
-    private readonly GameRecordService _gameRecordService = AppConfig.GetService<GameRecordService>();
+    private readonly GameRecordStarRailService _gameRecordService = AppConfig.GetService<GameRecordStarRailService>();
 
 
 
@@ -114,7 +113,7 @@ public sealed partial class ChallengePeakPage : PageBase
         catch (miHoYoApiException ex)
         {
             _logger.LogError(ex, "Refresh apocalyptic shadow data ({gameBiz}, {uid}).", gameRole?.GameBiz, gameRole?.Uid);
-            GameRecordPage.HandleMiHoYoApiException(ex);
+            InAppToast.MainWindow?.Warning(Lang.Common_AccountError, ex.Message);
         }
         catch (HttpRequestException ex)
         {

@@ -1,7 +1,4 @@
-// 文件说明：ZZZGachaClient 客户端，封装外部 HTTP/API/gRPC 调用和响应解析。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using System.Net.Http.Json;
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace Starward.Core.Gacha.ZZZ;
 
@@ -51,10 +48,10 @@ public class ZZZGachaClient : GachaLogClient
         if (match.Success)
         {
             gachaUrl = match.Groups[1].Value;
-            gachaUrl = Regex.Replace(gachaUrl, @"&real_gacha_type=\d", "");
-            gachaUrl = Regex.Replace(gachaUrl, @"&page=\d", "");
-            gachaUrl = Regex.Replace(gachaUrl, @"&size=\d", "");
-            gachaUrl = Regex.Replace(gachaUrl, @"&end_id=\d", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&real_gacha_type=\d+", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&page=\d+", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&size=\d+", "");
+            gachaUrl = Regex.Replace(gachaUrl, @"&end_id=\d+", "");
             if (!string.IsNullOrWhiteSpace(lang))
             {
                 gachaUrl = Regex.Replace(gachaUrl, @"&lang=[^&]+", $"&lang={LanguageUtil.FilterLanguage(lang)}");
@@ -69,7 +66,7 @@ public class ZZZGachaClient : GachaLogClient
 
     public override async Task<IEnumerable<GachaLogItem>> GetGachaLogAsync(string gachaUrl, long endId = 0, string? lang = null, IProgress<(IGachaType GachaType, int Page)>? progress = null, CancellationToken cancellationToken = default)
     {
-        return await GetGachaLogAsync<ZZZGachaItem>(gachaUrl, endId, lang, progress, cancellationToken);
+        return await GetGachaLogAsync<ZZZGachaItem>(gachaUrl, endId, lang, progress, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -77,7 +74,7 @@ public class ZZZGachaClient : GachaLogClient
 
     public override async Task<IEnumerable<GachaLogItem>> GetGachaLogAsync(string gachaUrl, IGachaType gachaType, long endId = 0, string? lang = null, IProgress<(IGachaType GachaType, int Page)>? progress = null, CancellationToken cancellationToken = default)
     {
-        return await GetGachaLogAsync<ZZZGachaItem>(gachaUrl, gachaType, endId, lang, progress, cancellationToken);
+        return await GetGachaLogAsync<ZZZGachaItem>(gachaUrl, gachaType, endId, lang, progress, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -86,15 +83,15 @@ public class ZZZGachaClient : GachaLogClient
     public override async Task<IEnumerable<GachaLogItem>> GetGachaLogAsync(string gachaUrl, GachaLogQuery query, CancellationToken cancellationToken = default)
     {
         string prefix = GetGachaUrlPrefix(gachaUrl);
-        return await GetGachaLogByQueryAsync<ZZZGachaItem>(prefix, query, cancellationToken);
+        return await GetGachaLogByQueryAsync<ZZZGachaItem>(prefix, query, cancellationToken).ConfigureAwait(false);
     }
 
 
     protected override async Task<List<T>> GetGachaLogByQueryAsync<T>(string gachaUrlPrefix, GachaLogQuery param, CancellationToken cancellationToken = default)
     {
-        await Task.Delay(Random.Shared.Next(200, 300), cancellationToken);
+        await Task.Delay(Random.Shared.Next(200, 300), cancellationToken).ConfigureAwait(false);
         var url = $"{gachaUrlPrefix}&{param}";
-        var wrapper = await _httpClient.GetFromJsonAsync(url, typeof(miHoYoApiWrapper<GachaLogResult<T>>), GachaLogJsonContext.Default, cancellationToken) as miHoYoApiWrapper<GachaLogResult<T>>;
+        var wrapper = await _httpClient.GetFromJsonAsync(url, typeof(miHoYoApiWrapper<GachaLogResult<T>>), GachaLogJsonContext.Default, cancellationToken).ConfigureAwait(false) as miHoYoApiWrapper<GachaLogResult<T>>;
         if (wrapper is null)
         {
             return new List<T>();

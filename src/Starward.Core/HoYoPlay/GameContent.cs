@@ -1,5 +1,3 @@
-﻿// 文件说明：GameContent HoYoPlay 元数据模型或客户端逻辑，描述游戏、资源、包体或启动器内容。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using System.Text.Json.Serialization;
 
 namespace Starward.Core.HoYoPlay;
@@ -54,6 +52,9 @@ public class GameBanner
     [JsonPropertyName("image")]
     public GameImage Image { get; set; }
 
+    [JsonPropertyName("i18n_identifier")]
+    public string? I18nIdentifier { get; set; }
+
 }
 
 
@@ -87,6 +88,12 @@ public class GamePost
     /// </summary>
     [JsonPropertyName("date")]
     public string Date { get; set; }
+
+    [JsonPropertyName("i18n_identifier")]
+    public string? I18nIdentifier { get; set; }
+
+    [JsonPropertyName("login_state_in_link")]
+    public bool LoginStateInLink { get; set; }
 
 }
 

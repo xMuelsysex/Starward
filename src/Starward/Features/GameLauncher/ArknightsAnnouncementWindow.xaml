@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!-- 文件说明：明日方舟游戏内公告 WebView 窗口布局。 -->
 <!-- 注意：此注释仅用于帮助理解界面，不改变程序行为。 -->
-<sf:WindowEx x:Class="Starward.Features.GameLauncher.ArknightsAnnouncementWindow"
+<sf:WindowBase x:Class="Starward.Features.GameLauncher.ArknightsAnnouncementWindow"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:sf="using:Starward.Frameworks"
+             xmlns:sf="using:Starward.Features"
              mc:Ignorable="d">
 
     <Grid Loaded="Grid_Loaded">
@@ -39,4 +39,4 @@
             </WebView2.Resources>
         </WebView2>
     </Grid>
-</sf:WindowEx>
+</sf:WindowBase>

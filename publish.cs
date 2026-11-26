@@ -1,10 +1,9 @@
 #:property BuiltInComInteropSupport = true
-#:package Microsoft.Extensions.Configuration.Binder@10.0.8
-#:package Microsoft.Extensions.Configuration.CommandLine@10.0.8
-#:package Polly@8.6.6
-#:package SharpSevenZip@2.0.47
-#:package System.IO.Hashing@10.0.8
-#:package ZstdSharp.Port@0.8.8
+#:package Microsoft.Extensions.Configuration.Binder@11.0.0
+#:package Microsoft.Extensions.Configuration.CommandLine@11.0.0
+#:package Polly@8.9.1
+#:package SharpSevenZip@2.0.130
+#:package System.IO.Hashing@11.0.0
 #:project src/Starward.Setup.Core/Starward.Setup.Core.csproj
 
 using Microsoft.Extensions.Configuration;
@@ -51,7 +50,7 @@ if (args.Length > 0 && !args[0].StartsWith('-'))
         Console.ForegroundColor = ConsoleColor.Red;
         Console.WriteLine($"Error: Unknown subcommand '{args[0]}'. Supported subcommands: res, compile, pack, manifest, merge.");
         Console.ResetColor();
-        return 0;
+        return 1;
     }
 }
 
@@ -157,7 +156,7 @@ else
         Console.ForegroundColor = ConsoleColor.Red;
         Console.WriteLine("Error: Invalid --arch value. Use x64 or arm64.");
         Console.ResetColor();
-        return 0;
+        return 1;
     }
     targetArchitectures.Add(selectedArch);
 }
@@ -167,7 +166,7 @@ if (string.IsNullOrWhiteSpace(version))
     Console.ForegroundColor = ConsoleColor.Red;
     Console.WriteLine("Error: Version is required. Use --version to specify the version.");
     Console.ResetColor();
-    return 0;
+    return 1;
 }
 
 bool doCompile = false;
@@ -199,7 +198,7 @@ switch (command)
         Console.ForegroundColor = ConsoleColor.Red;
         Console.WriteLine($"Error: Unsupported execution mode '{command}'.");
         Console.ResetColor();
-        return 0;
+        return 1;
 }
 
 if (doMerge && !doCompile && !doPackage && !doManifest)
@@ -439,8 +438,15 @@ async Task<ReleaseManifest?> CreateManifestAsync(Architecture arch, InstallType 
             xxhash = Convert.ToHexStringLower(XxHash3.Hash(bytes));
             id = $"{xxhash}_{sha256}";
             idPath = Path.Join("publish/release/file/", id);
-            using var zstd = new ZstdSharp.Compressor(17);
-            byte[] zstdBytes = zstd.Wrap(await File.ReadAllBytesAsync(file)).ToArray();
+            byte[] zstdBytes;
+            using (var ms = new MemoryStream())
+            {
+                using (var zstd = new ZstandardStream(ms, new ZstandardCompressionOptions { Quality = 17 }, leaveOpen: true))
+                {
+                    await zstd.WriteAsync(bytes);
+                }
+                zstdBytes = ms.ToArray();
+            }
             try
             {
                 await File.WriteAllBytesAsync(idPath, zstdBytes);
@@ -955,6 +961,7 @@ public class BuildClient
                 return;
             }
             fs.Position = 0;
+            fs.SetLength(0);
             using HttpResponseMessage response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
             response.EnsureSuccessStatusCode();
             using var hs = await response.Content.ReadAsStreamAsync(token);
@@ -982,10 +989,11 @@ public class BuildClient
                 return;
             }
             fs.Position = 0;
+            fs.SetLength(0);
             using HttpResponseMessage response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
             response.EnsureSuccessStatusCode();
             using var hs = await response.Content.ReadAsStreamAsync(token);
-            using var zstd = new ZstdSharp.DecompressionStream(hs);
+            using var zstd = new ZstandardStream(hs, System.IO.Compression.CompressionMode.Decompress);
             await zstd.CopyToAsync(fs, token);
             fs.SetLength(fs.Position);
             fs.Position = 0;

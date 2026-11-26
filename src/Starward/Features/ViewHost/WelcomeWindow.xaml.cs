@@ -1,6 +1,4 @@
-// 文件说明：WelcomeView XAML 控件的代码后置，负责交互事件和绑定状态。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Windowing;
@@ -9,7 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Starward.Features.Database;
 using Starward.Features.Shade;
-using Starward.Frameworks;
+using Starward.GameInstall;
 using Starward.Helpers;
 using System;
 using System.Diagnostics;
@@ -24,7 +22,7 @@ using Windows.System;
 namespace Starward.Features.ViewHost;
 
 [ObservableObject]
-public sealed partial class WelcomeWindow : WindowEx
+public sealed partial class WelcomeWindow : WindowBase
 {
 
 
@@ -268,8 +266,9 @@ public sealed partial class WelcomeWindow : WindowEx
                 UserDataFolderErrorMessage = Lang.LauncherPage_PleaseDoNotSelectTheRootDirectoryOfADrive;
                 return;
             }
-            string baseDir = AppContext.BaseDirectory.TrimEnd('/', '\\');
-            if (folder.StartsWith(baseDir))
+            string normalizedFolder = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string normalizedBaseDir = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (normalizedFolder.StartsWith(normalizedBaseDir, StringComparison.OrdinalIgnoreCase))
             {
                 UserDataFolderErrorMessage = Lang.SelectDirectoryPage_AutoDeleteAfterUpdate;
                 return;
@@ -381,6 +380,7 @@ public sealed partial class WelcomeWindow : WindowEx
             }
             AppConfig.UserDataFolder = UserDataFolder;
             DatabaseService.SetDatabase(UserDataFolder);
+            GameFileDatabase.SetDatabase(UserDataFolder);
             if (draft is not null)
             {
                 var network = AppConfig.GetService<ShadeNetworkService>();

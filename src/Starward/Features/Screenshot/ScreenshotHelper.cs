@@ -60,53 +60,49 @@ internal static class ScreenshotHelper
 
         if (extension is ".avif" && File.Exists(avifdec))
         {
-            Process? process = Process.Start(new ProcessStartInfo
-            {
-                FileName = avifdec,
-                Arguments = $"""
-                      "{filePath}" "{jpgFilePath}" -q 90
-                      """,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            }) ?? throw new NullReferenceException("avifdec process is null");
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0 || !File.Exists(jpgFilePath))
-            {
-                string error = await process.StandardError.ReadToEndAsync();
-                throw new Exception($"avifdec failed: {error}");
-            }
+            await RunDecoderProcessAsync(avifdec, $"""
+                  "{filePath}" "{jpgFilePath}" -q 90
+                  """, "avifdec", jpgFilePath);
         }
         else if (extension is ".jxl" && File.Exists(djxl))
         {
-            Process? process = Process.Start(new ProcessStartInfo
-            {
-                FileName = djxl,
-                Arguments = $"""
-                      "{filePath}" "{jpgFilePath}" -q 90
-                      """,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            }) ?? throw new NullReferenceException("djxl process is null");
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0 || !File.Exists(jpgFilePath))
-            {
-                string error = await process.StandardError.ReadToEndAsync();
-                throw new Exception($"djxl failed: {error}");
-            }
+            await RunDecoderProcessAsync(djxl, $"""
+                  "{filePath}" "{jpgFilePath}" -q 90
+                  """, "djxl", jpgFilePath);
         }
         else
         {
             using var fs = File.OpenRead(filePath);
             var decoder = await BitmapDecoder.CreateAsync(fs.AsRandomAccessStream());
-            var ms = new MemoryStream();
+            using var ms = new MemoryStream();
             var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, ms.AsRandomAccessStream());
             encoder.SetSoftwareBitmap(await decoder.GetSoftwareBitmapAsync());
             await encoder.FlushAsync();
             await File.WriteAllBytesAsync(jpgFilePath, ms.ToArray());
         }
         return jpgFilePath;
+    }
+
+
+    private static async Task RunDecoderProcessAsync(string fileName, string arguments, string toolName, string outputPath)
+    {
+        using Process process = Process.Start(new ProcessStartInfo
+        {
+            FileName = fileName,
+            Arguments = arguments,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        }) ?? throw new NullReferenceException($"{toolName} process is null");
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        await stdoutTask;
+        string error = await stderrTask;
+        if (process.ExitCode != 0 || !File.Exists(outputPath))
+        {
+            throw new Exception($"{toolName} failed: {error}");
+        }
     }
 
 

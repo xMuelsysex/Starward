@@ -1,11 +1,9 @@
-// 文件说明：BackgroundService 业务服务，封装该功能域的数据访问、外部调用或流程编排。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Core.Hypergryph;
-using Starward.Features.HoYoPlay;
+using Starward.GameInstall;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -14,7 +12,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Graphics.Imaging;
@@ -53,18 +53,6 @@ public class BackgroundService
 
 
     /// <summary>
-    /// 获取背景图文件路径，保存在 CacheFolder\bg
-    /// </summary>
-    /// <param name="name"></param>
-    /// <returns></returns>
-    [return: NotNullIfNotNull(nameof(name))]
-    public static string? GetBgFilePath(string? name)
-    {
-        return Path.Join(AppConfig.CacheFolder, "bg", name);
-    }
-
-
-    /// <summary>
     /// 获取自定义背景图文件路径
     /// </summary>
     /// <param name="gameId"></param>
@@ -77,28 +65,8 @@ public class BackgroundService
             path = null;
             return false;
         }
-        return TryGetCustomBgFilePath(gameId.GameBiz, out path);
-    }
-
-
-    /// <summary>
-    /// 获取自定义背景图文件路径
-    /// </summary>
-    /// <param name="gameBiz"></param>
-    /// <param name="path"></param>
-    /// <returns></returns>
-    public static bool TryGetCustomBgFilePath(GameBiz gameBiz, [NotNullWhen(true)] out string? path)
-    {
-        path = null;
-        if (AppConfig.GetEnableCustomBg(gameBiz))
-        {
-            path = GetBgFilePath(AppConfig.GetCustomBg(gameBiz));
-            if (File.Exists(path))
-            {
-                return true;
-            }
-        }
-        return false;
+        path = Path.Join(AppConfig.UserDataFolder, "bg", AppConfig.GetCustomBg(gameId));
+        return File.Exists(path);
     }
 
 
@@ -122,59 +90,113 @@ public class BackgroundService
     /// </summary>
     /// <param name="gameId"></param>
     /// <returns></returns>
-    public static string? GetCachedBackgroundFile(GameId gameId)
+    public static string? GetLastAppBackgroundFile(GameId gameId)
     {
-        if (gameId is null)
+        string? name = AppConfig.GetBg(gameId);
+        if (string.IsNullOrWhiteSpace(name))
         {
             return null;
         }
-        return GetCachedBackgroundFile(gameId.GameBiz);
-    }
-
-
-    /// <summary>
-    /// 获取已缓存的背景图文件路径
-    /// </summary>
-    /// <param name="gameBiz"></param>
-    /// <returns></returns>
-    public static string? GetCachedBackgroundFile(GameBiz gameBiz)
-    {
-        if (TryGetCustomBgFilePath(gameBiz, out string? path))
+        string? path = Path.Join(AppConfig.CacheFolder, "bg", name);
+        if (File.Exists(path))
         {
             return path;
         }
-        path = GetBgFilePath(AppConfig.GetBg(gameBiz));
-        return File.Exists(path) ? path : null;
+        path = Path.Join(AppConfig.UserDataFolder, "bg", name);
+        if (File.Exists(path))
+        {
+            return path;
+        }
+        return null;
     }
 
 
 
     /// <summary>
-    /// 背景图和版本海报链接
+    /// 游戏背景图
     /// </summary>
     /// <param name="gameId"></param>
     /// <param name="cancellationToken"></param>
     /// <returns></returns>
-    public async Task<List<GameBackground>> GetGameBackgroundsAsync(GameId gameId, CancellationToken cancellationToken = default)
+    public async Task<(List<GameBackgroundModel> List, GameBackgroundModel? Selected)> GetGameBackgroundsAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
-        EnsureHoYoPlayGame(gameId);
+        List<GameBackground> backgrounds;
+        if (gameId.GameBiz.IsHypergryph())
+        {
+            backgrounds = await GetHypergryphGameBackgroundsAsync(gameId.GameBiz, cancellationToken);
+        }
+        else
+        {
+            GameBackgroundInfo? backgroundInfo = await _hoYoPlayService.GetGameBackgroundInfoAsync(gameId, cancellationToken);
+            backgrounds = backgroundInfo?.Backgrounds?.ToList() ?? [];
+            if (await _hoYoPlayService.GetGameInfoAsync(gameId, cancellationToken) is GameInfo gameInfo)
+            {
+                backgrounds.Add(new GameBackground
+                {
+                    Id = gameInfo.Id,
+                    Background = new GameImage { Url = gameInfo.Display.Background?.Url! },
+                    Icon = new(),
+                    Video = new(),
+                    Theme = new(),
+                    Type = GameBackground.BACKGROUND_TYPE_UNSPECIFIED,
+                });
+            }
+        }
+        List<GameBackgroundModel> models = backgrounds.Select(x => new GameBackgroundModel(x)).ToList();
+        if (models.Count is 0)
+        {
+            return (models, null);
+        }
 
-        GameBackgroundInfo backgroundInfo = await _hoYoPlayService.GetGameBackgroundAsync(gameId, cancellationToken);
-        List<GameBackground> backgrounds = backgroundInfo?.Backgrounds?.ToList() ?? [];
-        GameInfo gameInfo = await _hoYoPlayService.GetGameInfoAsync(gameId, cancellationToken);
-        if (!string.IsNullOrWhiteSpace(gameInfo?.Display?.Background?.Url))
+        // 这个设置的格式为：$"{index};{id1},{type1};{id2},{type2}"
+        string? last = AppConfig.GetGameBackground(gameId);
+        if (string.IsNullOrWhiteSpace(last))
         {
-            backgrounds.Add(GameBackground.FromPosterUrl(gameInfo.Display.Background.Url));
+            return (models, models?.FirstOrDefault());
         }
-        if (TryGetCustomBgFilePath(gameId, out string? path))
+
+        int index = 0;
+        int i = last.IndexOf(';');
+        if (i >= 0)
         {
-            backgrounds.Add(GameBackground.FromCustomFile(path));
+            _ = int.TryParse(last.AsSpan().Slice(0, i), out index);
         }
-        return backgrounds;
+
+        List<(string Id, int Type)> lastIds = new();
+        foreach (Match match in Regex.Matches(last, @"([^;,]+),(\d)"))
+        {
+            string id = match.Groups[1].Value;
+            int.TryParse(match.Groups[2].Value, out int type);
+            lastIds.Add((id, type));
+        }
+
+        foreach (var model in models)
+        {
+            if (lastIds.FirstOrDefault(x => x.Id == model.Id) is (string id, int type))
+            {
+                model.Last = true;
+                model.Type = Math.Clamp(type, 0, 1);
+            }
+        }
+
+        if (models.FirstOrDefault(x => !x.Last) is GameBackgroundModel model1)
+        {
+            return (models, model1);
+        }
+        else if (models.Count > index)
+        {
+            return (models, models[index]);
+        }
+        else
+        {
+            return (models, models.FirstOrDefault());
+        }
     }
 
 
-    public async Task<List<GameBackground>> GetGameBackgroundsAsync(GameBiz gameBiz, CancellationToken cancellationToken = default)
+
+
+    private async Task<List<GameBackground>> GetHypergryphGameBackgroundsAsync(GameBiz gameBiz, CancellationToken cancellationToken)
     {
         List<GameBackground> backgrounds = [];
         if (HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.LauncherVisualAssets))
@@ -220,73 +242,27 @@ public class BackgroundService
                 _logger.LogWarning(ex, "Load Hypergryph official visual assets failed for {GameBiz}.", gameBiz);
             }
         }
-        if (TryGetCustomBgFilePath(gameBiz, out string? path))
-        {
-            backgrounds.Add(GameBackground.FromCustomFile(path));
-        }
         return backgrounds;
     }
 
 
-
-    public async Task<GameBackground?> GetSuggestedGameBackgroundAsync(GameId gameId, CancellationToken cancellationToken = default)
-    {
-        EnsureHoYoPlayGame(gameId);
-
-        return await GetSuggestedGameBackgroundAsync(gameId.GameBiz, () => GetGameBackgroundsAsync(gameId, cancellationToken), cancellationToken);
-    }
-
-
-    public async Task<GameBackground?> GetSuggestedGameBackgroundAsync(GameBiz gameBiz, CancellationToken cancellationToken = default)
-    {
-        return await GetSuggestedGameBackgroundAsync(gameBiz, () => GetGameBackgroundsAsync(gameBiz, cancellationToken), cancellationToken);
-    }
-
-
-    private static async Task<GameBackground?> GetSuggestedGameBackgroundAsync(GameBiz gameBiz, Func<Task<List<GameBackground>>> backgroundFactory, CancellationToken cancellationToken)
-    {
-        if (TryGetCustomBgFilePath(gameBiz, out string? file))
-        {
-            return GameBackground.FromCustomFile(file);
-        }
-        List<GameBackground> backgrounds = await backgroundFactory();
-        cancellationToken.ThrowIfCancellationRequested();
-        GameBackground? bg = null;
-        string? lastBg = AppConfig.GetBg(gameBiz);
-        string? lastBgIds = AppConfig.GetGameBackgroundIds(gameBiz);
-        string firstBgId = backgrounds.FirstOrDefault()?.Id ?? string.Empty;
-        if (!string.IsNullOrWhiteSpace(lastBg) && (lastBgIds?.StartsWith(firstBgId) ?? false))
-        {
-            // 没有新背景
-            if (backgrounds.FirstOrDefault(x => UrlFileName.GetFromUrlPath(x.Background.Url) == lastBg) is GameBackground bg1)
-            {
-                bg1.StopVideo = true;
-                bg = bg1;
-            }
-            else if (backgrounds.Where(x => x.Video != null).FirstOrDefault(x => UrlFileName.GetFromUrlPath(x.Video.Url) == lastBg) is GameBackground bg2)
-            {
-                bg = bg2;
-            }
-        }
-        bg ??= backgrounds.FirstOrDefault();
-        if (bg is not null)
-        {
-            bg.StopVideo |= AppConfig.DefaultDisableVideoBackgroundPlayback;
-        }
-        return bg;
-    }
-
-
-
     public async Task<string> GetBackgroundFileAsync(string url, CancellationToken cancellationToken = default)
     {
-        string name = UrlFileName.GetFromUrlPath(url);
-        string file = GetBgFilePath(name);
+        string file = Path.Combine(AppConfig.CacheFolder, "bg", Path.GetFileName(url));
         if (!File.Exists(file))
         {
-            var bytes = await _httpClient.GetByteArrayAsync(url, cancellationToken);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            await File.WriteAllBytesAsync(file, bytes, cancellationToken);
+            Directory.CreateDirectory(Path.Combine(AppConfig.CacheFolder, "bg"));
+            string tmp = file + ".tmp";
+            using var fs = File.Open(tmp, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Range = new RangeHeaderValue(fs.Length, null);
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            fs.Position = response.Content.Headers.ContentRange?.From ?? 0;
+            using var hs = await response.Content.ReadAsStreamAsync(cancellationToken);
+            await hs.CopyToAsync(fs, cancellationToken);
+            fs.Dispose();
+            File.Move(tmp, file, true);
         }
         return file;
     }
@@ -329,7 +305,10 @@ public class BackgroundService
         {
             Id = $"hypergryph-main-bg:{image.Md5.ToLowerInvariant()}",
             Background = new() { Url = image.Url },
-            Type = GameBackground.BACKGROUND_TYPE_POSTER,
+            Icon = new(),
+            Video = new(),
+            Theme = new(),
+            Type = GameBackground.BACKGROUND_TYPE_UNSPECIFIED,
         };
     }
 
@@ -345,7 +324,9 @@ public class BackgroundService
             {
                 Id = $"yostar-official-version-video:{versionName}:{videoName}",
                 Background = new() { Url = version.VideoImage! },
+                Icon = new(),
                 Video = new() { Url = version.Video! },
+                Theme = new(),
                 Type = GameBackground.BACKGROUND_TYPE_VIDEO,
             });
         }
@@ -356,7 +337,10 @@ public class BackgroundService
             {
                 Id = $"yostar-official-version-poster:{versionName}:{imageName}",
                 Background = new() { Url = version.Image! },
-                Type = GameBackground.BACKGROUND_TYPE_POSTER,
+                Icon = new(),
+                Video = new(),
+                Theme = new(),
+                Type = GameBackground.BACKGROUND_TYPE_UNSPECIFIED,
             });
         }
         return backgrounds;
@@ -384,7 +368,9 @@ public class BackgroundService
             {
                 Id = $"gryphline-official-video:{videos.Language}:{cid}:{videoName}",
                 Background = new() { Url = coverUrl! },
+                Icon = new(),
                 Video = new() { Url = previewUrl! },
+                Theme = new(),
                 Type = GameBackground.BACKGROUND_TYPE_VIDEO,
             });
         }
@@ -454,27 +440,18 @@ public class BackgroundService
     /// <summary>
     /// 获取默认的背景图文件路径
     /// </summary>
-    /// <param name="gameId"></param>
     /// <returns></returns>
-    public static string? GetFallbackBackgroundImage(GameId gameId)
+    public static string? GetFallbackBackgroundImage()
     {
-        return GetFallbackBackgroundImage(gameId.GameBiz);
+        string baseFolder = AppContext.BaseDirectory;
+        string path = Path.Combine(baseFolder, @"Assets\Image\UI_CutScene_1130320101A.png");
+        return File.Exists(path) ? path : null;
     }
 
 
-    /// <summary>
-    /// 获取默认的背景图文件路径
-    /// </summary>
-    /// <param name="gameBiz"></param>
-    /// <returns></returns>
     public static string? GetFallbackBackgroundImage(GameBiz gameBiz)
     {
-        string? bg = GetBgFilePath(AppConfig.GetBg(gameBiz));
-        if (!File.Exists(bg))
-        {
-            bg = GetBundledFallbackBackgroundImage(gameBiz);
-        }
-        return bg;
+        return GetBundledFallbackBackgroundImage(gameBiz) ?? GetFallbackBackgroundImage();
     }
 
 
@@ -503,6 +480,9 @@ public class BackgroundService
 
 
 
+    #region Pick Custom Background
+
+
     /// <summary>
     /// 更改自定义背景图文件，保存在 UserData\bg，返回文件名
     /// </summary>
@@ -516,7 +496,7 @@ public class BackgroundService
             return null;
         }
         await CheckBackgroundFileAvailableAsync(file);
-        string bg = Path.Join(AppConfig.CacheFolder, "bg");
+        string bg = Path.Join(AppConfig.UserDataFolder, "bg");
         Directory.CreateDirectory(bg);
         string name = Path.GetFileName(file);
         string path = Path.Combine(bg, name);
@@ -536,7 +516,7 @@ public class BackgroundService
     /// <returns></returns>
     public static async Task<string?> ChangeCustomBackgroundFileAsync(StorageFile file)
     {
-        string bg = Path.Join(AppConfig.CacheFolder, "bg");
+        string bg = Path.Join(AppConfig.UserDataFolder, "bg");
         if (Path.GetDirectoryName(file.Path) != bg)
         {
             if (FileIsSupportedVideo(file.Name))
@@ -605,6 +585,9 @@ public class BackgroundService
             var decoder = await BitmapDecoder.CreateAsync(fs.AsRandomAccessStream());
         }
     }
+
+
+    #endregion
 
 
 }

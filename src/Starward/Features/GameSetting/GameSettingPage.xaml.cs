@@ -1,6 +1,4 @@
-// 文件说明：GameSettingPage 页面的代码后置，负责数据加载、事件处理和界面状态同步。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Graphics.Display;
@@ -12,7 +10,6 @@ using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
 using Starward.Features.GameLauncher;
 using Starward.Features.GameSelector;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -107,10 +104,7 @@ public sealed partial class GameSettingPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
-                if (!isLoadingGameSettingState)
-                {
-                    AppConfig.SetStartArgument(CurrentGameBiz, value);
-                }
+                AppConfig.SetStartArgument(CurrentGameId, value);
             }
         }
     }
@@ -260,7 +254,7 @@ public sealed partial class GameSettingPage : PageBase
             isLoadingGameSettingState = true;
             ResetGameSettingState();
 
-            var localVersion = await _gameLauncherService.GetLocalGameVersionAsync(CurrentGameBiz);
+            var localVersion = CurrentGameId is not null ? await _gameLauncherService.GetLocalGameVersionAsync(CurrentGameId) : null;
             var thirdPartyTool = GameLauncherService.GetThirdPartyToolPath(CurrentGameBiz);
             bool isHoYoPlayGame = GameLauncherService.IsHoYoPlayGame(CurrentGameBiz);
             bool hasPackageManagedLocalVersion = isHoYoPlayGame || GameLauncherService.CanInstallGamePackage(CurrentGameBiz);
@@ -268,7 +262,7 @@ public sealed partial class GameSettingPage : PageBase
             bool hasLocalLaunchTarget = !isHoYoPlayGame && GameLauncherService.CanDirectLaunchGame(CurrentGameBiz);
             if ((localVersion is null || !hasPackageManagedLocalVersion) && !hasThirdPartyTool && !hasLocalLaunchTarget)
             {
-                GameNotInstalledMessage = GameLauncherService.GetUnsupportedGameFeatureMessage(CurrentGameBiz) ?? Lang.GameSettingPage_GameNotInstalled;
+                GameNotInstalledMessage = Lang.GameSettingPage_GameNotInstalled;
                 StackPanel_Emoji.Visibility = Visibility.Visible;
                 return;
             }
@@ -299,8 +293,8 @@ public sealed partial class GameSettingPage : PageBase
                 StackPanel_HypergryphFPS.Visibility = Visibility.Visible;
                 HypergryphFpsIndex = GameSettingService.GetHypergryphFPSIndex(CurrentGameBiz);
             }
-            StartArgument = AppConfig.GetStartArgument(CurrentGameBiz);
-            UsePopupWindow = AppConfig.GetUsePopupWindow(CurrentGameBiz);
+            StartArgument = AppConfig.GetStartArgument(CurrentGameId);
+            //UsePopupWindow = AppConfig.GetUsePopupWindow(CurrentGameId);
             if (IsResolutionSettingEnable)
             {
                 var resolutionSetting = GameSettingService.GetGameResolutionSetting(CurrentGameBiz);
@@ -526,7 +520,7 @@ public sealed partial class GameSettingPage : PageBase
                     };
                     GameSettingService.SetGameResolutionSetting(CurrentGameBiz, model);
                 }
-                AppConfig.SetUsePopupWindow(CurrentGameBiz, UsePopupWindow);
+                //AppConfig.SetUsePopupWindow(CurrentGameId, UsePopupWindow);
             }
             if (IsLanguageSettingEnable)
             {

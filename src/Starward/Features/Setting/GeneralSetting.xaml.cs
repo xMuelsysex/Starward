@@ -1,11 +1,9 @@
-// 文件说明：GeneralSetting XAML 控件的代码后置，负责交互事件和绑定状态。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.Messaging;
+﻿using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Starward.Features.ViewHost;
-using Starward.Frameworks;
+using Starward.GameInstall;
 using System;
 using System.Globalization;
 using Windows.System;
@@ -17,6 +15,8 @@ public sealed partial class GeneralSetting : PageBase
 {
 
     private readonly ILogger<GeneralSetting> _logger = AppConfig.GetLogger<GeneralSetting>();
+
+    private readonly HoYoPlayService _hoYoPlayService = AppConfig.GetService<HoYoPlayService>();
 
 
     public GeneralSetting()
@@ -95,6 +95,7 @@ public sealed partial class GeneralSetting : PageBase
                     var lang = item.Tag as string;
                     _logger.LogInformation("Language change to {lang}", lang);
                     AppConfig.SetLanguage(lang);
+                    _hoYoPlayService.ResetUILanguage();
                     this.Bindings.Update();
                     WeakReferenceMessenger.Default.Send(new LanguageChangedMessage());
                     AppConfig.SaveConfiguration();
@@ -175,40 +176,6 @@ public sealed partial class GeneralSetting : PageBase
 
 
     #endregion
-
-
-
-    #region 游戏账号切换
-
-
-
-    public bool EnableGameAccountSwitcher
-    {
-        get; set
-        {
-            if (SetProperty(ref field, value))
-            {
-                AppConfig.EnableGameAccountSwitcher = value;
-            }
-        }
-    } = AppConfig.EnableGameAccountSwitcher;
-
-
-
-    #endregion
-
-
-
-    public bool DefaultDisableVideoBackgroundPlayback
-    {
-        get; set
-        {
-            if (SetProperty(ref field, value))
-            {
-                AppConfig.DefaultDisableVideoBackgroundPlayback = value;
-            }
-        }
-    } = AppConfig.DefaultDisableVideoBackgroundPlayback;
 
 
 

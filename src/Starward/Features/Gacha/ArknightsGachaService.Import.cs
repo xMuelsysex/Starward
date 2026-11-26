@@ -257,7 +257,7 @@ internal partial class ArknightsGachaService
         bool hasInfo = TryGetProperty(root, "info", out infoElement) && infoElement.ValueKind is JsonValueKind.Object;
         long infoUid = hasInfo && TryGetPositiveUid(infoElement, out long uid) ? uid : 0;
         string? infoLang = hasInfo ? GetStrictString(infoElement, "lang") : null;
-        long fileUid = ResolveOfficialUid(listElement, infoUid, currentUid);
+        long fileUid = ResolveOfficialUid(listElement, gameBiz, infoUid, currentUid);
         if (fileUid <= 0)
         {
             return [];
@@ -290,7 +290,7 @@ internal partial class ArknightsGachaService
     }
 
 
-    private static long ResolveOfficialUid(JsonElement listElement, long infoUid, long? currentUid)
+    private static long ResolveOfficialUid(JsonElement listElement, GameBiz gameBiz, long infoUid, long? currentUid)
     {
         var recordUids = new HashSet<long>();
         foreach (var item in listElement.EnumerateArray())
@@ -320,7 +320,7 @@ internal partial class ArknightsGachaService
         {
             return currentUid.Value;
         }
-        if (!HasPotentialOfficialRecords(listElement))
+        if (!HasPotentialOfficialRecords(listElement, gameBiz))
         {
             return 0;
         }
@@ -343,7 +343,7 @@ internal partial class ArknightsGachaService
             reason = Lang.ArknightsGachaService_SkipReasonMissingCharName;
             return false;
         }
-        if (!TryGetProperty(element, ["rarity", "Rarity"], out var rarityElement) || !TryParseRarity(rarityElement, out int rarity))
+        if (!TryGetProperty(element, ["rarity", "Rarity"], out var rarityElement) || !TryParseRarity(rarityElement, gameBiz, out int rarity))
         {
             reason = Lang.ArknightsGachaService_SkipReasonMissingOrInvalidRarity;
             return false;
@@ -372,11 +372,15 @@ internal partial class ArknightsGachaService
             CategoryId = EmptyToNull(GetString(element, "category_id", "CategoryId")),
             CategoryName = EmptyToNull(GetString(element, "category_name", "CategoryName")),
             PoolName = EmptyToNull(GetString(element, "poolName", "PoolName")),
+            GachaPoolId = EmptyToNull(GetString(element, "gachaPoolId", "gacha_pool_id", "GachaPoolId")),
+            ItemId = EmptyToNull(GetString(element, "itemId", "item_id", "ItemId")),
+            ItemType = EmptyToNull(GetString(element, "itemType", "item_type", "ItemType")),
             CharName = charName.Trim(),
             Rarity = rarity,
             IsNew = isNew,
             Position = position,
             GachaTs = gachaTs,
+            SeqId = EmptyToNull(GetString(element, "seqId", "seq_id", "SeqId")),
             Lang = EmptyToNull(GetStrictString(element, "lang", "Lang") ?? infoLang),
         };
         return true;
@@ -577,6 +581,10 @@ internal partial class ArknightsGachaService
             result.Record.CategoryId = MergeDuplicateField(result.Record.CategoryId, item.Record.CategoryId, summary);
             result.Record.CategoryName = MergeDuplicateField(result.Record.CategoryName, item.Record.CategoryName, summary);
             result.Record.PoolName = MergeDuplicateField(result.Record.PoolName, item.Record.PoolName, summary);
+            result.Record.GachaPoolId = MergeDuplicateField(result.Record.GachaPoolId, item.Record.GachaPoolId, summary);
+            result.Record.ItemId = MergeDuplicateField(result.Record.ItemId, item.Record.ItemId, summary);
+            result.Record.ItemType = MergeDuplicateField(result.Record.ItemType, item.Record.ItemType, summary);
+            result.Record.SeqId = MergeDuplicateField(result.Record.SeqId, item.Record.SeqId, summary);
             result.Record.IsNew = MergeDuplicateBool(result.Record.IsNew, item.Record.IsNew, summary);
             result.Record.Lang = MergeDuplicateField(result.Record.Lang, item.Record.Lang, summary);
             result.HasExplicitCategoryId |= item.HasExplicitCategoryId;
@@ -862,7 +870,7 @@ internal partial class ArknightsGachaService
     }
 
 
-    private static bool HasPotentialOfficialRecords(JsonElement listElement)
+    private static bool HasPotentialOfficialRecords(JsonElement listElement, GameBiz gameBiz = default)
     {
         foreach (var item in listElement.EnumerateArray())
         {
@@ -872,7 +880,7 @@ internal partial class ArknightsGachaService
             }
             if (!string.IsNullOrWhiteSpace(GetStrictString(item, "charName", "CharName"))
                 && TryGetProperty(item, ["rarity", "Rarity"], out var rarityElement)
-                && TryParseRarity(rarityElement, out _)
+                && TryParseRarity(rarityElement, gameBiz, out _)
                 && TryGetProperty(item, ["gachaTs", "GachaTs"], out var gachaTsElement)
                 && TryParseGachaTs(gachaTsElement, out _, out _)
                 && TryGetProperty(item, ["pos", "position", "Position"], out var positionElement)
@@ -966,16 +974,24 @@ internal partial class ArknightsGachaService
 
     private static bool TryParseRarity(JsonElement element, out int rarity)
     {
+        return TryParseRarity(element, default, out rarity);
+    }
+
+
+    private static bool TryParseRarity(JsonElement element, GameBiz gameBiz, out int rarity)
+    {
         rarity = 0;
+        int min = gameBiz.Game is GameBiz.endfield ? 1 : 0;
+        int max = gameBiz.Game is GameBiz.endfield ? 6 : 5;
         if (element.ValueKind is JsonValueKind.Number && element.TryGetInt32(out int number) && IsJsonIntegerNumber(element))
         {
             rarity = number;
-            return rarity is >= 0 and <= 5;
+            return rarity >= min && rarity <= max;
         }
         if (element.ValueKind is JsonValueKind.String && int.TryParse(element.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
         {
             rarity = number;
-            return rarity is >= 0 and <= 5;
+            return rarity >= min && rarity <= max;
         }
         return false;
     }

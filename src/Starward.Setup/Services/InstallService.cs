@@ -42,8 +42,8 @@ public class InstallService : DownloadService
         }
         else if (ReleaseInfo is null || ReleaseManifest is null)
         {
-            ReleaseInfo = await GetReleaseInfoAsync(false, cancellation);
-            ReleaseManifest = await GetReleaseManifestAsync(ReleaseInfo.ManifestUrl, cancellation);
+            ReleaseInfo = await GetReleaseInfoAsync(false, cancellation).ConfigureAwait(false);
+            ReleaseManifest = await GetReleaseManifestAsync(ReleaseInfo.ManifestUrl, cancellation).ConfigureAwait(false);
             TotalSize = ReleaseManifest.Size + new FileInfo(Environment.ProcessPath!).Length;
             AppVersion = ReleaseManifest.Version;
         }
@@ -79,7 +79,7 @@ public class InstallService : DownloadService
 
         await Parallel.ForEachAsync(ReleaseManifest.Files, cancellation, async (releaseFile, token) =>
         {
-            await RetryHelper.ExecuteAsync(async (ct) => await DownloadManifestFileAsync(installFolder, releaseFile, ct).ConfigureAwait(false), token);
+            await RetryHelper.ExecuteAsync(async (ct) => await DownloadManifestFileAsync(installFolder, releaseFile, ct).ConfigureAwait(false), token).ConfigureAwait(false);
         }).ConfigureAwait(false);
     }
 
@@ -97,8 +97,8 @@ public class InstallService : DownloadService
         {
             Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
             string path_tmp = filePath + ".tmp";
-            string url = ReleaseManifest.UrlPrefix + releaseFile.Id;
-            await DownloadZstdFileAsync(url, path_tmp, releaseFile.CompressedSize, cancellation).ConfigureAwait(false);
+            string url = ReleaseManifest.UrlPrefix + releaseFile.Id + (releaseFile.UrlSuffix ?? ReleaseManifest.UrlSuffix);
+            await DownloadZstdFileAsync(url, path_tmp, releaseFile.Size, cancellation).ConfigureAwait(false);
             cancellation.ThrowIfCancellationRequested();
             if (await CheckFileHashAsync(path_tmp, releaseFile.Hash, releaseFile.Size, cancellation).ConfigureAwait(false))
             {
@@ -135,7 +135,10 @@ public class InstallService : DownloadService
         }
 
         using var archive = SevenZipArchive.OpenArchive(stream, new ReaderOptions { Progress = progress });
-        await Task.Run(() => archive.WriteToDirectory(installFolder), cancellation);
+        await Task.Run(() => archive.WriteToDirectory(installFolder), cancellation).ConfigureAwait(false);
+
+        RegistryHelper.WriteUninstallInfo(installFolder, AppVersion, TotalSize);
+        RegistryHelper.WriteUrlProtocol(installFolder);
     }
 
 

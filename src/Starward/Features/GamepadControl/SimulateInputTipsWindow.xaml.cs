@@ -1,6 +1,4 @@
-// 文件说明：SimulateInputTipsWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Graphics.Canvas;
@@ -12,7 +10,6 @@ using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using SharpGameInput.V0;
 using Starward.Features.Setting;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Numerics;
@@ -25,7 +22,7 @@ using Windows.Graphics;
 namespace Starward.Features.GamepadControl;
 
 [INotifyPropertyChanged]
-public sealed partial class SimulateInputTipsWindow : WindowEx
+public sealed partial class SimulateInputTipsWindow : WindowBase
 {
 
 

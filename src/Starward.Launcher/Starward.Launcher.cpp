@@ -2,6 +2,7 @@
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
 #define _CRT_SECURE_NO_WARNINGS
 
+#include <cwctype>
 #include <filesystem>
 #include <string>
 #include <Windows.h>
@@ -69,8 +70,37 @@ int wmain(int argc, wchar_t* argv[])
 		STARTUPINFOW si{};
 		si.cb = sizeof(si);
 		PROCESS_INFORMATION pi{};
-		std::wstring arg = std::wstring(GetCommandLine()).substr(std::wstring(argv[0]).length() + 2);
-		if (CreateProcess(run_exe.c_str(), (LPWSTR)arg.c_str(), NULL, NULL, false, 0, NULL, NULL, &si, &pi))
+		std::wstring raw_cmdline(GetCommandLineW());
+		size_t pos = 0;
+		while (pos < raw_cmdline.size() && iswspace(raw_cmdline[pos]))
+		{
+			++pos;
+		}
+		if (pos < raw_cmdline.size() && raw_cmdline[pos] == L'"')
+		{
+			++pos;
+			while (pos < raw_cmdline.size() && raw_cmdline[pos] != L'"')
+			{
+				++pos;
+			}
+			if (pos < raw_cmdline.size())
+			{
+				++pos;
+			}
+		}
+		else
+		{
+			while (pos < raw_cmdline.size() && !iswspace(raw_cmdline[pos]))
+			{
+				++pos;
+			}
+		}
+		std::wstring cmdline = L"\"" + run_exe.wstring() + L"\"";
+		if (pos < raw_cmdline.size())
+		{
+			cmdline += raw_cmdline.substr(pos);
+		}
+		if (CreateProcessW(run_exe.c_str(), cmdline.data(), NULL, NULL, false, 0, NULL, NULL, &si, &pi))
 		{
 			CloseHandle(pi.hProcess);
 			CloseHandle(pi.hThread);
@@ -81,7 +111,8 @@ int wmain(int argc, wchar_t* argv[])
 				std::wstring folder_name = folder.path().filename().wstring();
 				if (folder.is_directory() && folder_name.starts_with(L"app-") && folder_name != base_name)
 				{
-					std::filesystem::remove_all(folder);
+					std::error_code ec;
+					std::filesystem::remove_all(folder, ec);
 				}
 			}
 		}

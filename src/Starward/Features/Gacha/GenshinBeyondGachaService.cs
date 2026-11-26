@@ -192,7 +192,7 @@ internal class GenshinBeyondGachaService
         {
             stats.Pity_4 = 0;
         }
-        stats.Average_4 = (double)(stats.Count - stats.Pity_4) / stats.Count_4;
+        stats.Average_4 = stats.Count_4 == 0 ? 0 : (double)(stats.Count - stats.Pity_4) / stats.Count_4;
         stats.Pity_3 = list.Count - 1 - list.FindLastIndex(x => x.RankType == 3);
         int pity_3 = 0;
         foreach (var item in list)
@@ -270,7 +270,7 @@ internal class GenshinBeyondGachaService
         {
             stats.Pity_5 = 0;
         }
-        stats.Average_5 = (double)(stats.Count - stats.Pity_5) / stats.Count_5;
+        stats.Average_5 = stats.Count_5 == 0 ? 0 : (double)(stats.Count - stats.Pity_5) / stats.Count_5;
         stats.Pity_4 = list.Count - 1 - list.FindLastIndex(x => x.RankType == 4);
         int pity_4 = 0;
         foreach (var item in list)

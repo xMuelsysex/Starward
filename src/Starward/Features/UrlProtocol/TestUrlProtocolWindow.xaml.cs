@@ -1,10 +1,7 @@
-// 文件说明：TestUrlProtocolWindow 窗口的代码后置，负责窗口生命周期、事件处理和交互逻辑。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Microsoft.UI.Composition.SystemBackdrops;
+﻿using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
-using Starward.Frameworks;
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -12,7 +9,7 @@ using System.Linq;
 
 namespace Starward.Features.UrlProtocol;
 
-public sealed partial class TestUrlProtocolWindow : WindowEx
+public sealed partial class TestUrlProtocolWindow : WindowBase
 {
 
     public TestUrlProtocolWindow()

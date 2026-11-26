@@ -2,22 +2,11 @@
 <Page x:Class="Starward.Features.ViewHost.BlankPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:lang="using:Starward.Language"
-      x:DefaultBindMode="OneWay">
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:local="using:Starward.Features.ViewHost"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      mc:Ignorable="d">
 
-    <StackPanel MaxWidth="480" Margin="32" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16"
-                Visibility="{x:Bind GameSelector, Converter={StaticResource ObjectToVisibilityConverter}}">
-        <FontIcon FontSize="48" Glyph="&#xE7FC;" />
-        <TextBlock FontSize="24" FontWeight="SemiBold" Text="{x:Bind lang:Lang.BlankPage_AddYourGames}" TextAlignment="Center" />
-        <TextBlock Text="{x:Bind lang:Lang.BlankPage_AddYourGamesDescription}" TextAlignment="Center" TextWrapping="Wrap" />
-        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="12">
-            <Button Command="{x:Bind GameSelector.AutoSearchInstalledGamesCommand}"
-                    Content="{x:Bind lang:Lang.BlankPage_SearchGames}"
-                    Style="{ThemeResource AccentButtonStyle}" />
-            <Button Command="{x:Bind GameSelector.ShowFullBackgroundCommand}"
-                    Content="{x:Bind lang:Lang.BlankPage_SelectGame}" />
-        </StackPanel>
-        <ProgressRing Width="24" Height="24" IsActive="{x:Bind GameSelector.AutoSearchInstalledGamesCommand.IsRunning}"
-                      Visibility="{x:Bind GameSelector.AutoSearchInstalledGamesCommand.IsRunning, Converter={StaticResource BoolToVisibilityConverter}}" />
-    </StackPanel>
+    <Grid />
+
 </Page>

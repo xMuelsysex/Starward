@@ -126,9 +126,10 @@ internal static class ImageSaver
                 chrmChunk.UpdateCrc32();
 
                 using var iccdata = new MemoryStream();
-                using var zlib = new ZLibStream(iccdata, CompressionMode.Compress);
-                zlib.Write(ICCHelper.CreateIccData(colorPrimaries));
-                zlib.Flush();
+                using (var zlib = new ZLibStream(iccdata, CompressionMode.Compress, leaveOpen: true))
+                {
+                    zlib.Write(ICCHelper.CreateIccData(colorPrimaries));
+                }
                 Span<byte> chunkContent = new byte[13 + iccdata.Length];
                 "ICC Profile"u8.CopyTo(chunkContent);
                 iccdata.Position = 0;

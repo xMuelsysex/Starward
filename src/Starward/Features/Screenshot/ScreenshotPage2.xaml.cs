@@ -1,6 +1,5 @@
-// 文件说明：ScreenshotPage2 XAML 控件的代码后置，负责交互事件和绑定状态。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using CommunityToolkit.WinUI;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -11,8 +10,8 @@ using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.GameLauncher;
-using Starward.Features.HoYoPlay;
-using Starward.Frameworks;
+using Starward.Features.Shade;
+using Starward.GameInstall;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -36,13 +35,6 @@ public sealed partial class ScreenshotPage2 : PageBase
 
 
     private readonly HoYoPlayService _hoyoplayService = AppConfig.GetService<HoYoPlayService>();
-
-
-    private GameId? CurrentHoYoPlayGameId => CurrentGameId is not null
-        && CurrentGameId.GameBiz == CurrentGameBiz
-        && GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
-            ? CurrentGameId
-            : GameId.FromGameBiz(CurrentGameBiz);
 
 
 
@@ -72,6 +64,7 @@ public sealed partial class ScreenshotPage2 : PageBase
 
     protected override async void OnLoaded()
     {
+        WeakReferenceMessenger.Default.Register<ShadeScreenshotDirectoryMessage>(this, OnShadeScreenshotDirectoryAdded);
         await Task.Delay(16);
         await InitializeAsync();
     }
@@ -80,6 +73,7 @@ public sealed partial class ScreenshotPage2 : PageBase
 
     protected override void OnUnloaded()
     {
+        WeakReferenceMessenger.Default.Unregister<ShadeScreenshotDirectoryMessage>(this);
         try
         {
             foreach (var item in _watchers)
@@ -158,7 +152,7 @@ public sealed partial class ScreenshotPage2 : PageBase
                 }
             }
 
-            string? externalFolder = AppConfig.GetExternalScreenshotFolder(CurrentGameBiz);
+            string? externalFolder = AppConfig.GetExternalScreenshotFolder(CurrentGameId);
             if (!string.IsNullOrWhiteSpace(externalFolder))
             {
                 foreach (var item in externalFolder.Split(';'))
@@ -167,12 +161,26 @@ public sealed partial class ScreenshotPage2 : PageBase
                     if (Directory.Exists(folder))
                     {
                         folder = Path.GetFullPath(folder);
-                        if (_folders.FirstOrDefault(x => x.Folder == folder) is null)
+                        if (_folders.FirstOrDefault(x => x.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)) is null)
                         {
                             var watcher = CreateFileSystemWatcher(folder);
                             _watchers.Add(watcher);
                             _folders.Add(new(folder));
                         }
+                    }
+                }
+            }
+
+            foreach (string shadeDir in AppConfig.GetService<ShadeService>().GetScreenshotDirectories(CurrentGameBiz))
+            {
+                if (Directory.Exists(shadeDir))
+                {
+                    string folder = Path.GetFullPath(shadeDir);
+                    if (_folders.FirstOrDefault(x => x.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)) is null)
+                    {
+                        var watcher = CreateFileSystemWatcher(folder);
+                        _watchers.Add(watcher);
+                        _folders.Add(new(folder) { Shade = true });
                     }
                 }
             }
@@ -225,6 +233,16 @@ public sealed partial class ScreenshotPage2 : PageBase
 
 
 
+    private void OnShadeScreenshotDirectoryAdded(object _, ShadeScreenshotDirectoryMessage message)
+    {
+        if (message.GameBiz == CurrentGameBiz)
+        {
+            DispatcherQueue.TryEnqueue(() => _ = InitializeAsync());
+        }
+    }
+
+
+
     public async Task<(string? BackupFolder, string? ScreenshotFolder)> GetGameScreenshotPathAsync()
     {
         try
@@ -232,10 +250,9 @@ public sealed partial class ScreenshotPage2 : PageBase
             string? backupFolder = null, screenshotFolder = null;
             string? name = ScreenshotFolderResolver.GetExecutableFolderName(GameLauncherService.GetGameExeName(CurrentGameBiz));
             string? relativePath = ScreenshotFolderResolver.GetKnownInGameScreenshotRelativePath(CurrentGameBiz);
-            GameId? currentGameId = CurrentHoYoPlayGameId;
-            if ((name is null || relativePath is null) && currentGameId is not null)
+            if ((name is null || relativePath is null) && GameId.IsSupportedHoYoPlayGameId(CurrentGameId))
             {
-                var config = await _hoyoplayService.GetGameConfigAsync(currentGameId);
+                var config = await _hoyoplayService.GetGameConfigAsync(CurrentGameId);
                 if (config is not null)
                 {
                     name ??= ScreenshotFolderResolver.GetExecutableFolderName(config.ExeFileName);
@@ -251,7 +268,7 @@ public sealed partial class ScreenshotPage2 : PageBase
             folder = Path.Join(folder, name);
             Directory.CreateDirectory(folder);
             backupFolder = folder;
-            string? installPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
+            string? installPath = GameLauncherService.GetGameInstallPath(CurrentGameId);
             if (!string.IsNullOrWhiteSpace(installPath) && !string.IsNullOrWhiteSpace(relativePath))
             {
                 folder = Path.Join(installPath, relativePath);
@@ -456,15 +473,14 @@ public sealed partial class ScreenshotPage2 : PageBase
             var dialog = new ScreenshotFolderManageDialog
             {
                 Folders = _folders,
-                CurrentGameBiz = CurrentGameBiz,
-                CurrentGameId = CurrentHoYoPlayGameId,
+                CurrentGameId = this.CurrentGameId,
                 XamlRoot = this.XamlRoot,
             };
             await dialog.ShowAsync();
             if (dialog.FolderChanged)
             {
                 string folder = string.Join(';', dialog.Folders.Where(x => x.CanRemove).Select(x => x.Folder));
-                AppConfig.SetExternalScreenshotFolder(CurrentGameBiz, folder);
+                AppConfig.SetExternalScreenshotFolder(CurrentGameId, folder);
                 await InitializeAsync();
             }
         }

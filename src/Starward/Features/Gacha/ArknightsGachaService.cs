@@ -50,6 +50,8 @@ internal partial class ArknightsGachaService : GachaLogService
 
     private static readonly TimeZoneInfo ChinaTimeZone = TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8");
 
+    private static int _gachaPoolRefreshInFlight;
+
 
     protected override GameBiz CurrentGameBiz => ActiveGameBiz;
 
@@ -790,7 +792,7 @@ internal partial class ArknightsGachaService : GachaLogService
     {
         if (!string.IsNullOrWhiteSpace(record.SeqId))
         {
-            return dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
+            var bySeqId = dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
                 SELECT *
                 FROM ArknightsGachaRecord
                 WHERE GameBiz = @GameBiz
@@ -800,6 +802,10 @@ internal partial class ArknightsGachaService : GachaLogService
                   AND SeqId = @SeqId
                 LIMIT 1;
                 """, record, transaction);
+            if (bySeqId is not null)
+            {
+                return bySeqId;
+            }
         }
         return dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
             SELECT *
@@ -1387,23 +1393,53 @@ internal partial class ArknightsGachaService : GachaLogService
 
     private static ArknightsGachaDerivedExportRecord ToDerivedExportRecord(ArknightsGachaRecord record, ILookup<string, ArknightsGachaPool> pools)
     {
-        var match = MatchGachaPool(record, pools[record.PoolName]);
+        if (record.GameBiz.Game is GameBiz.endfield)
+        {
+            int endfieldType = GetEndfieldDisplayGachaType(record);
+            return new ArknightsGachaDerivedExportRecord
+            {
+                GameBiz = record.GameBiz,
+                Uid = record.Uid,
+                CategoryId = record.CategoryId,
+                CategoryName = record.CategoryName,
+                PoolName = record.PoolName,
+                ItemId = record.ItemId,
+                ItemType = record.ItemType,
+                CharName = record.CharName,
+                Rarity = record.Rarity,
+                IsNew = record.IsNew,
+                Position = record.Position,
+                GachaTs = record.GachaTs,
+                SeqId = record.SeqId,
+                Lang = record.Lang,
+                GachaType = endfieldType,
+                GachaTypeName = new EndfieldGachaType(endfieldType).ToLocalization(),
+                GachaPoolId = record.GachaPoolId ?? record.CategoryId,
+                RankType = record.Rarity,
+                Time = GetRecordTime(record.GachaTs).ToString("yyyy-MM-dd HH:mm:ss"),
+            };
+        }
+        var match = string.IsNullOrWhiteSpace(record.PoolName) ? null : MatchGachaPool(record, pools[record.PoolName]);
         int gachaType = GetDisplayGachaType(record, match);
         return new ArknightsGachaDerivedExportRecord
         {
+            GameBiz = record.GameBiz,
             Uid = record.Uid,
             CategoryId = record.CategoryId,
             CategoryName = record.CategoryName,
             PoolName = record.PoolName,
+            ItemId = record.ItemId,
+            ItemType = record.ItemType,
             CharName = record.CharName,
             Rarity = record.Rarity,
             IsNew = record.IsNew,
             Position = record.Position,
             GachaTs = record.GachaTs,
+            SeqId = record.SeqId,
             Lang = record.Lang,
             GachaType = gachaType,
             GachaTypeName = new ArknightsGachaType(gachaType).ToLocalization(),
-            GachaPoolId = match?.GachaPoolId,
+            GachaPoolId = match?.GachaPoolId ?? record.GachaPoolId,
             RankType = record.Rarity + 1,
             Time = GetRecordTime(record.GachaTs).ToString("yyyy-MM-dd HH:mm:ss"),
         };
@@ -1412,18 +1448,29 @@ internal partial class ArknightsGachaService : GachaLogService
 
     private void TryRefreshGachaPoolsIfNeeded()
     {
-        if (!ShouldUpdateGachaPool())
+        if (ActiveGameBiz.Game is not GameBiz.arknights || !ShouldUpdateGachaPool())
         {
             return;
         }
-        try
+        if (Interlocked.CompareExchange(ref _gachaPoolRefreshInFlight, 1, 0) != 0)
         {
-            UpdateGachaPoolCacheAsync(CancellationToken.None).GetAwaiter().GetResult();
+            return;
         }
-        catch (Exception ex)
+        _ = Task.Run(async () =>
         {
-            _logger.LogWarning(ex, "Failed to refresh Arknights gacha pool metadata; continue with existing cache.");
-        }
+            try
+            {
+                await UpdateGachaPoolCacheAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to refresh Arknights gacha pool metadata; continue with existing cache.");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _gachaPoolRefreshInFlight, 0);
+            }
+        });
     }
 
 
@@ -1477,7 +1524,7 @@ internal partial class ArknightsGachaService : GachaLogService
         {
             return ToEndfieldGachaLogItemEx(record);
         }
-        var match = MatchGachaPool(record, pools[record.PoolName]);
+        var match = string.IsNullOrWhiteSpace(record.PoolName) ? null : MatchGachaPool(record, pools[record.PoolName]);
         int gachaType = GetDisplayGachaType(record, match);
         int rankType = record.Rarity + 1;
         return new GachaLogItemEx

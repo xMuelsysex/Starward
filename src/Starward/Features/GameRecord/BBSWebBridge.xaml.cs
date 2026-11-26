@@ -1,14 +1,13 @@
-// 文件说明：BBSWebBridge XAML 控件的代码后置，负责交互事件和绑定状态。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Starward.Core;
+using Starward.Core.DeviceFp;
 using Starward.Core.GameRecord;
-using Starward.Features;
+using Starward.Core.Passport;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -75,10 +74,7 @@ public sealed partial class BBSWebBridge : UserControl
     public GameBiz CurrentGameBiz { get; set; }
 
 
-
-    private GameRecordClient _gameRecordClient;
-
-
+    private AndroidDeviceInfo _androidDeviceInfo;
 
     private Dictionary<string, string> cookieDic = new();
 
@@ -91,18 +87,6 @@ public sealed partial class BBSWebBridge : UserControl
         {
             if (initialized)
             {
-                if (!IsGameRecordBridgeSupported)
-                {
-                    return;
-                }
-                if (CurrentGameBiz.IsGlobalServer())
-                {
-                    _gameRecordClient = AppConfig.GetService<HoyolabClient>();
-                }
-                else
-                {
-                    _gameRecordClient = AppConfig.GetService<HyperionClient>();
-                }
                 _ = LoadPageAsync(true);
             }
         }
@@ -134,17 +118,9 @@ public sealed partial class BBSWebBridge : UserControl
             {
                 return;
             }
-            if (CurrentGameBiz.IsGlobalServer())
-            {
-                _gameRecordClient = AppConfig.GetService<HoyolabClient>();
-            }
-            else
-            {
-                _gameRecordClient = AppConfig.GetService<HyperionClient>();
-            }
             await webview2.EnsureCoreWebView2Async();
             var coreWebView2 = webview2.CoreWebView2;
-            coreWebView2.Settings.UserAgent = _gameRecordClient.UAContent;
+            coreWebView2.Settings.UserAgent = CurrentGameBiz.IsChinaServer() ? GameRecordClientBase.HyperionUAContent : GameRecordClientBase.HoyolabUAContent;
 
             coreWebView2.NavigationStarting -= Corewebview2_NavigationStarting;
             coreWebView2.NavigationStarting += Corewebview2_NavigationStarting;
@@ -175,6 +151,8 @@ public sealed partial class BBSWebBridge : UserControl
                 return;
             }
             await InitializeWebViewAsync();
+
+            _androidDeviceInfo = await AppConfig.GetService<GameRecordRoleService>().GetDeviceInfoAsync(CurrentGameBiz.IsChinaServer() ? ServerRegion.miHoYo : ServerRegion.HoYoverse);
 
             var coreWebView2 = webview2.CoreWebView2;
             if (coreWebView2.Source is "about:blank" || force)
@@ -230,17 +208,30 @@ public sealed partial class BBSWebBridge : UserControl
         }
         foreach (var item in cookies)
         {
-            var kv = item.Split('=');
-            if (kv.Length == 2)
+            string[] parts = item.Split('=', 2, StringSplitOptions.TrimEntries);
+            if (parts.Length == 2 && !string.IsNullOrEmpty(parts[0]) && !string.IsNullOrEmpty(parts[1]))
             {
-                var key = kv[0].Trim();
-                var value = kv[1].Trim();
-                if (!string.IsNullOrWhiteSpace(key) && !string.IsNullOrWhiteSpace(value))
-                {
-                    cookieDic[key] = value;
-                }
+                cookieDic[parts[0]] = parts[1];
             }
         }
+    }
+
+
+    private static bool IsTrustedOrigin(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || !uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        string host = uri.Host;
+        return host.Equals("mihoyo.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".mihoyo.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("hoyolab.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".hoyolab.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("hoyoverse.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".hoyoverse.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("miyoushe.com", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".miyoushe.com", StringComparison.OrdinalIgnoreCase);
     }
 
 
@@ -257,7 +248,10 @@ public sealed partial class BBSWebBridge : UserControl
     {
         try
         {
-            await webview2.ExecuteScriptAsync(miHoYoJSInterface);
+            if (IsTrustedOrigin(args.Uri))
+            {
+                await webview2.ExecuteScriptAsync(miHoYoJSInterface);
+            }
         }
         catch { }
     }
@@ -277,10 +271,19 @@ public sealed partial class BBSWebBridge : UserControl
     {
         try
         {
+            if (!IsTrustedOrigin(sender.Source))
+            {
+                return;
+            }
             string message = args.TryGetWebMessageAsString();
             Debug.WriteLine(message);
-            JsParam param = JsonSerializer.Deserialize<JsParam>(message)!;
+            JsParam? param = JsonSerializer.Deserialize<JsParam>(message);
+            if (param is null)
+            {
+                return;
+            }
             JsResult? result = await HandleJsMessageAsync(param);
+            Debug.WriteLine(JsonSerializer.Serialize(result));
             await CallbackAsync(param.Callback, result);
         }
         catch (Exception ex)
@@ -317,7 +320,7 @@ public sealed partial class BBSWebBridge : UserControl
             return;
         }
         var js = $"""
-            javascript:mhyWebBridge("{callback}"{(result == null ? "" : "," + result.ToString())})
+            javascript:mhyWebBridge({JsonSerializer.Serialize(callback)}{(result == null ? "" : "," + result.ToString())})
             """;
 
         await webview2.ExecuteScriptAsync(js);
@@ -400,7 +403,8 @@ public sealed partial class BBSWebBridge : UserControl
             {
                 screenshotBytes = Convert.FromBase64String(base64);
                 var bitmap = new BitmapImage();
-                await bitmap.SetSourceAsync(new MemoryStream(screenshotBytes).AsRandomAccessStream());
+                using var ms = new MemoryStream(screenshotBytes);
+                await bitmap.SetSourceAsync(ms.AsRandomAccessStream());
                 Image_Screenshot.Source = bitmap;
                 Grid_Screenshot.Visibility = Visibility.Visible;
             }
@@ -418,10 +422,11 @@ public sealed partial class BBSWebBridge : UserControl
     {
         try
         {
-            var source = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var source = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             screenshotBytes = await _httpClient.GetByteArrayAsync(url, source.Token);
             var bitmap = new BitmapImage();
-            await bitmap.SetSourceAsync(new MemoryStream(screenshotBytes).AsRandomAccessStream());
+            using var ms = new MemoryStream(screenshotBytes);
+            await bitmap.SetSourceAsync(ms.AsRandomAccessStream());
             Image_Screenshot.Source = bitmap;
             Grid_Screenshot.Visibility = Visibility.Visible;
         }
@@ -587,9 +592,10 @@ public sealed partial class BBSWebBridge : UserControl
 
     private JsResult? GetCookieInfo(JsParam param)
     {
+        var dict = cookieDic.ToDictionary(x => x.Key, x => (object)x.Value);
         return new()
         {
-            Data = cookieDic.ToDictionary(x => x.Key, x => (object)x.Value),
+            Data = dict,
         };
     }
 
@@ -600,10 +606,15 @@ public sealed partial class BBSWebBridge : UserControl
         {
             Data = new()
             {
-                ["x-rpc-client_type"] = "5",
-                ["x-rpc-app_version"] = _gameRecordClient.AppVersion,
-                ["x-rpc-device_fp"] = _gameRecordClient.DeviceFp,
-                ["x-rpc-device_id"] = _gameRecordClient.DeviceId,
+                ["x-rpc-client_type"] = "2",
+                ["x-rpc-app_version"] = CurrentGameBiz.IsChinaServer() ? GameRecordClientBase.HyperionAppVersion : GameRecordClientBase.HoyolabAppVersion,
+                ["x-rpc-sys_version"] = "17",
+                ["x-rpc-channel"] = CurrentGameBiz.IsChinaServer() ? "miyousheluodi" : "google",
+                ["x-rpc-device_id"] = _androidDeviceInfo?.BbsDeviceId ?? "",
+                ["x-rpc-device_fp"] = _androidDeviceInfo?.DeviceFp ?? "",
+                ["x-rpc-device_name"] = _androidDeviceInfo?.ExtFields.DeviceName ?? "",
+                ["x-rpc-device_model"] = _androidDeviceInfo?.ExtFields.Model ?? "",
+                ["Referer"] = CurrentGameBiz.IsChinaServer() ? "https://app.mihoyo.com" : "https://app.hoyolab.com",
             },
         };
     }
@@ -621,58 +632,27 @@ public sealed partial class BBSWebBridge : UserControl
 
     private JsResult? GetDynamicSecrectV1(JsParam param)
     {
-        string ApiSalt;
-        if (CurrentGameBiz.IsGlobalServer())
-        {
-            ApiSalt = "okr4obncj8bw5a65hbnn5oo6ixjc3l9w";
-        }
-        else
-        {
-            ApiSalt = "t0qEgfub6cvueAPgR5m9aQWWVciEer7v";
-        }
-
-        var t = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        string r = GetRandomString(t);
-        var bytes = MD5.HashData(Encoding.UTF8.GetBytes($"salt={ApiSalt}&t={t}&r={r}"));
-        var check = Convert.ToHexString(bytes).ToLower();
         return new JsResult
         {
             Data = new()
             {
-                ["DS"] = $"{t},{r},{check}",
+                ["DS"] = DynamicSecret.CreateWebDS1(CurrentGameBiz.IsChinaServer() ? ServerRegion.miHoYo : ServerRegion.HoYoverse),
             }
         };
     }
 
 
-    private static string GetRandomString(int timestamp)
-    {
-        var sb = new StringBuilder(6);
-        var random = new Random(timestamp);
-        for (int i = 0; i < 6; i++)
-        {
-            int v8 = random.Next(0, 32768) % 26;
-            int v9 = 87;
-            if (v8 < 10)
-            {
-                v9 = 48;
-            }
-            _ = sb.Append((char)(v8 + v9));
-        }
-        return sb.ToString();
-    }
-
 
     private JsResult? GetDynamicSecrectV2(JsParam param)
     {
         string ApiSalt2;
-        if (CurrentGameBiz.IsGlobalServer())
+        if (CurrentGameBiz.IsChinaServer())
         {
-            ApiSalt2 = "h4c1d6ywfq5bsbnbhm1bzq7bxzzv6srt";
+            ApiSalt2 = "xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs";
         }
         else
         {
-            ApiSalt2 = "xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs";
+            ApiSalt2 = "h4c1d6ywfq5bsbnbhm1bzq7bxzzv6srt";
         }
 
         int t = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();

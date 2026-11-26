@@ -1,6 +1,4 @@
-// 文件说明：GameRecordPage 页面的代码后置，负责数据加载、事件处理和界面状态同步。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using CommunityToolkit.Mvvm.Input;
+﻿using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -9,18 +7,16 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Starward.Core;
 using Starward.Core.GameRecord;
-using Starward.Features;
 using Starward.Features.GameLauncher;
 using Starward.Features.GameRecord.Genshin;
 using Starward.Features.GameRecord.StarRail;
 using Starward.Features.GameRecord.ZZZ;
+using Starward.Features.Passport;
 using Starward.Features.ViewHost;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
 using System.Threading.Tasks;
 
 
@@ -29,12 +25,9 @@ namespace Starward.Features.GameRecord;
 public sealed partial class GameRecordPage : PageBase
 {
 
-
     private readonly ILogger<GameRecordPage> _logger = AppConfig.GetLogger<GameRecordPage>();
 
-
-    private readonly GameRecordService _gameRecordService = AppConfig.GetService<GameRecordService>();
-
+    private readonly GameRecordRoleService _gameRecordService = AppConfig.GetService<GameRecordRoleService>();
 
 
     public GameRecordPage()
@@ -44,35 +37,11 @@ public sealed partial class GameRecordPage : PageBase
 
 
 
-
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        CurrentGameBiz = CurrentGameBiz.Value switch
-        {
-            GameBiz.hk4e_bilibili => GameBiz.hk4e_cn,
-            GameBiz.hkrpg_bilibili => GameBiz.hkrpg_cn,
-            GameBiz.nap_bilibili => GameBiz.nap_cn,
-            _ => CurrentGameBiz,
-        };
-        if (!EnsureGameRecordPageSupported(navigateBack: true))
-        {
-            return;
-        }
-        _gameRecordService.IsHoyolab = CurrentGameBiz.IsGlobalServer();
-        if (CurrentGameBiz.IsGlobalServer())
-        {
-            NavigationViewItem_UpdateDeviceInfo.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            NavigationViewItem_UpdateDeviceInfo.Visibility = Visibility.Visible;
-        }
-        _gameRecordService.Language = System.Globalization.CultureInfo.CurrentUICulture.Name;
         InitializeNavigationViewItemVisibility();
     }
-
-
 
 
     protected override async void OnLoaded()
@@ -89,24 +58,14 @@ public sealed partial class GameRecordPage : PageBase
         {
             CloseNavigationViewPane();
         }
-        WeakReferenceMessenger.Default.Register<GameRecordRoleChangedMessage>(this, (r, m) =>
+        WeakReferenceMessenger.Default.Register<HypThirdPartyLoginMessage>(this, (r, m) =>
         {
-            LoadGameRoles(m.GameRole);
-        });
-        WeakReferenceMessenger.Default.Register<GameRecordVerifyAccountMessage>(this, (r, m) =>
-        {
-            ShowBattleChronicleWindow();
+            DispatcherQueue.TryEnqueue(() => _ = InitializeGameRoleAsync());
         });
         await Task.Delay(16);
         NavigateTo(typeof(BlankPage));
-        if (await CheckAgreementAsync())
-        {
-            LoadGameRoles();
-            await UpdateDeviceInfoAsync();
-            await RefreshGameRoleHeadIconSilentlyAsync();
-        }
+        await InitializeGameRoleAsync();
     }
-
 
 
     protected override void OnUnloaded()
@@ -140,68 +99,7 @@ public sealed partial class GameRecordPage : PageBase
 
 
 
-
-    private async Task<bool> CheckAgreementAsync()
-    {
-        try
-        {
-            if (!AppConfig.AcceptHoyolabToolboxAgreement)
-            {
-                var dialog = new ContentDialog
-                {
-                    Title = Lang.Common_Disclaimer,
-                    Content = Lang.HoyolabToolboxPage_DisclaimerContent,
-                    PrimaryButtonText = Lang.Common_Accept + " (5s)",
-                    SecondaryButtonText = Lang.Common_Reject,
-                    IsPrimaryButtonEnabled = false,
-                    DefaultButton = ContentDialogButton.Secondary,
-                    XamlRoot = this.XamlRoot,
-                };
-                var resultTask = dialog.ShowAsync();
-                bool cancel = false;
-                for (int i = 0; i < 5; i++)
-                {
-                    for (int j = 0; j < 10; j++)
-                    {
-                        await Task.Delay(100);
-                        if (resultTask.Status is Windows.Foundation.AsyncStatus.Completed)
-                        {
-                            cancel = true;
-                            break;
-                        }
-                    }
-                    if (cancel)
-                    {
-                        break;
-                    }
-                    dialog.PrimaryButtonText = Lang.Common_Accept + $" ({4 - i}s)";
-                }
-                dialog.PrimaryButtonText = Lang.Common_Accept;
-                dialog.IsPrimaryButtonEnabled = true;
-                var result = await resultTask;
-                if (result is ContentDialogResult.Primary)
-                {
-                    AppConfig.AcceptHoyolabToolboxAgreement = true;
-                }
-                else
-                {
-                    WeakReferenceMessenger.Default.Send(new MainViewNavigateMessage(typeof(GameLauncherPage)));
-                    return false;
-                }
-            }
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Check agreement.");
-            return false;
-        }
-    }
-
-
-
-
-    #region Navigation Style
+    #region Navigate
 
 
     public Thickness NavigationViewItemContentMargin { get; set => SetProperty(ref field, value); } = new Thickness(-2, 0, 0, 0);
@@ -283,256 +181,6 @@ public sealed partial class GameRecordPage : PageBase
     }
 
 
-
-
-    #endregion
-
-
-
-
-    #region Game Role Info
-
-
-
-    public GameRecordRole? CurrentRole
-    {
-        get;
-        set
-        {
-            if (SetProperty(ref field, value))
-            {
-                OnPropertyChanged(nameof(AvatarUrl));
-            }
-        }
-    }
-
-
-    public List<GameRecordRole> GameRoleList { get; set => SetProperty(ref field, value); }
-
-
-    public string AvatarUrl => !string.IsNullOrWhiteSpace(CurrentRole?.HeadIcon) ? CurrentRole.HeadIcon : $"ms-appx:///Assets/Image/icon_{(CurrentGameBiz.IsGlobalServer() ? "hoyolab" : "hyperion")}.png";
-
-
-
-    private void LoadGameRoles(GameRecordRole? role = null)
-    {
-        try
-        {
-            if (!EnsureGameRecordPageSupported())
-            {
-                return;
-            }
-            if (role != null)
-            {
-                _gameRecordService.SetLastSelectGameRecordRole(CurrentGameBiz, role);
-            }
-            role ??= _gameRecordService.GetLastSelectGameRecordRoleOrTheFirstOne(CurrentGameBiz);
-            var list = _gameRecordService.GetGameRoles(CurrentGameBiz);
-            CurrentRole = role ?? list.FirstOrDefault();
-            GameRoleList = list;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Load game roles ({gameBiz}).", CurrentGameBiz);
-        }
-    }
-
-
-
-
-    [RelayCommand]
-    private void WebLogin()
-    {
-        if (!EnsureGameRecordPageSupported())
-        {
-            return;
-        }
-        NavigateTo(typeof(LoginPage), CurrentGameBiz);
-    }
-
-
-
-
-    [RelayCommand]
-    private async Task RefreshGameRoleInfoAsync()
-    {
-        try
-        {
-            if (!EnsureGameRecordPageSupported())
-            {
-                return;
-            }
-            if (CurrentRole is null)
-            {
-                await _gameRecordService.RefreshAllGameRolesInfoAsync(CurrentGameBiz);
-            }
-            else
-            {
-                await _gameRecordService.RefreshGameRoleInfoAsync(CurrentRole);
-            }
-            LoadGameRoles();
-        }
-        catch (miHoYoApiException ex)
-        {
-            _logger.LogError(ex, "Refresh game role info ({gameBiz}, {uid}).", CurrentRole?.GameBiz, CurrentRole?.Uid);
-            InAppToast.MainWindow?.Warning(Lang.Common_AccountError, ex.Message);
-        }
-        catch (HttpRequestException ex)
-        {
-            _logger.LogError(ex, "Refresh game role info ({gameBiz}, {uid}).", CurrentRole?.GameBiz, CurrentRole?.Uid);
-            InAppToast.MainWindow?.Warning(Lang.Common_NetworkError, ex.Message);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Refresh game role info ({gameBiz}, {uid}).", CurrentRole?.GameBiz, CurrentRole?.Uid);
-            InAppToast.MainWindow?.Error(ex);
-        }
-    }
-
-
-
-    private void ListView_GameRoles_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!EnsureGameRecordPageSupported())
-        {
-            return;
-        }
-        if (e.AddedItems.FirstOrDefault() is GameRecordRole role)
-        {
-            CurrentRole = role;
-            _gameRecordService.SetLastSelectGameRecordRole(CurrentGameBiz, role);
-            if (frame.SourcePageType?.Name is not nameof(LoginPage))
-            {
-                NavigateTo(frame.SourcePageType, force_navigate: true);
-            }
-        }
-    }
-
-
-
-
-    private void MenuFlyoutItem_CopyCookie_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (sender is FrameworkElement { Tag: GameRecordRole role })
-            {
-
-                ClipboardHelper.SetText(role.Cookie);
-            }
-        }
-        catch { }
-    }
-
-
-
-    private void MenuFlyoutItem_DeleteGameRole_Click(object sender, RoutedEventArgs e)
-    {
-        GameRecordRole? gameRole = null;
-        try
-        {
-            if (sender is FrameworkElement { Tag: GameRecordRole role })
-            {
-                gameRole = role;
-                _gameRecordService.DeleteGameRole(role);
-                LoadGameRoles();
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Delete game role ({gameBiz}, {uid}).", gameRole?.GameBiz, gameRole?.Uid);
-        }
-    }
-
-
-
-    [RelayCommand]
-    private async Task InputCookieAsync()
-    {
-        try
-        {
-            if (!EnsureGameRecordPageSupported())
-            {
-                return;
-            }
-            var textbox = new TextBox
-            {
-                IsSpellCheckEnabled = false,
-            };
-            var dialog = new ContentDialog
-            {
-                Title = Lang.HoyolabToolboxPage_InputCookie,
-                Content = textbox,
-                PrimaryButtonText = Lang.Common_Confirm,
-                SecondaryButtonText = Lang.Common_Cancel,
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = this.XamlRoot,
-            };
-            var result = await dialog.ShowAsync();
-            if (result is ContentDialogResult.Primary)
-            {
-                var cookie = textbox.Text;
-                if (string.IsNullOrWhiteSpace(cookie))
-                {
-                    _logger.LogInformation("Input cookie is null or white space.");
-                    return;
-                }
-                var user = await _gameRecordService.AddRecordUserAsync(CurrentGameBiz, cookie);
-                var roles = await _gameRecordService.AddGameRolesAsync(CurrentGameBiz, cookie);
-                InAppToast.MainWindow?.Success(null, string.Format(Lang.LoginPage_AlreadyAddedGameRoles, roles.Count, string.Join("\r\n", roles.Select(x => $"{x.Nickname}  {x.Uid}"))), 5000);
-                LoadGameRoles(roles.FirstOrDefault(x => x.GameBiz == CurrentGameBiz.ToString()));
-            }
-        }
-        catch (miHoYoApiException ex)
-        {
-            _logger.LogError(ex, "Input cookie");
-            InAppToast.MainWindow?.Warning(Lang.Common_AccountError, ex.Message);
-        }
-        catch (HttpRequestException ex)
-        {
-            _logger.LogError(ex, "Input cookie");
-            InAppToast.MainWindow?.Warning(Lang.Common_NetworkError, ex.Message);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Input cookie");
-            InAppToast.MainWindow?.Error(ex);
-        }
-    }
-
-
-
-    private async Task RefreshGameRoleHeadIconSilentlyAsync()
-    {
-        try
-        {
-            if (!EnsureGameRecordPageSupported())
-            {
-                return;
-            }
-            if (CurrentRole is not null)
-            {
-                await _gameRecordService.UpdateGameRoleHeadIconAsync(CurrentRole);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Update game role head icon silently ({gameBiz}, {uid}).", CurrentRole?.GameBiz, CurrentRole?.Uid);
-        }
-    }
-
-
-
-
-    #endregion
-
-
-
-
-    #region Navigate
-
-
-
     private void NavigateTo(Type? page, object? parameter = null, bool force_navigate = false)
     {
         if (page is null)
@@ -545,7 +193,6 @@ public sealed partial class GameRecordPage : PageBase
         }
         frame.Navigate(page, parameter ?? CurrentRole);
     }
-
 
 
     private void NavigationView_Toolbox_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
@@ -583,16 +230,13 @@ public sealed partial class GameRecordPage : PageBase
     }
 
 
-
     private void NavigationViewItem_BattleChronicle_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
     {
         ShowBattleChronicleWindow();
     }
 
 
-
     private BattleChronicleWindow? _battleChronicleWindow;
-
 
 
     private void ShowBattleChronicleWindow()
@@ -621,73 +265,220 @@ public sealed partial class GameRecordPage : PageBase
     }
 
 
-
-
     #endregion
 
 
 
 
-    #region Device Info
+    #region Game Role Info
 
 
 
-
-    private async void NavigationViewItem_UpdateDeviceInfo_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    public GameRecordRole? CurrentRole
     {
-        await UpdateDeviceInfoAsync(true);
+        get; set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(AvatarUrl));
+            }
+        }
     }
 
 
+    public List<GameRecordRole> GameRoleList { get; set => SetProperty(ref field, value); }
 
-    private async Task UpdateDeviceInfoAsync(bool forceUpdate = false)
+
+    public string AvatarUrl => !string.IsNullOrWhiteSpace(CurrentRole?.HeadIcon) ? CurrentRole.HeadIcon : $"ms-appx:///Assets/Image/icon_{(CurrentGameBiz.IsGlobalServer() ? "hoyolab" : "hyperion")}.png";
+
+
+    private void LoadGameRoles(GameRecordRole? role = null)
     {
         try
         {
-            if (!EnsureGameRecordPageSupported())
+            if (role != null)
             {
-                return;
+                AppConfig.SetLastSelectGameRecordRole(CurrentGameBiz, role.Uid);
             }
-            await _gameRecordService.UpdateDeviceFpAsync(CurrentGameBiz, forceUpdate);
-            if (forceUpdate)
+            role ??= GameRecordRoleService.GetLastSelectGameRecordRoleOrTheFirstOne(CurrentGameBiz);
+            var list = GameRecordRoleService.GetGameRoles(CurrentGameBiz);
+            CurrentRole = role ?? list.FirstOrDefault();
+            GameRoleList = list;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Load game roles ({gameBiz}).", CurrentGameBiz);
+        }
+    }
+
+
+    /// <summary>
+    /// 进入页面时初始化游戏角色信息
+    /// </summary>
+    /// <returns></returns>
+    private async Task InitializeGameRoleAsync()
+    {
+        try
+        {
+            LoadGameRoles();
+            if (CurrentRole is null)
             {
-                InAppToast.MainWindow?.Success(Lang.HoyolabToolboxPage_TheDeviceFingerprintIsAlreadyUpdated);
+                await AddGameRolesByPassportAsync();
+            }
+            else
+            {
+                await UpdateSelectedGameRoleAsync();
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Update device info");
-            if (forceUpdate)
-            {
-                InAppToast.MainWindow?.Error(ex);
-            }
+            _logger.LogError(ex, "Initialize game role ({gameBiz}).", CurrentGameBiz);
         }
     }
 
 
+    /// <summary>
+    /// 没有游戏角色时，通过当前通行证账号获取游戏角色
+    /// </summary>
+    /// <returns></returns>
+    private async Task AddGameRolesByPassportAsync()
+    {
+        var passport = MainView.Current.CurrentPassportUser;
+        if (passport is null)
+        {
+            return;
+        }
+        try
+        {
+            await _gameRecordService.UpdateGameRolesByPassportAsync(passport);
+            LoadGameRoles();
+            if (CurrentRole is not null)
+            {
+                await UpdateSelectedGameRoleAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Get game roles by passport ({aid}).", passport.Aid);
+        }
+    }
+
+
+    /// <summary>
+    /// 更新当前选中的游戏角色信息，失败时跳过
+    /// </summary>
+    /// <returns></returns>
+    private async Task UpdateSelectedGameRoleAsync()
+    {
+        GameRecordRole? role = CurrentRole;
+        if (role is null)
+        {
+            return;
+        }
+        try
+        {
+            await _gameRecordService.UpdateGameRoleAsync(role);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Update game role ({gameBiz}, {uid}).", role.GameBiz, role.Uid);
+        }
+        LoadGameRoles();
+    }
+
+
+    [RelayCommand]
+    private async Task UpdateGameRolesCookieAsync()
+    {
+        try
+        {
+            if (GameRoleList is null)
+            {
+                return;
+            }
+            var aids = GameRoleList.Select(x => x.Aid).Distinct().ToList();
+            await Parallel.ForEachAsync(aids, UnloadCancellationToken, async (aid, token) =>
+            {
+                try
+                {
+                    var passport = PassportService.GetPassportUserInfo(aid);
+                    if (passport is null || passport.ErrorType is not PassportErrorType.Success)
+                    {
+                        return;
+                    }
+                    await _gameRecordService.UpdateGameRolesByPassportAsync(passport, token);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "UpdateGameRolesCookieAsync");
+                }
+            });
+            LoadGameRoles();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "UpdateGameRolesCookieAsync");
+        }
+    }
+
+
+    [RelayCommand]
+    private async Task LoginAsync()
+    {
+        try
+        {
+            var model = await MainView.Current.HypLoginAsync();
+            if (model is not null)
+            {
+                var role = GameRecordRoleService.GetGameRoles(CurrentGameBiz).FirstOrDefault(x => x.Aid == model.Aid);
+                LoadGameRoles(role);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError($"Login failed: {ex}");
+        }
+    }
+
+
+    private void ListView_GameRoles_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.FirstOrDefault() is GameRecordRole role)
+        {
+            CurrentRole = role;
+            AppConfig.SetLastSelectGameRecordRole(CurrentGameBiz, role.Uid);
+        }
+    }
+
+
+    private void MenuFlyoutItem_DeleteGameRole_Click(object sender, RoutedEventArgs e)
+    {
+        GameRecordRole? gameRole = null;
+        try
+        {
+            if (sender is FrameworkElement { Tag: GameRecordRole role })
+            {
+                gameRole = role;
+                GameRecordRoleService.DeleteGameRole(role);
+                LoadGameRoles();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Delete game role ({gameBiz}, {uid}).", gameRole?.GameBiz, gameRole?.Uid);
+        }
+    }
+
+
+    private async void NavigationViewItem_UpdateDeviceInfo_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        GameRecordServiceBase.ResetDeviceInfo();
+        InAppToast.MainWindow?.Success(Lang.HoyolabToolboxPage_TheDeviceFingerprintIsAlreadyUpdated);
+    }
 
 
 
     #endregion
-
-
-
-
-
-    public static void HandleMiHoYoApiException(miHoYoApiException ex)
-    {
-        if (ex.ReturnCode is 1034 or 5003 or 10035 or 10041 or 10053)
-        {
-            InAppToast.MainWindow?.ShowWithButton(InfoBarSeverity.Warning, Lang.Common_AccountError, ex.Message, Lang.HoyolabToolboxPage_VerifyAccount, () =>
-            {
-                WeakReferenceMessenger.Default.Send(new GameRecordVerifyAccountMessage());
-            });
-        }
-        else
-        {
-            InAppToast.MainWindow?.Warning(Lang.Common_AccountError, ex.Message);
-        }
-    }
 
 
 }

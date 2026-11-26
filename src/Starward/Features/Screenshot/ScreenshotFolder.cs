@@ -11,7 +11,9 @@ public class ScreenshotFolder
 
     public bool InGame { get; set; }
 
-    public bool CanRemove => !(InGame || Default);
+    public bool Shade { get; set; }
+
+    public bool CanRemove => !(InGame || Default || Shade);
 
 
     public ScreenshotFolder(string folder)

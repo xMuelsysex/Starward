@@ -47,7 +47,7 @@ public sealed partial class PlayTimeButton : UserControl
     {
         try
         {
-            GameBiz gameBiz = CurrentGameBiz.IsBilibili() ? $"{CurrentGameBiz.Game}_cn" : CurrentGameBiz;
+            GameBiz gameBiz = CurrentGameBiz.IsHoYoPlayBilibili() ? $"{CurrentGameBiz.Game}_cn" : CurrentGameBiz;
             PlayTimeTotal = DatabaseService.GetValue<TimeSpan>($"playtime_total_{gameBiz}", out _);
         }
         catch (Exception ex)

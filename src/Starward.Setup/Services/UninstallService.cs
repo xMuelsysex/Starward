@@ -58,6 +58,7 @@ internal static class UninstallService
 
     public static async Task ClearAsync(int parentId, string folder)
     {
+        SetupApplicationService.RequireUninstallLocation(folder);
         Process? parent;
         try { parent = Process.GetProcessById(parentId); }
         catch (ArgumentException) { parent = null; } // The parent may already have exited before the helper starts.

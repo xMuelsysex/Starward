@@ -1,7 +1,7 @@
-﻿// 文件说明：GachaStatsCard XAML 控件的代码后置，负责交互事件和绑定状态。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
+﻿using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using System;
 using System.Linq;
 
 
@@ -121,5 +121,20 @@ public sealed partial class GachaStatsCard : UserControl
     {
         TextBlock_GachaTypeText.FontSize = 16;
     }
+
+
+    private void GachaItemList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is Pivot pivot)
+        {
+            Segmented_GachaItemList.SelectedIndex = Math.Clamp(pivot.SelectedIndex, 0, Segmented_GachaItemList.Items.Count);
+        }
+        if (sender is Segmented segmented)
+        {
+            Pivot_GachaItemList.SelectedIndex = Math.Clamp(segmented.SelectedIndex, 0, Pivot_GachaItemList.Items.Count);
+        }
+    }
+
+
 
 }

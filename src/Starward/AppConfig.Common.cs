@@ -1,12 +1,11 @@
-// 文件说明：应用配置的一部分，负责运行环境、持久化设置、服务注册或共享静态配置。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
-using Microsoft.Win32;
+﻿using Microsoft.Win32;
 using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Timers;
 
 namespace Starward;
 
@@ -28,6 +27,20 @@ public static partial class AppConfig
         string? machineGuid = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null) as string;
         DeviceId = new(MD5.HashData(Encoding.UTF8.GetBytes($"{systemBiosVersion}{machineGuid}{Environment.MachineName}")));
         SessionId = Guid.CreateVersion7();
+    }
+
+
+    private static Timer? _gcTimer;
+
+
+    public static void StartGCTimer()
+    {
+        if (_gcTimer is null)
+        {
+            _gcTimer = new(TimeSpan.FromSeconds(60));
+            _gcTimer.Elapsed += (_, _) => GC.Collect();
+        }
+        _gcTimer.Start();
     }
 
 

@@ -1,5 +1,3 @@
-// 文件说明：GameAccountSwitcher XAML 控件的代码后置，负责交互事件和绑定状态。
-// 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -8,8 +6,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Starward.Core;
-using Starward.Features;
-using Starward.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,26 +41,14 @@ public sealed partial class GameAccountSwitcher : UserControl
 
     private void GameAccountSwitcher_Unloaded(object sender, RoutedEventArgs e)
     {
-        ClearGameAccountState();
+        SelectGameAccount = null;
+        GameAccountList = null!;
+        suggestionUids = null!;
     }
 
 
 
-    public GameBiz CurrentGameBiz
-    {
-        get;
-        set
-        {
-            if (SetProperty(ref field, value))
-            {
-                ClearGameAccountState();
-                if (IsLoaded) UpdateGameAccount();
-            }
-        }
-    }
-
-
-    private bool IsGameAccountSwitcherSupported => GameFeatureConfig.FromGameBiz(CurrentGameBiz).SupportGameAccountSwitcher;
+    public GameBiz CurrentGameBiz { get; set; }
 
 
 
@@ -75,9 +59,9 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         get; set
         {
-            if (SetProperty(ref field, value))
+            if (SetProperty(ref field, value) && value is not null)
             {
-                CanChangeGameAccount = value is not null && value.SHA256 != _currentAccountHash;
+                CanChangeGameAccount = true;
             }
         }
     }
@@ -85,67 +69,18 @@ public sealed partial class GameAccountSwitcher : UserControl
 
     public bool CanChangeGameAccount { get; set => SetProperty(ref field, value); }
 
-    private string? _currentAccountHash;
-
-    public string? CurrentAccountText { get; set => SetProperty(ref field, value); }
-
-    private void RefreshCurrentAccount()
-    {
-        GameAccount? current = _gameAccountService.GetGameAccountFromRegistry(CurrentGameBiz);
-        _currentAccountHash = current?.SHA256;
-        if (current is null)
-        {
-            CurrentAccountText = Lang.GameAccountSwitcher_NoCurrentAccount;
-        }
-        else
-        {
-            GameAccount account = GameAccountList.FirstOrDefault(x => x.SHA256 == current.SHA256) ?? current;
-            string uid = current.Uid > 0 ? current.Uid.ToString() : "—";
-            string maskedUid = uid.Length > 4 ? $"{uid[..2]}***{uid[^2..]}" : "—";
-            CurrentAccountText = string.Format(Lang.GameAccountSwitcher_NextLaunchAccount, account.Name, maskedUid);
-        }
-        CanChangeGameAccount = SelectGameAccount is not null && SelectGameAccount.SHA256 != _currentAccountHash;
-    }
-
-
-    private void ClearGameAccountState()
-    {
-        _currentAccountHash = null;
-        CurrentAccountText = null;
-        SelectGameAccount = null;
-        GameAccountList = null!;
-        CanChangeGameAccount = false;
-        ClearGameAccountSuggestions();
-    }
-
-
-    private void ClearGameAccountSuggestions()
-    {
-        suggestionUids = null!;
-        AutoSuggestBox_Uid.ItemsSource = null;
-        AutoSuggestBox_Uid.IsSuggestionListOpen = false;
-    }
-
 
     public void UpdateGameAccount()
     {
         try
         {
-            if (!IsGameAccountSwitcherSupported)
-            {
-                ClearGameAccountState();
-                return;
-            }
             GameAccountList = _gameAccountService.GetGameAccounts(CurrentGameBiz);
-            RefreshCurrentAccount();
-            SelectGameAccount = GameAccountList.FirstOrDefault(x => x.SHA256 == _currentAccountHash);
+            SelectGameAccount = GameAccountList.FirstOrDefault();
             CanChangeGameAccount = false;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Cannot get game account ({biz})", CurrentGameBiz);
-            MarkCurrentAccountUnknown();
-            InAppToast.MainWindow?.Error(ex, Lang.LauncherPage_AccountInformation);
         }
     }
 
@@ -155,39 +90,16 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         try
         {
-            if (!IsGameAccountSwitcherSupported)
+            if (SelectGameAccount is not null)
             {
-                ClearGameAccountState();
-                return;
-            }
-            if (SelectGameAccount is GameAccount selected)
-            {
-                _gameAccountService.ChangeGameAccount(selected);
-                RefreshCurrentAccount();
-                if (_currentAccountHash == selected.SHA256)
-                {
-                    InAppToast.MainWindow?.Success(Lang.GameAccountSwitcher_AccountChanged, CurrentAccountText);
-                }
-                else
-                {
-                    InAppToast.MainWindow?.Warning(Lang.GameAccountSwitcher_ChangeFailed, CurrentAccountText);
-                }
+                _gameAccountService.ChangeGameAccount(SelectGameAccount);
+                CanChangeGameAccount = false;
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Cannot change game {biz} account to {name}", CurrentGameBiz, SelectGameAccount?.Name);
-            MarkCurrentAccountUnknown();
-            InAppToast.MainWindow?.Error(ex, Lang.GameAccountSwitcher_ChangeFailed);
         }
-    }
-
-
-    private void MarkCurrentAccountUnknown()
-    {
-        _currentAccountHash = null;
-        CurrentAccountText = Lang.GameAccountSwitcher_CurrentAccountUnknown;
-        CanChangeGameAccount = SelectGameAccount is not null;
     }
 
 
@@ -196,11 +108,6 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         try
         {
-            if (!IsGameAccountSwitcherSupported)
-            {
-                ClearGameAccountState();
-                return;
-            }
             if (SelectGameAccount is not null)
             {
                 var acc = SelectGameAccount;
@@ -223,7 +130,6 @@ public sealed partial class GameAccountSwitcher : UserControl
                 }
                 SelectGameAccount.Time = DateTime.Now;
                 _gameAccountService.SaveGameAccount(SelectGameAccount);
-                RefreshCurrentAccount();
                 FontIcon_SaveGameAccount.Glyph = "\uE8FB";
                 await Task.Delay(3000);
                 FontIcon_SaveGameAccount.Glyph = "\uE74E";
@@ -232,7 +138,6 @@ public sealed partial class GameAccountSwitcher : UserControl
         catch (Exception ex)
         {
             _logger.LogError(ex, "Save game account");
-            InAppToast.MainWindow?.Error(ex, Lang.Common_Save);
         }
     }
 
@@ -242,11 +147,6 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         try
         {
-            if (!IsGameAccountSwitcherSupported)
-            {
-                ClearGameAccountState();
-                return;
-            }
             if (SelectGameAccount is not null)
             {
                 _gameAccountService.DeleteGameAccount(SelectGameAccount);
@@ -256,7 +156,6 @@ public sealed partial class GameAccountSwitcher : UserControl
         catch (Exception ex)
         {
             _logger.LogError(ex, "Delete game account");
-            InAppToast.MainWindow?.Error(ex, Lang.Common_Delete);
         }
     }
 
@@ -292,11 +191,6 @@ public sealed partial class GameAccountSwitcher : UserControl
     {
         try
         {
-            if (!IsGameAccountSwitcherSupported)
-            {
-                ClearGameAccountSuggestions();
-                return;
-            }
             suggestionUids = _gameAccountService.GetSuggestionUids(CurrentGameBiz).Select(x => x.ToString()).ToList();
             UpdateSuggestionUids(AutoSuggestBox_Uid.Text);
         }

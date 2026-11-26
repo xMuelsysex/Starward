@@ -15,7 +15,6 @@ using Starward.Features;
 using Starward.Features.Database;
 using Starward.Features.GameLauncher;
 using Starward.Features.ViewHost;
-using Starward.Frameworks;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -604,19 +603,19 @@ public sealed partial class SelfQueryPage : PageBase
             if (CurrentGameBiz.ToGame() == GameBiz.hk4e)
             {
                 TypeStatsMonthList = dapper.Query<string>("""
-                    SELECT DISTINCT STRFTIME('%Y-%m', DateTime) FROM GenshinQueryItem WHERE Type=@type ORDER BY DateTime DESC;
+                    SELECT DISTINCT STRFTIME('%Y-%m', DateTime) FROM GenshinQueryItem WHERE Uid=@uid AND Type=@type ORDER BY DateTime DESC;
                     """, new { uid, type }).ToList();
             }
             if (CurrentGameBiz.ToGame() == GameBiz.hkrpg)
             {
                 TypeStatsMonthList = dapper.Query<string>("""
-                    SELECT DISTINCT STRFTIME('%Y-%m', Time) FROM StarRailQueryItem WHERE Type=@type ORDER BY Time DESC;
+                    SELECT DISTINCT STRFTIME('%Y-%m', Time) FROM StarRailQueryItem WHERE Uid=@uid AND Type=@type ORDER BY Time DESC;
                     """, new { uid, type }).ToList();
             }
             if (CurrentGameBiz.ToGame() == GameBiz.nap)
             {
                 TypeStatsMonthList = dapper.Query<string>("""
-                    SELECT DISTINCT STRFTIME('%Y-%m', DateTime) FROM ZZZQueryItem WHERE Type=@type ORDER BY DateTime DESC;
+                    SELECT DISTINCT STRFTIME('%Y-%m', DateTime) FROM ZZZQueryItem WHERE Uid=@uid AND Type=@type ORDER BY DateTime DESC;
                     """, new { uid, type }).ToList();
             }
             SelectTypeStatsMonth = TypeStatsMonthList?.FirstOrDefault();

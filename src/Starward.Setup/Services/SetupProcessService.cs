@@ -7,8 +7,7 @@ internal static class SetupProcessService
     public static Process[] GetRunningProcesses(string installFolder)
     {
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installFolder)) + Path.DirectorySeparatorChar;
-        var processes = Process.GetProcessesByName("Starward")
-            .Concat(Process.GetProcessesByName("Starward.RPC")).ToArray();
+        var processes = Process.GetProcessesByName("Starward");
         var matching = new List<Process>();
         try
         {

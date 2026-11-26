@@ -111,7 +111,7 @@ internal static class FileCache
             }
             catch (HttpRequestException)
             {
-                if (i < RETRY_COUNT + 1)
+                if (i < RETRY_COUNT)
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(200 * (i + 1)), cancellationToken).ConfigureAwait(false);
                 }
