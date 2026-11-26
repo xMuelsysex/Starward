@@ -24,9 +24,6 @@ public sealed partial class PlayTimeButton : UserControl
     private readonly ILogger<PlayTimeButton> _logger = AppConfig.GetLogger<PlayTimeButton>();
 
 
-    private readonly PlayTimeService _playTimeService = AppConfig.GetService<PlayTimeService>();
-
-
 
     public PlayTimeButton()
     {
@@ -36,24 +33,6 @@ public sealed partial class PlayTimeButton : UserControl
 
 
     public TimeSpan PlayTimeTotal { get; set => SetProperty(ref field, value); }
-
-
-    public TimeSpan PlayTimeMonth { get; set => SetProperty(ref field, value); }
-
-
-    public TimeSpan PlayTimeWeek { get; set => SetProperty(ref field, value); }
-
-
-    public TimeSpan PlayTimeDay { get; set => SetProperty(ref field, value); }
-
-
-    public TimeSpan PlayTimeLast { get; set => SetProperty(ref field, value); }
-
-
-    public string LastPlayTimeText { get; set => SetProperty(ref field, value); }
-
-
-    public int StartUpCount { get; set => SetProperty(ref field, value); }
 
 
 
@@ -68,16 +47,8 @@ public sealed partial class PlayTimeButton : UserControl
     {
         try
         {
-            PlayTimeTotal = DatabaseService.GetValue<TimeSpan>($"playtime_total_{CurrentGameBiz}", out _);
-            PlayTimeMonth = DatabaseService.GetValue<TimeSpan>($"playtime_month_{CurrentGameBiz}", out _);
-            PlayTimeWeek = DatabaseService.GetValue<TimeSpan>($"playtime_week_{CurrentGameBiz}", out _);
-            PlayTimeDay = DatabaseService.GetValue<TimeSpan>($"playtime_day_{CurrentGameBiz}", out _);
-            StartUpCount = DatabaseService.GetValue<int>($"startup_count_{CurrentGameBiz}", out _);
-            (var time, PlayTimeLast) = _playTimeService.GetLastPlayTime(CurrentGameBiz);
-            if (time > DateTimeOffset.MinValue)
-            {
-                LastPlayTimeText = time.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss");
-            }
+            GameBiz gameBiz = CurrentGameBiz.IsBilibili() ? $"{CurrentGameBiz.Game}_cn" : CurrentGameBiz;
+            PlayTimeTotal = DatabaseService.GetValue<TimeSpan>($"playtime_total_{gameBiz}", out _);
         }
         catch (Exception ex)
         {
@@ -87,35 +58,23 @@ public sealed partial class PlayTimeButton : UserControl
 
 
 
-    [RelayCommand]
-    private async Task UpdatePlayTimeAsync()
+    public static string TimeSpanToString(TimeSpan timeSpan)
     {
-        try
-        {
-            GameBiz biz = CurrentGameBiz;
-            var stats = await _playTimeService.RefreshStatisticsAsync(biz);
-            if (CurrentGameBiz != biz) return;
-            PlayTimeTotal = stats.Total;
-            PlayTimeMonth = stats.Month;
-            PlayTimeWeek = stats.Week;
-            PlayTimeDay = stats.Day;
-            StartUpCount = stats.StartUpCount;
-            PlayTimeLast = stats.LastSpan;
-            if (stats.LastTime > DateTimeOffset.MinValue)
-                LastPlayTimeText = stats.LastTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Update play time");
-        }
+        int totalMinutes = (int)Math.Round(timeSpan.TotalMinutes);
+        int hours = totalMinutes / 60, minutes = totalMinutes % 60;
+        return $"{hours}h {minutes}m";
     }
 
 
-
-    public static string TimeSpanToString(TimeSpan timeSpan)
+    [RelayCommand]
+    private async Task OpenStatsDialogAsync()
     {
-
-        return $"{Math.Floor(timeSpan.TotalHours)}h {timeSpan.Minutes}m";
+        await new PlayTimeStatsDialog
+        {
+            CurrentGameBiz = CurrentGameBiz,
+            XamlRoot = this.XamlRoot,
+        }.ShowAsync();
+        InitializePlayTime();
     }
 
 

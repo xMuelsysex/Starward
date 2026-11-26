@@ -395,6 +395,15 @@ public static partial class AppConfig
     }
 
     /// <summary>
+    /// 截图链路色彩管理（HDR 模式始终启用）
+    /// </summary>
+    public static bool EnableScreenshotColorManagement
+    {
+        get => GetValue(true);
+        set => SetValue(value);
+    }
+
+    /// <summary>
     /// 0: PNG, 1: AVIF, 2: JPEG XL
     /// </summary>
     public static int ScreenCaptureSavedFormat
@@ -702,6 +711,23 @@ public static partial class AppConfig
     public static void SetGameBackgroundIds(GameBiz biz, string? value)
     {
         SetValue(value, $"game_background_ids_{biz}");
+    }
+
+
+    /// <summary>
+    /// 启用 DX12
+    /// </summary>
+    public static bool GetEnableDX12(GameBiz biz)
+    {
+        return GetValue<bool>(default, $"enable_dx12_{biz}");
+    }
+
+    /// <summary>
+    /// 启用 DX12
+    /// </summary>
+    public static void SetEnableDX12(GameBiz biz, bool value)
+    {
+        SetValue(value, $"enable_dx12_{biz}");
     }
 
 

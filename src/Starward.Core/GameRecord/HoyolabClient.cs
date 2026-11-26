@@ -569,14 +569,16 @@ public class HoyolabClient : GameRecordClient
                 data.EndTime = data.Metas[0].EndTime;
                 data.UpperBossIcon = data.Metas[0].UpperBoss.Icon;
                 data.LowerBossIcon = data.Metas[0].LowerBoss.Icon;
+                data.TierceBossIcon = data.Metas[0].TierceBoss?.Icon;
             }
             if (schedule == 2 && data.Metas.Count > 1)
             {
                 data.ScheduleId = data.Metas[1].ScheduleId;
                 data.BeginTime = data.Metas[1].BeginTime;
                 data.EndTime = data.Metas[1].EndTime;
-                data.UpperBossIcon = data.Metas[0].UpperBoss.Icon;
-                data.LowerBossIcon = data.Metas[0].LowerBoss.Icon;
+                data.UpperBossIcon = data.Metas[1].UpperBoss.Icon;
+                data.LowerBossIcon = data.Metas[1].LowerBoss.Icon;
+                data.TierceBossIcon = data.Metas[1].TierceBoss?.Icon;
             }
         }
         return data;
@@ -823,7 +825,7 @@ public class HoyolabClient : GameRecordClient
     public override async Task<DeadlyAssaultInfo> GetDeadlyAssaultInfoAsync(GameRecordRole role, int schedule, CancellationToken cancellationToken = default)
     {
         EnsureHoYoGameRecordSupported(role);
-        var url = $"https://sg-public-api.hoyolab.com/event/game_record_zzz/api/zzz/mem_detail?schedule_type={schedule}&region={role.Region}&uid={role.Uid}";
+        var url = $"https://sg-public-api.hoyolab.com/event/game_record_zzz/api/zzz/hadal_mem_detail_v2?schedule_type={schedule}&region={role.Region}&uid={role.Uid}";
         var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Add(Cookie, role.Cookie);
         request.Headers.Add(DS, CreateSecret2(url));

@@ -43,6 +43,8 @@ public sealed partial class GachaLogPage : PageBase
 
     private readonly GameRecordService _gameRecordService = AppConfig.GetService<GameRecordService>();
 
+    private readonly GenshinBeyondGachaService _genshinBeyondGachaService = AppConfig.GetService<GenshinBeyondGachaService>();
+
 
     private GachaLogService _gachaLogService = null!;
 
@@ -63,6 +65,15 @@ public sealed partial class GachaLogPage : PageBase
         ResetGachaPageState();
         GachaTypeText = GachaLogService.GetGachaLogText(CurrentGameBiz);
         EmptyMessage = Lang.GachaLogPage_NoGachaRecords;
+        // 旧版导出对应的标准：原神是 UIGF v3.0，星铁是 SRGF v1.0，
+        // 绝区零没有对应标准，Starward 只是套用了同样的结构，故仍标为 JSON
+        LegacyFormatName = CurrentGameBiz.Game switch
+        {
+            GameBiz.hk4e => "UIGF v3.0",
+            GameBiz.hkrpg => "SRGF v1.0",
+            _ => "JSON",
+        };
+        LegacyImportText = string.Format(Lang.GachaLogPage_ImportFrom0, LegacyFormatName);
         if (CurrentGameBiz.Game == GameBiz.hk4e)
         {
             EnableGenshinGachaItemStats = true;
@@ -109,6 +120,7 @@ public sealed partial class GachaLogPage : PageBase
             StackPanel_GachaLanguage.Visibility = Visibility.Collapsed;
             Grid_GachaLanguage.Visibility = Visibility.Collapsed;
             TextBlock_AuthkeyTimeout.Visibility = Visibility.Collapsed;
+            TextBlock_RestartAfterDeleteCache.Visibility = Visibility.Collapsed;
             if (ArknightsGachaService.SupportsOnlineSync(CurrentGameBiz))
             {
                 MenuFlyoutItem_SyncFromArknightsWeb.Visibility = Visibility.Visible;
@@ -164,6 +176,7 @@ public sealed partial class GachaLogPage : PageBase
             StackPanel_GachaLanguage.Visibility = Visibility.Visible;
             Grid_GachaLanguage.Visibility = Visibility.Visible;
             TextBlock_AuthkeyTimeout.Visibility = Visibility.Visible;
+            TextBlock_RestartAfterDeleteCache.Visibility = Visibility.Visible;
         }
         finally
         {
@@ -180,6 +193,18 @@ public sealed partial class GachaLogPage : PageBase
     public string GachaTypeText { get; set => SetProperty(ref field, value); }
 
     public string EmptyMessage { get; set => SetProperty(ref field, value); } = Lang.GachaLogPage_NoGachaRecords;
+
+
+    /// <summary>
+    /// 旧版（非 UIGF v4.x）导出格式名称，随游戏变化
+    /// </summary>
+    public string LegacyFormatName { get; set => SetProperty(ref field, value); } = "JSON";
+
+
+    /// <summary>
+    /// 旧版导入按钮文字，如「从 UIGF v3.0 导入」
+    /// </summary>
+    public string LegacyImportText { get; set => SetProperty(ref field, value); } = "";
 
 
     public ObservableCollection<long> UidList { get; set => SetProperty(ref field, value); }
@@ -585,10 +610,10 @@ public sealed partial class GachaLogPage : PageBase
                     {
                         errorCount = 0;
                         InAppToast.MainWindow?.ShowWithButton(InfoBarSeverity.Warning,
-                                                                     Lang.GachaLogPage_AlwaysFailedToGetGachaRecords,
-                                                                     null,
-                                                                     Lang.GachaLogPage_ClearURLCacheFiles,
-                                                                     () => _ = DeleteGachaCacheFileAsync());
+                                                              Lang.GachaLogPage_AlwaysFailedToGetGachaRecords,
+                                                              Lang.GachaLogPage_RestartGameAfterDeletingTheCacheFolder,
+                                                              Lang.GachaLogPage_DeleteCacheFolder,
+                                                              () => _ = DeleteGachaCacheFolderAsync());
                     }
                     else
                     {
@@ -670,10 +695,10 @@ public sealed partial class GachaLogPage : PageBase
                 {
                     errorCount = 0;
                     InAppToast.MainWindow?.ShowWithButton(InfoBarSeverity.Warning,
-                                                                 Lang.GachaLogPage_AlwaysFailedToGetGachaRecords,
-                                                                 null,
-                                                                 Lang.GachaLogPage_ClearURLCacheFiles,
-                                                                 () => _ = DeleteGachaCacheFileAsync());
+                                                          Lang.GachaLogPage_AlwaysFailedToGetGachaRecords,
+                                                          Lang.GachaLogPage_RestartGameAfterDeletingTheCacheFolder,
+                                                          Lang.GachaLogPage_DeleteCacheFolder,
+                                                          () => _ = DeleteGachaCacheFolderAsync());
                 }
                 else
                 {
@@ -1407,7 +1432,7 @@ public sealed partial class GachaLogPage : PageBase
 
 
     [RelayCommand]
-    private async Task DeleteGachaCacheFileAsync()
+    private async Task DeleteGachaCacheFolderAsync()
     {
         try
         {
@@ -1418,16 +1443,13 @@ public sealed partial class GachaLogPage : PageBase
             var installPath = GameLauncherService.GetGameInstallPath(CurrentGameBiz);
             if (Directory.Exists(installPath))
             {
-                var path = GachaLogClient.GetGachaCacheFilePath(CurrentGameBiz, installPath);
-                if (File.Exists(path))
+                var webCachesPath = GachaLogClient.GetWebCachesFolderPath(CurrentGameBiz, installPath);
+                if (Directory.Exists(webCachesPath))
                 {
-                    var file = await StorageFile.GetFileFromPathAsync(path);
-                    if (file != null)
-                    {
-                        var option = new FolderLauncherOptions();
-                        option.ItemsToSelect.Add(file);
-                        await Launcher.LaunchFolderAsync(await file.GetParentAsync(), option);
-                    }
+                    var folder = await StorageFolder.GetFolderFromPathAsync(webCachesPath);
+                    var option = new FolderLauncherOptions();
+                    option.ItemsToSelect.Add(folder);
+                    await Launcher.LaunchFolderAsync(await folder.GetParentAsync(), option);
                 }
             }
         }
@@ -1481,6 +1503,10 @@ public sealed partial class GachaLogPage : PageBase
                 return;
             }
             long uid = SelectUid.Value;
+            if (!await EnsureExportWithoutGenshinBeyondAsync(uid))
+            {
+                return;
+            }
             var ext = format switch
             {
                 "excel" => "xlsx",
@@ -1568,6 +1594,33 @@ public sealed partial class GachaLogPage : PageBase
             Mode = mode;
             DisplayText = displayText;
         }
+    }
+
+
+    /// <summary>
+    /// UIGF v3.0 不支持千星奇域。若当前 Uid 存在千星奇域记录，提示用户这部分记录不会被导出，
+    /// 返回 false 表示用户选择取消，中断本次导出。
+    /// </summary>
+    private async Task<bool> EnsureExportWithoutGenshinBeyondAsync(long uid)
+    {
+        if (CurrentGameBiz.Game != GameBiz.hk4e)
+        {
+            return true;
+        }
+        if (!_genshinBeyondGachaService.GetUids().Contains(uid))
+        {
+            return true;
+        }
+        var dialog = new ContentDialog
+        {
+            Title = Lang.GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOde,
+            Content = Lang.GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOdeDesc,
+            PrimaryButtonText = Lang.Common_Continue,
+            SecondaryButtonText = Lang.Common_Cancel,
+            DefaultButton = ContentDialogButton.Secondary,
+            XamlRoot = this.XamlRoot,
+        };
+        return await dialog.ShowAsync() is ContentDialogResult.Primary;
     }
 
 

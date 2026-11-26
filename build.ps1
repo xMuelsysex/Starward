@@ -71,6 +71,6 @@ dotnet publish src/Starward -c Release -r "win-$Architecture" -o (Join-Path $Out
 $MSBuildPath = Get-MSBuildPath
 & $MSBuildPath src/Starward.Launcher "-property:Configuration=Release;Platform=$Architecture;OutDir=$OutputFullPath\";
 
-Set-Content (Join-Path $OutputFullPath "version.ini") -Value "exe_path=app-$Version\Starward.exe";
+Set-Content (Join-Path $OutputFullPath "version.ini") -Value "version=$Version";
 
 Remove-Item (Join-Path $OutputFullPath "Starward.pdb") -Force -ErrorAction SilentlyContinue;

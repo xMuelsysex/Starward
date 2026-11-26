@@ -9,6 +9,10 @@ namespace Starward.Setup.Views;
 public class WindowBase : Window
 {
 
+
+    public bool SilentMode { get; } = Environment.GetCommandLineArgs().Any(x => string.Equals(x, "/S", StringComparison.OrdinalIgnoreCase));
+
+
     const double DefaultTitleBarHeight = 32;
 
     const double ButtonWidth = 40;
@@ -84,8 +88,8 @@ public class WindowBase : Window
         ExtendClientAreaTitleBarHeight = DefaultTitleBarHeight;
 
         StyleSheet = new StyleSheet();
-        StyleSheet.Define("chrome", ChromeButtonStyle);
-        StyleSheet.Define("close", CloseButtonStyle);
+        StyleSheet.Define("chrome", () => ChromeButtonStyle);
+        StyleSheet.Define("close", () => CloseButtonStyle);
 
         var minimizeBtn = CreateChromeButton(GlyphKind.Minus).OnClick(Minimize);
         minimizeBtn.SetBinding(IsVisibleProperty, this, CanMinimizeProperty);

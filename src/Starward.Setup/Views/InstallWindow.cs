@@ -237,8 +237,11 @@ public class InstallWindow : WindowBase
         base.OnLoaded();
         SetInstallFolder(SetupApplicationService.DefaultInstallFolder);
         _ = PrepareManifestAsync();
+        if (SilentMode)
+        {
+            StartInstall();
+        }
     }
-
 
 
     private async Task PrepareManifestAsync(CancellationToken cancellation = default)
@@ -261,7 +264,7 @@ public class InstallWindow : WindowBase
     {
         try
         {
-            string? folder = FileDialog.SelectFolder(new FolderDialogOptions { Owner = this.Handle });
+            string? folder = FileDialog.SelectFolder(new FolderDialogOptions { Owner = this });
             if (Directory.Exists(folder))
             {
                 if (new DirectoryInfo(folder).Name is not "Starward")
@@ -340,11 +343,23 @@ public class InstallWindow : WindowBase
             }
             await task;
             ChangeState(InstallState.Finished);
+            if (SilentMode)
+            {
+                Environment.Exit(0);
+            }
         }
         catch (Exception ex)
         {
             ChangeState(InstallState.None);
-            await MessageBox.NotifyAsync($"{Lang.AnErrorOccurredDuringInstallation}:\n{ex.Message}", PromptIconKind.Error, owner: this);
+            if (SilentMode)
+            {
+                Console.Error.WriteLine($"Silent install failed: {ex}");
+                Environment.Exit(1);
+            }
+            else
+            {
+                await MessageBox.NotifyAsync($"{Lang.AnErrorOccurredDuringInstallation}:\n{ex.Message}", PromptIconKind.Error, owner: this);
+            }
         }
     }
 

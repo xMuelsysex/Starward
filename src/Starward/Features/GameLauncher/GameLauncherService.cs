@@ -32,17 +32,17 @@ internal partial class GameLauncherService
 
     private readonly HypergryphClient _hypergryphClient;
 
-    private readonly PlayTimeService _playTimeService;
+    private readonly PlayTimeRecordService _playTimeRecorderService;
 
     private readonly GameAuthLoginService _gameAuthLoginService;
 
 
-    public GameLauncherService(ILogger<GameLauncherService> logger, HoYoPlayService hoYoPlayService, HypergryphClient hypergryphClient, PlayTimeService playTimeService, GameAuthLoginService gameAuthLoginService)
+    public GameLauncherService(ILogger<GameLauncherService> logger, HoYoPlayService hoYoPlayService, HypergryphClient hypergryphClient, PlayTimeRecordService playTimeRecorderService, GameAuthLoginService gameAuthLoginService)
     {
         _logger = logger;
         _hoYoPlayService = hoYoPlayService;
         _hypergryphClient = hypergryphClient;
-        _playTimeService = playTimeService;
+        _playTimeRecorderService = playTimeRecorderService;
         _gameAuthLoginService = gameAuthLoginService;
     }
 
@@ -593,9 +593,9 @@ internal partial class GameLauncherService
             {
                 if (thirdPartyTool || AppConfig.StartGameWithCMD)
                 {
-                    return string.IsNullOrWhiteSpace(exeName) ? null : await _playTimeService.StartProcessToLogAsync(gameBiz);
+                    return string.IsNullOrWhiteSpace(exeName) ? null : await _playTimeRecorderService.StartProcessToLogAsync(gameBiz);
                 }
-                _playTimeService.StartProcessToLog(gameBiz, process.Id);
+                _playTimeRecorderService.StartProcessToLog(gameBiz, process.Id);
                 if (shadeResult?.Session is ShadeLaunchSession session)
                     _ = shadeLauncher.ObserveGameAsync(process, session, gameBiz);
             }
@@ -690,6 +690,10 @@ internal partial class GameLauncherService
             {
                 arg += " -popupwindow";
             }
+            if (AppConfig.GetEnableDX12(gameId.GameBiz))
+            {
+                arg += " -use-d3d12";
+            }
 
             if (gameId.GameBiz.Game is GameBiz.hk4e)
             {
@@ -717,10 +721,12 @@ internal partial class GameLauncherService
                 if (shadeResult?.DirectGame == false)
                     return await RegisterShadeGameAsync(gameId.GameBiz, shadeLauncher, shadeResult.Session);
                 if (thirdPartyTool || AppConfig.StartGameWithCMD)
-                    gameProcess = await _playTimeService.StartProcessToLogAsync(gameId);
+                {
+                    gameProcess = await _playTimeRecorderService.StartProcessToLogAsync(gameId);
+                }
                 else
                 {
-                    await _playTimeService.StartProcessToLogAsync(gameId, process.Id);
+                    await _playTimeRecorderService.StartProcessToLogAsync(gameId, process.Id);
                     gameProcess = process;
                 }
                 if (gameProcess is not null && shadeResult?.Session is ShadeLaunchSession session)
@@ -767,8 +773,8 @@ internal partial class GameLauncherService
                 var process = gameId is null ? await GetGameProcessAsync(biz) : await GetGameProcessAsync(gameId);
                 if (process is not null)
                 {
-                    if (gameId is null) _playTimeService.StartProcessToLog(biz, process.Id);
-                    else await _playTimeService.StartProcessToLogAsync(gameId, process.Id);
+                    if (gameId is null) _playTimeRecorderService.StartProcessToLog(biz, process.Id);
+                    else await _playTimeRecorderService.StartProcessToLogAsync(gameId, process.Id);
                     if (session is not null) _ = launcher.ObserveGameAsync(process, session, biz);
                     return process;
                 }

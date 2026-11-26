@@ -343,8 +343,14 @@
   <data name="GachaLogPage_ExportAs" xml:space="preserve">
     <value>내보내기</value>
   </data>
-  <data name="GachaLogPage_ImportFromJson" xml:space="preserve">
-    <value>JSON 에서 불러오기</value>
+  <data name="GachaLogPage_ImportFrom0" xml:space="preserve">
+    <value>{0}에서 가져오기</value>
+  </data>
+  <data name="GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOde" xml:space="preserve">
+    <value>UIGF v3.0은 Miliastra Wonderland Ode를 지원하지 않습니다</value>
+  </data>
+  <data name="GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOdeDesc" xml:space="preserve">
+    <value>이 계정에는 Miliastra Wonderland Ode 기록이 있지만 UIGF v3.0 형식은 이를 포함할 수 없습니다. 계속하면 해당 기록은 내보낸 파일에서 제외됩니다. 내보내려면 UIGF v4.2를 사용하세요.</value>
   </data>
   <data name="GachaLogPage_ShowNoviceGachaType" xml:space="preserve">
     <value>초보자 뽑기 표시</value>
@@ -1120,12 +1126,12 @@
     <value>이번달 기록 제거</value>
   </data>
   <data name="SelfQueryPage_StepsToGetURL" xml:space="preserve">
-    <value>URL 획득 경로</value>
+    <value>링크 획득 경로</value>
   </data>
   <data name="SelfQueryPage_InputURLSteps" xml:space="preserve">
-    <value>- 게임내의 메뉴화면에 진입합니다.
-- 제보(원신) 혹은 오류제보(스타레일) 을 클릭합니다.
-- 열린 페이지의 URL을 복사해 하단 입력창에 붙여넣기 합니다.</value>
+    <value>- 게임내의 메뉴화면을 열고 제보 버튼을 클릭합니다
+- 서비스센터에서 화폐기록(원신) 또는 셀프조회(기타) 페이지로 진입합니다
+- 열린 페이지의 링크를 복사해 하단 입력창에 붙여넣기 합니다</value>
   </data>
   <data name="SelfQueryPage_InputURLNote" xml:space="preserve">
     <value>경고: 계정기록의 언어는 게임내 언어와 동일하며 수정할 수 없습니다.</value>
@@ -1975,7 +1981,7 @@
     <value>일일 활약도</value>
   </data>
   <data name="DailyNoteButton_StarRail_EchoOfWar" xml:space="preserve">
-    <value>전쟁의 여운</value>
+    <value>전쟁의 여운 남음</value>
   </data>
   <data name="DailyNoteButton_StarRail_BonusSynchronicityPoints" xml:space="preserve">
     <value>추가 적합값</value>
@@ -2704,5 +2710,89 @@
   </data>
   <data name="NoPermissionWindow_RestartAsAdministrator" xml:space="preserve">
     <value>관리자로 다시 시작</value>
+  </data>
+  <data name="ScreenshotSetting_ColorManagement" xml:space="preserve">
+    <value>색상 관리</value>
+  </data>
+  <data name="GachaLogPage_RestartGameAfterDeletingTheCacheFolder" xml:space="preserve">
+    <value>캐시 폴더를 삭제한 후 게임을 다시 시작하세요.</value>
+  </data>
+  <data name="GachaLogPage_DeleteCacheFolder" xml:space="preserve">
+    <value>캐시 폴더 삭제</value>
+  </data>
+  <data name="GameLauncherPage_GraphicsQualityEnhancement" xml:space="preserve">
+    <value>화질 향상</value>
+  </data>
+  <data name="GameLauncherPage_LaunchWithDX12" xml:space="preserve">
+    <value>DX12로 시작</value>
+  </data>
+  <data name="GameLauncherPage_DetailsGt" xml:space="preserve">
+    <value>상세 &gt;</value>
+  </data>
+  <data name="DX12IntroDialog_DX12EffectDetails" xml:space="preserve">
+    <value>DX12 효과 상세</value>
+  </data>
+  <data name="DX12IntroDialog_RegularGraphics" xml:space="preserve">
+    <value>일반 화질</value>
+  </data>
+  <data name="DX12IntroDialog_DX12EnhancedGraphics" xml:space="preserve">
+    <value>DX12 향상 화질</value>
+  </data>
+  <data name="FileManageSetting_LauncherBackground" xml:space="preserve">
+    <value>런처 배경</value>
+  </data>
+  <data name="FileManageSetting_CleanUpLauncherBackgroundFiles" xml:space="preserve">
+    <value>런처 배경 파일 정리</value>
+  </data>
+  <data name="DailyNoteButton_StarRail_AccumulatedPoints" xml:space="preserve">
+    <value>누적 포인트</value>
+  </data>
+  <data name="DeadlyAssaultPage_TrialMode" xml:space="preserve">
+    <value>트라이얼 모드</value>
+  </data>
+  <data name="DeadlyAssaultPage_AdversityMode" xml:space="preserve">
+    <value>역경 모드</value>
+  </data>
+  <data name="PlayTimeStatsDialog_PlaytimeStatistics" xml:space="preserve">
+    <value>플레이 시간 통계</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Total" xml:space="preserve">
+    <value>합계</value>
+  </data>
+  <data name="PlayTimeStatsDialog_TotalPlaytime" xml:space="preserve">
+    <value>총 플레이 시간</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestDailyPlaytime" xml:space="preserve">
+    <value>하루 최장 플레이 시간</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last15Days" xml:space="preserve">
+    <value>최근 15일</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last12Weeks" xml:space="preserve">
+    <value>최근 12주</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last12Months" xml:space="preserve">
+    <value>최근 12개월</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestStreak" xml:space="preserve">
+    <value>최장 연속 플레이 일수</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestSession" xml:space="preserve">
+    <value>최장 플레이 세션</value>
+  </data>
+  <data name="PlayTimeStatsDialog_0Days" xml:space="preserve">
+    <value>{0}일</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Started0Times" xml:space="preserve">
+    <value>{0}회 실행</value>
+  </data>
+  <data name="PlayTimeStatsDialog_PlayedFor0Days" xml:space="preserve">
+    <value>{0}일 플레이</value>
+  </data>
+  <data name="PlayTimeStatsDialog_AverageDailyPlaytime" xml:space="preserve">
+    <value>하루 평균 플레이 시간</value>
+  </data>
+  <data name="PlayTimeStatsDialog_StatsTip" xml:space="preserve">
+    <value>통계는 실제 플레이 시간이 아닌 게임 실행 시간을 기준으로 하며, 참고용으로만 제공됩니다.</value>
   </data>
 </root>

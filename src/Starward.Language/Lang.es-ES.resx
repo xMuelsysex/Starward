@@ -343,8 +343,14 @@ cerrar el programa durante la descompresión causará corrupciones en los archiv
   <data name="GachaLogPage_ExportAs" xml:space="preserve">
     <value>Exportar como</value>
   </data>
-  <data name="GachaLogPage_ImportFromJson" xml:space="preserve">
-    <value>Importar desde JSON</value>
+  <data name="GachaLogPage_ImportFrom0" xml:space="preserve">
+    <value>Importar desde {0}</value>
+  </data>
+  <data name="GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOde" xml:space="preserve">
+    <value>UIGF v3.0 no es compatible con Miliastra Wonderland Ode</value>
+  </data>
+  <data name="GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOdeDesc" xml:space="preserve">
+    <value>Esta cuenta tiene registros de Miliastra Wonderland Ode, pero el formato UIGF v3.0 no puede incluirlos. Si continúas, esos registros quedarán fuera del archivo exportado. Para exportarlos, usa UIGF v4.2.</value>
   </data>
   <data name="GachaLogPage_ShowNoviceGachaType" xml:space="preserve">
     <value>Mostrar tipo de Gacha principiante</value>
@@ -1120,12 +1126,12 @@ cerrar el programa durante la descompresión causará corrupciones en los archiv
     <value>Eliminar datos de este mes</value>
   </data>
   <data name="SelfQueryPage_StepsToGetURL" xml:space="preserve">
-    <value>Pasos para obtener la URL:</value>
+    <value>Pasos para obtener el enlace:</value>
   </data>
   <data name="SelfQueryPage_InputURLSteps" xml:space="preserve">
-    <value>- Abrir el menú en el juego.
-- Haz clic en Feedback (Genshin) o Informe de error (Star Rail).
-- Copia la URL de la página web y pégala en el cuadro de abajo.</value>
+    <value>- Abre el menú en el juego y haz clic en el botón de feedback
+- En el centro de servicios, entra a la página de registros de moneda (Genshin) o autoconsulta (otro)
+- Copia el enlace de la página web y pégalo en el cuadro de abajo</value>
   </data>
   <data name="SelfQueryPage_InputURLNote" xml:space="preserve">
     <value>Nota: El idioma de los registros sigue la configuración de idioma del juego y no se puede cambiar.</value>
@@ -1975,7 +1981,7 @@ Puede enviar los datos exportados al siguiente repositorio:</value>
     <value>Entrenamiento diario</value>
   </data>
   <data name="DailyNoteButton_StarRail_EchoOfWar" xml:space="preserve">
-    <value>Eco de la guerra</value>
+    <value>Eco de la guerra restante</value>
   </data>
   <data name="DailyNoteButton_StarRail_BonusSynchronicityPoints" xml:space="preserve">
     <value>Puntos de sincronización adicionales</value>
@@ -2704,5 +2710,86 @@ Puede enviar los datos exportados al siguiente repositorio:</value>
   </data>
   <data name="NoPermissionWindow_RestartAsAdministrator" xml:space="preserve">
     <value>Reiniciar como administrador</value>
+  </data>
+  <data name="ScreenshotSetting_ColorManagement" xml:space="preserve">
+    <value>Gestión del color</value>
+  </data>
+  <data name="GachaLogPage_RestartGameAfterDeletingTheCacheFolder" xml:space="preserve">
+    <value>Reinicie el juego después de eliminar la carpeta de caché.</value>
+  </data>
+  <data name="GachaLogPage_DeleteCacheFolder" xml:space="preserve">
+    <value>Eliminar carpeta de caché</value>
+  </data>
+  <data name="GameLauncherPage_GraphicsQualityEnhancement" xml:space="preserve">
+    <value>Mejora de calidad gráfica</value>
+  </data>
+  <data name="GameLauncherPage_LaunchWithDX12" xml:space="preserve">
+    <value>Iniciar con DX12</value>
+  </data>
+  <data name="GameLauncherPage_DetailsGt" xml:space="preserve">
+    <value>Detalles &gt;</value>
+  </data>
+  <data name="DX12IntroDialog_DX12EffectDetails" xml:space="preserve">
+    <value>Detalles de efectos DX12</value>
+  </data>
+  <data name="DX12IntroDialog_RegularGraphics" xml:space="preserve">
+    <value>Gráficos estándar</value>
+  </data>
+  <data name="DX12IntroDialog_DX12EnhancedGraphics" xml:space="preserve">
+    <value>DX12 Gráficos mejorados</value>
+  </data>
+  <data name="FileManageSetting_LauncherBackground" xml:space="preserve">
+    <value>Fondo del launcher</value>
+  </data>
+  <data name="FileManageSetting_CleanUpLauncherBackgroundFiles" xml:space="preserve">
+    <value>Limpiar archivos de fondo del launcher</value>
+  </data>
+  <data name="DailyNoteButton_StarRail_AccumulatedPoints" xml:space="preserve">
+    <value>Puntos acumulados</value>
+  </data>
+  <data name="DeadlyAssaultPage_TrialMode" xml:space="preserve">
+    <value>Modo de prueba</value>
+  </data>
+  <data name="DeadlyAssaultPage_AdversityMode" xml:space="preserve">
+    <value>Modo adversidad</value>
+  </data>
+  <data name="PlayTimeStatsDialog_PlaytimeStatistics" xml:space="preserve">
+    <value>Estadísticas de tiempo de juego</value>
+  </data>
+  <data name="PlayTimeStatsDialog_TotalPlaytime" xml:space="preserve">
+    <value>Tiempo de juego total</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestDailyPlaytime" xml:space="preserve">
+    <value>Tiempo de juego diario más largo</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last15Days" xml:space="preserve">
+    <value>Últimos 15 días</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last12Weeks" xml:space="preserve">
+    <value>Últimas 12 semanas</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last12Months" xml:space="preserve">
+    <value>Últimos 12 meses</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestStreak" xml:space="preserve">
+    <value>Racha más larga</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestSession" xml:space="preserve">
+    <value>Sesión más larga</value>
+  </data>
+  <data name="PlayTimeStatsDialog_0Days" xml:space="preserve">
+    <value>{0} días</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Started0Times" xml:space="preserve">
+    <value>Iniciado {0} veces</value>
+  </data>
+  <data name="PlayTimeStatsDialog_PlayedFor0Days" xml:space="preserve">
+    <value>Jugado durante {0} días</value>
+  </data>
+  <data name="PlayTimeStatsDialog_AverageDailyPlaytime" xml:space="preserve">
+    <value>Tiempo de juego diario medio</value>
+  </data>
+  <data name="PlayTimeStatsDialog_StatsTip" xml:space="preserve">
+    <value>Las estadísticas se basan en el tiempo de ejecución del juego, no en el tiempo de juego real, y solo sirven como referencia.</value>
   </data>
 </root>

@@ -86,7 +86,7 @@ internal class UrlProtocolService
                     {
                         var kvs = HttpUtility.ParseQueryString(uri.Query);
                         GameId? gameId = GameId.FromGameBiz(biz);
-                        var playTimeService = AppConfig.GetService<PlayTimeService>();
+                        var playTimeService = AppConfig.GetService<PlayTimeRecordService>();
                         if (int.TryParse(kvs["pid"], out int pid))
                         {
                             if (gameId is not null)

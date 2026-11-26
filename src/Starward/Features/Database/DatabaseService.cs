@@ -262,7 +262,10 @@ internal static class DatabaseService
         Sql_v20,
         Sql_v21,
         Sql_v22,
-        Sql_v23
+        Sql_v23,
+        Sql_v24,
+        Sql_v25,
+        Sql_v26,
     ];
 
 
@@ -1161,6 +1164,50 @@ internal static class DatabaseService
         CREATE UNIQUE INDEX IF NOT EXISTS UX_ArknightsGachaRecord_GameBiz_Uid_Category_Pool_SeqId ON ArknightsGachaRecord (GameBiz, Uid, COALESCE(CategoryId, ''), COALESCE(GachaPoolId, ''), SeqId) WHERE SeqId IS NOT NULL AND SeqId <> '';
 
         PRAGMA USER_VERSION = 23;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v24 = """
+        BEGIN TRANSACTION;
+
+        ALTER TABLE StarRailApocalypticShadowInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
+        ALTER TABLE StarRailApocalypticShadowInfo ADD COLUMN TierceBossIcon TEXT;
+        ALTER TABLE StarRailPureFictionInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
+        ALTER TABLE StarRailForgottenHallInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
+
+        PRAGMA USER_VERSION = 24;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v25 = """
+        BEGIN TRANSACTION;
+
+        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HasHard INTEGER DEFAULT 0 NOT NULL;
+        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HardTotalScore INTEGER DEFAULT 0 NOT NULL;
+        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HardTotalStar INTEGER DEFAULT 0 NOT NULL;
+
+        PRAGMA USER_VERSION = 25;
+        COMMIT TRANSACTION;
+        """;
+
+    private const string Sql_v26 = """
+        BEGIN TRANSACTION;
+
+        UPDATE PlayTimeItem SET GameBiz = REPLACE(GameBiz, '_bilibili', '_cn') WHERE GameBiz LIKE '%_bilibili';
+
+        CREATE TABLE IF NOT EXISTS PlayTimeStats
+        (
+            Id           INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            GameBiz      TEXT    NOT NULL,
+            Pid          INTEGER NOT NULL,
+            StartTime    INTEGER NOT NULL,
+            EndTime      INTEGER NOT NULL,
+            Interruption INTEGER NOT NULL DEFAULT 0,
+            Type         INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS IX_PlayTimeStats_GameBiz_StartTime_Pid ON PlayTimeStats (GameBiz, StartTime, Pid);
+
+        PRAGMA USER_VERSION = 26;
         COMMIT TRANSACTION;
         """;
 

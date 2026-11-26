@@ -656,6 +656,7 @@ internal class GameRecordService
             info.BeginTime,
             info.EndTime,
             info.StarNum,
+            info.ExtraStarNum,
             info.MaxFloor,
             info.BattleNum,
             info.HasData,
@@ -663,8 +664,8 @@ internal class GameRecordService
         };
         using var dapper = DatabaseService.CreateConnection();
         dapper.Execute("""
-            INSERT OR REPLACE INTO StarRailForgottenHallInfo (Uid, ScheduleId, BeginTime, EndTime, StarNum, MaxFloor, BattleNum, HasData, Value)
-            VALUES (@Uid, @ScheduleId, @BeginTime, @EndTime, @StarNum, @MaxFloor, @BattleNum, @HasData, @Value);
+            INSERT OR REPLACE INTO StarRailForgottenHallInfo (Uid, ScheduleId, BeginTime, EndTime, StarNum, ExtraStarNum, MaxFloor, BattleNum, HasData, Value)
+            VALUES (@Uid, @ScheduleId, @BeginTime, @EndTime, @StarNum, @ExtraStarNum, @MaxFloor, @BattleNum, @HasData, @Value);
             """, obj);
         return info;
     }
@@ -680,7 +681,7 @@ internal class GameRecordService
         EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<ForgottenHallInfo>("""
-            SELECT Uid, ScheduleId, BeginTime, EndTime, StarNum, MaxFloor, BattleNum, HasData FROM StarRailForgottenHallInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
+            SELECT Uid, ScheduleId, BeginTime, EndTime, StarNum, ExtraStarNum, MaxFloor, BattleNum, HasData FROM StarRailForgottenHallInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
             """, new { role.Uid });
         return list.ToList();
     }
@@ -727,6 +728,7 @@ internal class GameRecordService
             info.BeginTime,
             info.EndTime,
             info.StarNum,
+            info.ExtraStarNum,
             info.MaxFloor,
             info.BattleNum,
             info.HasData,
@@ -734,8 +736,8 @@ internal class GameRecordService
         };
         using var dapper = DatabaseService.CreateConnection();
         dapper.Execute("""
-            INSERT OR REPLACE INTO StarRailPureFictionInfo (Uid, ScheduleId, BeginTime, EndTime, StarNum, MaxFloor, BattleNum, HasData, Value)
-            VALUES (@Uid, @ScheduleId, @BeginTime, @EndTime, @StarNum, @MaxFloor, @BattleNum, @HasData, @Value);
+            INSERT OR REPLACE INTO StarRailPureFictionInfo (Uid, ScheduleId, BeginTime, EndTime, StarNum, ExtraStarNum, MaxFloor, BattleNum, HasData, Value)
+            VALUES (@Uid, @ScheduleId, @BeginTime, @EndTime, @StarNum, @ExtraStarNum, @MaxFloor, @BattleNum, @HasData, @Value);
             """, obj);
         return info;
     }
@@ -751,7 +753,7 @@ internal class GameRecordService
         EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<PureFictionInfo>("""
-            SELECT Uid, ScheduleId, BeginTime, EndTime, StarNum, MaxFloor, BattleNum, HasData FROM StarRailPureFictionInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
+            SELECT Uid, ScheduleId, BeginTime, EndTime, StarNum, ExtraStarNum, MaxFloor, BattleNum, HasData FROM StarRailPureFictionInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
             """, new { role.Uid });
         return list.ToList();
     }
@@ -799,7 +801,9 @@ internal class GameRecordService
             info.EndTime,
             info.UpperBossIcon,
             info.LowerBossIcon,
+            info.TierceBossIcon,
             info.StarNum,
+            info.ExtraStarNum,
             info.MaxFloor,
             info.BattleNum,
             info.HasData,
@@ -807,8 +811,8 @@ internal class GameRecordService
         };
         using var dapper = DatabaseService.CreateConnection();
         dapper.Execute("""
-            INSERT OR REPLACE INTO StarRailApocalypticShadowInfo (Uid, ScheduleId, BeginTime, EndTime, UpperBossIcon, LowerBossIcon, StarNum, MaxFloor, BattleNum, HasData, Value)
-            VALUES (@Uid, @ScheduleId, @BeginTime, @EndTime, @UpperBossIcon, @LowerBossIcon, @StarNum, @MaxFloor, @BattleNum, @HasData, @Value);
+            INSERT OR REPLACE INTO StarRailApocalypticShadowInfo (Uid, ScheduleId, BeginTime, EndTime, UpperBossIcon, LowerBossIcon, TierceBossIcon, StarNum, ExtraStarNum, MaxFloor, BattleNum, HasData, Value)
+            VALUES (@Uid, @ScheduleId, @BeginTime, @EndTime, @UpperBossIcon, @LowerBossIcon, @TierceBossIcon, @StarNum, @ExtraStarNum, @MaxFloor, @BattleNum, @HasData, @Value);
             """, obj);
         return info;
     }
@@ -824,7 +828,7 @@ internal class GameRecordService
         EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<ApocalypticShadowInfo>("""
-            SELECT Uid, ScheduleId, BeginTime, EndTime, UpperBossIcon, LowerBossIcon, StarNum, MaxFloor, BattleNum, HasData FROM StarRailApocalypticShadowInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
+            SELECT Uid, ScheduleId, BeginTime, EndTime, UpperBossIcon, LowerBossIcon, TierceBossIcon, StarNum, ExtraStarNum, MaxFloor, BattleNum, HasData FROM StarRailApocalypticShadowInfo WHERE Uid = @Uid ORDER BY ScheduleId DESC;
             """, new { role.Uid });
         return list.ToList();
     }
@@ -959,8 +963,8 @@ internal class GameRecordService
         }
         EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
-        var list = dapper.Query<InterKnotReportSummary>("SELECT * FROM ZZZInterKnotReportSummary WHERE Uid = @Uid ORDER BY DataMonth DESC;", new { role.Uid });
-        return list.ToList();
+        var values = dapper.Query<string>("SELECT Value FROM ZZZInterKnotReportSummary WHERE Uid = @Uid ORDER BY DataMonth DESC;", new { role.Uid });
+        return values.Select(v => JsonSerializer.Deserialize<InterKnotReportSummary>(v)!).ToList();
     }
 
 
@@ -1173,13 +1177,18 @@ internal class GameRecordService
             info.RankPercent,
             info.TotalScore,
             info.TotalStar,
+            info.HasHard,
+            HardTotalScore = info.HardNodes?.Sum(x => x.Score) ?? 0,
+            HardTotalStar = info.HardNodes?.Sum(x => x.Star) ?? 0,
             Value = JsonSerializer.Serialize(info, AppConfig.JsonSerializerOptions),
         };
         using var dapper = DatabaseService.CreateConnection();
         dapper.Execute("""
-            INSERT OR REPLACE INTO ZZZDeadlyAssaultInfo (Uid, ZoneId, StartTime, EndTime, HasData, RankPercent, TotalScore, TotalStar, Value)
-            VALUES (@Uid, @ZoneId, @StartTime, @EndTime, @HasData, @RankPercent, @TotalScore, @TotalStar, @Value);
+            INSERT OR REPLACE INTO ZZZDeadlyAssaultInfo (Uid, ZoneId, StartTime, EndTime, HasData, RankPercent, TotalScore, TotalStar, HasHard, HardTotalScore, HardTotalStar, Value)
+            VALUES (@Uid, @ZoneId, @StartTime, @EndTime, @HasData, @RankPercent, @TotalScore, @TotalStar, @HasHard, @HardTotalScore, @HardTotalStar, @Value);
             """, obj);
+        info.HardTotalScore = info.HardNodes?.Sum(x => x.Score) ?? 0;
+        info.HardTotalStar = info.HardNodes?.Sum(x => x.Star) ?? 0;
         return info;
     }
 
@@ -1194,7 +1203,7 @@ internal class GameRecordService
         EnsureGameRecordSupported(role);
         using var dapper = DatabaseService.CreateConnection();
         var list = dapper.Query<DeadlyAssaultInfo>("""
-            SELECT Uid, ZoneId, StartTime, EndTime, HasData, RankPercent, TotalScore, TotalStar FROM ZZZDeadlyAssaultInfo WHERE Uid = @Uid ORDER BY ZoneId DESC;
+            SELECT Uid, ZoneId, StartTime, EndTime, HasData, RankPercent, TotalScore, TotalStar, HasHard, HardTotalScore, HardTotalStar FROM ZZZDeadlyAssaultInfo WHERE Uid = @Uid ORDER BY ZoneId DESC;
             """, new { role.Uid });
         return list.ToList();
     }
@@ -1212,7 +1221,13 @@ internal class GameRecordService
         {
             return null;
         }
-        return JsonSerializer.Deserialize<DeadlyAssaultInfo>(value);
+        var info = JsonSerializer.Deserialize<DeadlyAssaultInfo>(value);
+        if (info is not null)
+        {
+            info.HardTotalScore = info.HardNodes?.Sum(x => x.Score) ?? 0;
+            info.HardTotalStar = info.HardNodes?.Sum(x => x.Star) ?? 0;
+        }
+        return info;
     }
 
 

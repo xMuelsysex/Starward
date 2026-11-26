@@ -343,8 +343,14 @@
   <data name="GachaLogPage_ExportAs" xml:space="preserve">
     <value>导出为</value>
   </data>
-  <data name="GachaLogPage_ImportFromJson" xml:space="preserve">
-    <value>从 JSON 导入</value>
+  <data name="GachaLogPage_ImportFrom0" xml:space="preserve">
+    <value>从 {0} 导入</value>
+  </data>
+  <data name="GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOde" xml:space="preserve">
+    <value>UIGF v3.0 不支持千星奇域</value>
+  </data>
+  <data name="GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOdeDesc" xml:space="preserve">
+    <value>当前账号存在千星奇域抽卡记录，但 UIGF v3.0 格式无法承载这部分数据。若选择继续，导出的文件将不包含千星奇域记录。如需导出，请改用 UIGF v4.2。</value>
   </data>
   <data name="GachaLogPage_ShowNoviceGachaType" xml:space="preserve">
     <value>显示新手卡池</value>
@@ -1160,7 +1166,7 @@
     <value>统计周期</value>
   </data>
   <data name="ForgottenHallPage_CyclesUsed" xml:space="preserve">
-    <value>使用轮：</value>
+    <value>使用轮次：</value>
   </data>
   <data name="ForgottenHallPage_TeamSetup" xml:space="preserve">
     <value>节点</value>
@@ -1337,12 +1343,12 @@
     <value>删除本月数据</value>
   </data>
   <data name="SelfQueryPage_StepsToGetURL" xml:space="preserve">
-    <value>获取 URL 的步骤：</value>
+    <value>获取链接的步骤：</value>
   </data>
   <data name="SelfQueryPage_InputURLSteps" xml:space="preserve">
-    <value>- 在游戏中打开菜单
-- 点击反馈(原神)或问题反馈(星穹铁道)
-- 复制网页的 URL 并粘贴到下方输入框中</value>
+    <value>- 在游戏中打开菜单，点击反馈按键
+- 在服务中心中进入货币记录(原神)或自助查询(其他)页面
+- 复制网页的链接并粘贴到下方输入框中</value>
   </data>
   <data name="SelfQueryPage_InputURLNote" xml:space="preserve">
     <value>注意：本地账号记录的语言跟随游戏中的语言设置，并且无法被更改。</value>
@@ -2219,7 +2225,7 @@
     <value>每日实训</value>
   </data>
   <data name="DailyNoteButton_StarRail_EchoOfWar" xml:space="preserve">
-    <value>历战余响</value>
+    <value>历战余响剩余</value>
   </data>
   <data name="DailyNoteButton_StarRail_BonusSynchronicityPoints" xml:space="preserve">
     <value>额外拟合值</value>
@@ -3140,5 +3146,89 @@
   </data>
   <data name="PreDownloadDialog_SpaceEstimateDescription" xml:space="preserve">
     <value>按当前版本与已选语音估算下载量，已有文件可复用；安装与临时文件可能还需额外空间。</value>
+  </data>
+  <data name="ScreenshotSetting_ColorManagement" xml:space="preserve">
+    <value>色彩管理</value>
+  </data>
+  <data name="GachaLogPage_RestartGameAfterDeletingTheCacheFolder" xml:space="preserve">
+    <value>删除缓存文件夹后重启游戏</value>
+  </data>
+  <data name="GachaLogPage_DeleteCacheFolder" xml:space="preserve">
+    <value>删除缓存文件夹</value>
+  </data>
+  <data name="GameLauncherPage_GraphicsQualityEnhancement" xml:space="preserve">
+    <value>画质增强</value>
+  </data>
+  <data name="GameLauncherPage_LaunchWithDX12" xml:space="preserve">
+    <value>使用 DX12 启动</value>
+  </data>
+  <data name="GameLauncherPage_DetailsGt" xml:space="preserve">
+    <value>说明 &gt;</value>
+  </data>
+  <data name="DX12IntroDialog_DX12EffectDetails" xml:space="preserve">
+    <value>DX12 效果说明</value>
+  </data>
+  <data name="DX12IntroDialog_RegularGraphics" xml:space="preserve">
+    <value>常规画质</value>
+  </data>
+  <data name="DX12IntroDialog_DX12EnhancedGraphics" xml:space="preserve">
+    <value>DX12 增强画质</value>
+  </data>
+  <data name="FileManageSetting_LauncherBackground" xml:space="preserve">
+    <value>启动器背景</value>
+  </data>
+  <data name="FileManageSetting_CleanUpLauncherBackgroundFiles" xml:space="preserve">
+    <value>清理启动器背景文件</value>
+  </data>
+  <data name="DailyNoteButton_StarRail_AccumulatedPoints" xml:space="preserve">
+    <value>周期积分</value>
+  </data>
+  <data name="DeadlyAssaultPage_TrialMode" xml:space="preserve">
+    <value>试炼模式</value>
+  </data>
+  <data name="DeadlyAssaultPage_AdversityMode" xml:space="preserve">
+    <value>绝境模式</value>
+  </data>
+  <data name="PlayTimeStatsDialog_PlaytimeStatistics" xml:space="preserve">
+    <value>游戏时长统计</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Total" xml:space="preserve">
+    <value>总计</value>
+  </data>
+  <data name="PlayTimeStatsDialog_TotalPlaytime" xml:space="preserve">
+    <value>总游戏时长</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestDailyPlaytime" xml:space="preserve">
+    <value>最长单日时长</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last15Days" xml:space="preserve">
+    <value>最近 15 天</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last12Weeks" xml:space="preserve">
+    <value>最近 12 周</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last12Months" xml:space="preserve">
+    <value>最近 12 月</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestStreak" xml:space="preserve">
+    <value>最长连续天数</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestSession" xml:space="preserve">
+    <value>最长单次时长</value>
+  </data>
+  <data name="PlayTimeStatsDialog_0Days" xml:space="preserve">
+    <value>{0} 天</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Started0Times" xml:space="preserve">
+    <value>已启动 {0} 次</value>
+  </data>
+  <data name="PlayTimeStatsDialog_PlayedFor0Days" xml:space="preserve">
+    <value>已游玩 {0} 天</value>
+  </data>
+  <data name="PlayTimeStatsDialog_AverageDailyPlaytime" xml:space="preserve">
+    <value>平均每天时长</value>
+  </data>
+  <data name="PlayTimeStatsDialog_StatsTip" xml:space="preserve">
+    <value>统计基于游戏运行时长，而不是实际在线时长，仅供参考。</value>
   </data>
 </root>

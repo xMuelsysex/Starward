@@ -1,6 +1,7 @@
 // 文件说明：UIGF4File 属于 Features 功能模块，承担该模块的界面、模型或业务辅助职责。
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Starward.Core.Gacha;
+using Starward.Core.Gacha.Genshin;
 using Starward.Core.Gacha.StarRail;
 using Starward.Core.Gacha.ZZZ;
 using System;
@@ -28,6 +29,13 @@ public class UIGF4File
     public List<UIGF4GachaArchive<ZZZGachaItem>>? napGachaArchives { get; set; }
 
 
+    /// <summary>
+    /// 千星奇域，UIGF v4.2 新增
+    /// </summary>
+    [JsonPropertyName("hk4e_ugc")]
+    public List<UIGF4GachaArchive<GenshinBeyondGachaItem>>? hk4eUgcGachaArchives { get; set; }
+
+
 
     public UIGF4File()
     {
@@ -35,6 +43,7 @@ public class UIGF4File
         hk4eGachaArchives = new();
         hkrpgGachaArchives = new();
         napGachaArchives = new();
+        hk4eUgcGachaArchives = new();
     }
 
 
@@ -62,7 +71,7 @@ public class UIGF4FileInfo
 
 
     [JsonPropertyName("version")]
-    public string Version { get; set; } = "v4.0";
+    public string Version { get; set; } = "v4.2";
 
 
     public UIGF4FileInfo()
@@ -77,7 +86,10 @@ public class UIGF4FileInfo
 
 
 
-public class UIGF4GachaArchive<T> where T : GachaLogItem
+/// <summary>
+/// 千星奇域的记录不继承 <see cref="Starward.Core.Gacha.GachaLogItem"/>，故此处不约束泛型参数
+/// </summary>
+public class UIGF4GachaArchive<T>
 {
 
     [JsonPropertyName("uid")]
@@ -89,8 +101,13 @@ public class UIGF4GachaArchive<T> where T : GachaLogItem
     public int Timezone { get; set; }
 
 
+    /// <summary>
+    /// 语言代码。标准未将其列入 required，但定义了 enum，空字符串不是合法取值，
+    /// 因此无法确定语言时必须整个省略该字段，而不能写 ""。
+    /// </summary>
     [JsonPropertyName("lang")]
-    public string Lang { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Lang { get; set; }
 
 
     [JsonPropertyName("list")]

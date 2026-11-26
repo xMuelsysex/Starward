@@ -4490,8 +4490,8 @@ internal sealed class HypergryphCapabilityContractChecks
         }
 
         Type playTimeServiceType = AssertNotNull(
-            Type.GetType("Starward.Features.PlayTime.PlayTimeService, Starward", throwOnError: false),
-            "PlayTimeService type should be available.");
+            Type.GetType("Starward.Features.PlayTime.PlayTimeRecordService, Starward", throwOnError: false),
+            "PlayTimeRecordService type should be available.");
         object playTimeService = CreatePlayTimeService(playTimeServiceType);
         AssertThrowsWithMessage(
             () => InvokeReflectedTaskResult<string>(playTimeService, "GetGameExeNameWithoutExtensionAsync", forgedLauncherGameId),
@@ -4527,7 +4527,7 @@ internal sealed class HypergryphCapabilityContractChecks
         AssertMethodContainsBefore(
             launcherSource,
             "public async Task<Process?> StartGameAsync(GameBiz gameBiz)",
-            "await _playTimeService.StartProcessToLogAsync(gameBiz)",
+            "await _playTimeRecorderService.StartProcessToLogAsync(gameBiz)",
             "string.IsNullOrWhiteSpace(exeName) ? null",
             "Custom-launch-only GameBiz start must not return or log the helper process as the game process.");
         AssertMethodContainsBefore(
@@ -4560,7 +4560,7 @@ internal sealed class HypergryphCapabilityContractChecks
             "RunningGameService.AddRuninngGame",
             "Launcher start command must not directly register a custom-launch helper process as a running game.");
 
-        string playTimeSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "PlayTime", "PlayTimeService.cs"));
+        string playTimeSource = File.ReadAllText(Path.Join(GetRepoRoot(), "src", "Starward", "Features", "PlayTime", "PlayTimeRecordService.cs"));
         AssertMethodContains(
             playTimeSource,
             "private static void EnsureHoYoPlayGame(GameId gameId)",
@@ -4637,8 +4637,8 @@ internal sealed class HypergryphCapabilityContractChecks
 
         LoadStarwardAssembly();
         Type playTimeServiceType = AssertNotNull(
-            Type.GetType("Starward.Features.PlayTime.PlayTimeService, Starward", throwOnError: false),
-            "PlayTimeService type should be available.");
+            Type.GetType("Starward.Features.PlayTime.PlayTimeRecordService, Starward", throwOnError: false),
+            "PlayTimeRecordService type should be available.");
         object playTimeService = CreatePlayTimeService(playTimeServiceType);
         foreach (GameBiz gameBiz in KnownHypergryphGames)
         {
@@ -6878,6 +6878,10 @@ internal sealed class HypergryphCapabilityContractChecks
         {
             return CreateHoYoPlayService(parameterType);
         }
+        if (parameterType.FullName is "Starward.Features.PlayTime.PlayTimeStatsService")
+        {
+            return CreatePlayTimeService(parameterType);
+        }
         throw new InvalidOperationException($"Unsupported playtime service constructor parameter: {parameter.Name} ({parameterType.FullName}).");
     }
 
@@ -6907,7 +6911,7 @@ internal sealed class HypergryphCapabilityContractChecks
                 Activator.CreateInstance(parameterType, [new HttpClient(new ThrowIfUsedHttpMessageHandler())]),
                 $"{parameterType.FullName} should be constructible.");
         }
-        if (parameterType.FullName is "Starward.Features.PlayTime.PlayTimeService")
+        if (parameterType.FullName is "Starward.Features.PlayTime.PlayTimeRecordService")
         {
             return CreatePlayTimeService(parameterType);
         }

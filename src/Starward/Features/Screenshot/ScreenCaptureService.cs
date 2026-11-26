@@ -137,9 +137,14 @@ internal class ScreenCaptureService
         DateTimeOffset frameTime = DateTimeOffset.Now;
         (CanvasBitmap canvasBitmap, float maxCLL) = await ProceedImageWithFallbackAsync(context, frame, runningGame, colorInfo, pixelFormat, cts.Token).ConfigureAwait(false);
         ColorPrimaries colorPrimaries;
-        if (maxCLL > colorInfo.SdrWhiteLevelInNits + 5)
+        bool hdr = maxCLL > colorInfo.SdrWhiteLevelInNits + 5;
+        if (hdr)
         {
             colorPrimaries = ColorPrimaries.BT2020;
+        }
+        else if (!AppConfig.EnableScreenshotColorManagement)
+        {
+            colorPrimaries = ColorPrimaries.BT709;
         }
         else
         {
@@ -193,25 +198,34 @@ internal class ScreenCaptureService
             var iccStream = await displayInfo.GetColorProfileAsync();
             if (iccStream is null)
             {
-                return new ColorPrimaries
+                var p = new ColorPrimaries
                 {
                     Red = new Vector2((float)colorInfo.RedPrimary.X, (float)colorInfo.RedPrimary.Y),
                     Green = new Vector2((float)colorInfo.GreenPrimary.X, (float)colorInfo.GreenPrimary.Y),
                     Blue = new Vector2((float)colorInfo.BluePrimary.X, (float)colorInfo.BluePrimary.Y),
                     White = new Vector2((float)colorInfo.WhitePoint.X, (float)colorInfo.WhitePoint.Y),
                 };
+                return ArePrimariesValid(p) ? p : ColorPrimaries.BT709;
             }
             else
             {
                 byte[] iccData = new byte[iccStream.Size];
                 await iccStream.AsStream().ReadExactlyAsync(iccData).ConfigureAwait(false);
-                return ICCHelper.GetColorPrimariesFromIccData(iccData);
+                var p = ICCHelper.GetColorPrimariesFromIccData(iccData);
+                return ArePrimariesValid(p) ? p : ColorPrimaries.BT709;
             }
         }
         catch
         {
             return ColorPrimaries.BT709;
         }
+    }
+
+
+    private static bool ArePrimariesValid(ColorPrimaries p)
+    {
+        return Valid(p.Red) && Valid(p.Green) && Valid(p.Blue) && Valid(p.White);
+        static bool Valid(Vector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && v.X > 0f && v.X < 1f && v.Y > 0f && v.Y < 1f && v.X + v.Y <= 1f;
     }
 
 
@@ -332,6 +346,7 @@ internal class ScreenCaptureService
             string fileName = $"{folderName}_{captureItem.FrameTime:yyyyMMdd_HHmmssff}.{extension}";
             string filePath = Path.Combine(screenshotFolder, fileName);
             byte[] xmpData = BuildXMPMetadata(captureItem.FrameTime);
+            bool writeColorProfile = AppConfig.EnableScreenshotColorManagement || captureItem.HDR;
 
             using MemoryStream ms = new();
             await _encodeSlim.WaitAsync().ConfigureAwait(false);
@@ -339,7 +354,10 @@ internal class ScreenCaptureService
             {
                 if (extension is "png")
                 {
-                    await ImageSaver.SaveAsPngAsync(captureItem.CanvasBitmap, ms, captureItem.ColorPrimaries, xmpData).ConfigureAwait(false);
+                    ColorPrimaries colorPrimaries = (!captureItem.HDR && !AppConfig.EnableScreenshotColorManagement)
+                        ? ColorPrimaries.BT709
+                        : captureItem.ColorPrimaries;
+                    await ImageSaver.SaveAsPngAsync(captureItem.CanvasBitmap, ms, colorPrimaries, xmpData, writeColorProfile).ConfigureAwait(false);
                 }
                 else if (extension is "avif")
                 {
@@ -350,7 +368,10 @@ internal class ScreenCaptureService
                         2 => 100,
                         _ => 90,
                     };
-                    await ImageSaver.SaveAsAvifAsync(captureItem.CanvasBitmap, ms, captureItem.ColorPrimaries, quality, xmpData).ConfigureAwait(false);
+                    ColorPrimaries colorPrimaries = (!captureItem.HDR && !AppConfig.EnableScreenshotColorManagement)
+                        ? ColorPrimaries.BT709
+                        : captureItem.ColorPrimaries;
+                    await ImageSaver.SaveAsAvifAsync(captureItem.CanvasBitmap, ms, colorPrimaries, quality, xmpData, writeColorProfile).ConfigureAwait(false);
                 }
                 else if (extension is "jxl")
                 {
@@ -361,7 +382,10 @@ internal class ScreenCaptureService
                         2 => 0,
                         _ => 1,
                     };
-                    await ImageSaver.SaveAsJxlAsync(captureItem.CanvasBitmap, ms, captureItem.ColorPrimaries, distance, xmpData).ConfigureAwait(false);
+                    ColorPrimaries colorPrimaries = (!captureItem.HDR && !AppConfig.EnableScreenshotColorManagement)
+                        ? ColorPrimaries.BT709
+                        : captureItem.ColorPrimaries;
+                    await ImageSaver.SaveAsJxlAsync(captureItem.CanvasBitmap, ms, colorPrimaries, distance, xmpData, writeColorProfile).ConfigureAwait(false);
                 }
                 else
                 {

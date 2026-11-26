@@ -67,33 +67,33 @@
 		<!-- ComputeSharp D2D1 WinUI：用于 GPU/D2D 图像效果和 shader 集成。 -->
 		<PackageReference Include="ComputeSharp.D2D1.WinUI" Version="3.2.0" />
 		<!-- Dapper：轻量 ORM，用于 SQLite 数据访问。 -->
-		<PackageReference Include="Dapper" Version="2.1.72" />
+		<PackageReference Include="Dapper" Version="2.1.79" />
 		<!-- H.InputSimulator：模拟键盘/鼠标输入，用于手柄映射等场景。 -->
 		<PackageReference Include="H.InputSimulator" Version="1.5.0" />
 		<!-- H.NotifyIcon.WinUI：提供 WinUI 系统托盘图标能力。 -->
 		<PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
 		<!-- Microsoft.Data.Sqlite：SQLite ADO.NET provider。 -->
-		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.7" />
+		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
 		<!-- 内存缓存：供服务缓存接口结果或运行时数据。 -->
-		<PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.7" />
+		<PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.14" />
 		<!-- 配置绑定：把配置源绑定到强类型对象。 -->
-		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.7" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.11" />
 		<!-- 命令行配置源：用于解析 Program.cs 接收的命令行参数。 -->
-		<PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.7" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.11" />
 		<!-- INI 配置源：用于读取 INI 格式配置。 -->
-		<PackageReference Include="Microsoft.Extensions.Configuration.Ini" Version="10.0.7" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Ini" Version="10.0.11" />
 		<!-- Win2D 官方包占位引用；ExcludeAssets=all 表示不直接引入其资产，实际使用定制包。 -->
 		<PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" ExcludeAssets="all" />
 		<!-- CsWinRT：C# 与 WinRT/Windows API 互操作支持。 -->
 		<PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.2.0" />
 		<!-- Windows App SDK：WinUI 3 和现代 Windows 桌面应用基础运行库。 -->
-		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260209005" />
+		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260804001" />
 		<!-- Windows SDK BuildTools：提供构建 Windows 目标所需工具和 SDK 组件。 -->
-		<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7705" />
+		<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.9169" />
 		<!-- MiniExcel：读写 Excel/表格文件，用于导入导出类功能。 -->
-		<PackageReference Include="MiniExcel" Version="1.43.1" />
+		<PackageReference Include="MiniExcel" Version="1.46.0" />
 		<!-- NuGet.Versioning：解析和比较 NuGet/语义化版本号。 -->
-		<PackageReference Include="NuGet.Versioning" Version="7.3.1" />
+		<PackageReference Include="NuGet.Versioning" Version="7.9.0" />
 		<!-- Scighost.WinUI：项目作者维护的 WinUI 辅助库。 -->
 		<PackageReference Include="Scighost.WinUI" Version="0.1.0" />
 		<!-- Serilog 与 Microsoft.Extensions.Logging 集成。 -->
@@ -101,7 +101,7 @@
 		<!-- Serilog 文件日志 sink，用于写入本地日志文件。 -->
 		<PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
 		<!-- Starward.Assets：Starward 公共资源包。 -->
-		<PackageReference Include="Starward.Assets" Version="0.6.1" />
+		<PackageReference Include="Starward.Assets" Version="0.6.5" />
 		<!-- Starward.Codec：Starward 图像/媒体编解码相关能力。 -->
 		<PackageReference Include="Starward.Codec" Version="0.5.2" />
 		<!-- Starward.GameInput：游戏输入/手柄相关封装。 -->
@@ -111,13 +111,17 @@
 		<!-- Starward.Win2D：项目使用的 Win2D 适配包。 -->
 		<PackageReference Include="Starward.Win2D" Version="1.3.2-release.1" />
 		<!-- System.IO.Hashing：提供高性能哈希算法，用于文件校验等场景。 -->
-		<PackageReference Include="System.IO.Hashing" Version="10.0.7" />
+		<PackageReference Include="System.IO.Hashing" Version="10.0.11" />
 		<!-- Vanara DwmApi：P/Invoke 调用 DWM 窗口效果相关 API。 -->
-		<PackageReference Include="Vanara.PInvoke.DwmApi" Version="5.0.4" />
+		<PackageReference Include="Vanara.PInvoke.DwmApi" Version="5.0.7" />
 		<!-- Vanara Ole：P/Invoke 调用 OLE/COM 相关 API。 -->
-		<PackageReference Include="Vanara.PInvoke.Ole" Version="5.0.4" />
+		<PackageReference Include="Vanara.PInvoke.Ole" Version="5.0.7" />
+		<!-- Vanara SetupAPI：P/Invoke 调用设备与显卡信息查询 API。 -->
+		<PackageReference Include="Vanara.PInvoke.SetupAPI" Version="5.0.7" />
 		<!-- Vanara Shell32：P/Invoke 调用 Shell 文件对话框、快捷方式等 API。 -->
-		<PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.4" />
+		<PackageReference Include="Vanara.PInvoke.Shell32" Version="5.0.7" />
+		<!-- ZiggyCreatures.FusionCache：FileCache 文件缓存与并发去重基础设施。 -->
+		<PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
 		<!-- 把应用清单纳入构建输入，值来自上方 ApplicationManifest。 -->
 		<Manifest Include="$(ApplicationManifest)" />
 	</ItemGroup>

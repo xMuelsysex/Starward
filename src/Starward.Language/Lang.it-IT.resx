@@ -343,8 +343,14 @@ la chiusura del programma durante la decompressione causerà la corruzione dei f
   <data name="GachaLogPage_ExportAs" xml:space="preserve">
     <value>Esporta come</value>
   </data>
-  <data name="GachaLogPage_ImportFromJson" xml:space="preserve">
-    <value>Importa da JSON</value>
+  <data name="GachaLogPage_ImportFrom0" xml:space="preserve">
+    <value>Importa da {0}</value>
+  </data>
+  <data name="GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOde" xml:space="preserve">
+    <value>UIGF v3.0 non supporta Miliastra Wonderland Ode</value>
+  </data>
+  <data name="GachaLogPage_UIGF30DoesNotSupportMiliastraWonderlandOdeDesc" xml:space="preserve">
+    <value>Questo account contiene record di Miliastra Wonderland Ode, ma il formato UIGF v3.0 non può includerli. Se continui, quei record saranno esclusi dal file esportato. Per esportarli, usa UIGF v4.2.</value>
   </data>
   <data name="GachaLogPage_ShowNoviceGachaType" xml:space="preserve">
     <value>Mostra Tipo Gacha per Novizi</value>
@@ -1120,12 +1126,12 @@ Do you accept the risk and continue to use it?</value>
     <value>Elimina i dati di questo mese</value>
   </data>
   <data name="SelfQueryPage_StepsToGetURL" xml:space="preserve">
-    <value>Passi per ottenere l'URL:</value>
+    <value>Passi per ottenere il link:</value>
   </data>
   <data name="SelfQueryPage_InputURLSteps" xml:space="preserve">
-    <value>- Aprire il menu nel gioco.
-- Fare clic su Feedback (Genshin) o Bug Report (Star Rail).
-- Copiare l'URL del web e incollarlo nella casella sottostante.</value>
+    <value>- Aprire il menu nel gioco e fare clic sul pulsante feedback
+- Nel centro servizi, accedere alla pagina dei registri valuta (Genshin) o auto-consultazione (altro)
+- Copiare il link della pagina e incollarlo nella casella sottostante</value>
   </data>
   <data name="SelfQueryPage_InputURLNote" xml:space="preserve">
     <value>Nota: La lingua dei record segue l'impostazione della lingua nel gioco e non può essere modificata.</value>
@@ -1975,7 +1981,7 @@ Sei invitato a inviare i dati esportati al seguente repository:</value>
     <value>Addestramento giornaliero</value>
   </data>
   <data name="DailyNoteButton_StarRail_EchoOfWar" xml:space="preserve">
-    <value>Eco della guerra</value>
+    <value>Eco della guerra rimanente</value>
   </data>
   <data name="DailyNoteButton_StarRail_BonusSynchronicityPoints" xml:space="preserve">
     <value>Punti sinergia bonus</value>
@@ -2704,5 +2710,89 @@ Sei invitato a inviare i dati esportati al seguente repository:</value>
   </data>
   <data name="NoPermissionWindow_RestartAsAdministrator" xml:space="preserve">
     <value>Riavvia come amministratore</value>
+  </data>
+  <data name="ScreenshotSetting_ColorManagement" xml:space="preserve">
+    <value>Gestione colore</value>
+  </data>
+  <data name="GachaLogPage_RestartGameAfterDeletingTheCacheFolder" xml:space="preserve">
+    <value>Riavvia il gioco dopo aver eliminato la cartella della cache.</value>
+  </data>
+  <data name="GachaLogPage_DeleteCacheFolder" xml:space="preserve">
+    <value>Elimina cartella cache</value>
+  </data>
+  <data name="GameLauncherPage_GraphicsQualityEnhancement" xml:space="preserve">
+    <value>Miglioramento qualità grafica</value>
+  </data>
+  <data name="GameLauncherPage_LaunchWithDX12" xml:space="preserve">
+    <value>Avvia con DX12</value>
+  </data>
+  <data name="GameLauncherPage_DetailsGt" xml:space="preserve">
+    <value>Dettagli &gt;</value>
+  </data>
+  <data name="DX12IntroDialog_DX12EffectDetails" xml:space="preserve">
+    <value>Dettagli effetti DX12</value>
+  </data>
+  <data name="DX12IntroDialog_RegularGraphics" xml:space="preserve">
+    <value>Grafica standard</value>
+  </data>
+  <data name="DX12IntroDialog_DX12EnhancedGraphics" xml:space="preserve">
+    <value>DX12 Grafica migliorata</value>
+  </data>
+  <data name="FileManageSetting_LauncherBackground" xml:space="preserve">
+    <value>Sfondo del launcher</value>
+  </data>
+  <data name="FileManageSetting_CleanUpLauncherBackgroundFiles" xml:space="preserve">
+    <value>Pulisci file di sfondo del launcher</value>
+  </data>
+  <data name="DailyNoteButton_StarRail_AccumulatedPoints" xml:space="preserve">
+    <value>Punti accumulati</value>
+  </data>
+  <data name="DeadlyAssaultPage_TrialMode" xml:space="preserve">
+    <value>Modalità prova</value>
+  </data>
+  <data name="DeadlyAssaultPage_AdversityMode" xml:space="preserve">
+    <value>Modalità avversità</value>
+  </data>
+  <data name="PlayTimeStatsDialog_PlaytimeStatistics" xml:space="preserve">
+    <value>Statistiche del tempo di gioco</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Total" xml:space="preserve">
+    <value>Totale</value>
+  </data>
+  <data name="PlayTimeStatsDialog_TotalPlaytime" xml:space="preserve">
+    <value>Tempo di gioco totale</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestDailyPlaytime" xml:space="preserve">
+    <value>Tempo di gioco più lungo in un giorno</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last15Days" xml:space="preserve">
+    <value>Ultimi 15 giorni</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last12Weeks" xml:space="preserve">
+    <value>Ultime 12 settimane</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Last12Months" xml:space="preserve">
+    <value>Ultimi 12 mesi</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestStreak" xml:space="preserve">
+    <value>Serie di giorni più lunga</value>
+  </data>
+  <data name="PlayTimeStatsDialog_LongestSession" xml:space="preserve">
+    <value>Sessione più lunga</value>
+  </data>
+  <data name="PlayTimeStatsDialog_0Days" xml:space="preserve">
+    <value>{0} giorni</value>
+  </data>
+  <data name="PlayTimeStatsDialog_Started0Times" xml:space="preserve">
+    <value>Avviato {0} volte</value>
+  </data>
+  <data name="PlayTimeStatsDialog_PlayedFor0Days" xml:space="preserve">
+    <value>Giocato per {0} giorni</value>
+  </data>
+  <data name="PlayTimeStatsDialog_AverageDailyPlaytime" xml:space="preserve">
+    <value>Tempo di gioco medio in un giorno</value>
+  </data>
+  <data name="PlayTimeStatsDialog_StatsTip" xml:space="preserve">
+    <value>Le statistiche si basano sul tempo di esecuzione del gioco, non sul tempo di gioco effettivo, e servono solo come riferimento.</value>
   </data>
 </root>
