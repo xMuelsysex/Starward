@@ -194,6 +194,11 @@
                                        Text="{x:Bind FileDeltaPercent}" />
                         </Border>
 
+                        <TextBlock Margin="12,0,0,0"
+                                   VerticalAlignment="Center"
+                                   Text="{x:Bind lang:Lang.DownloadGamePage_Skip}"
+                                   Visibility="{x:Bind ConvertSkipped}" />
+
                         <!--  错误  -->
                         <TextBlock Margin="64,0,0,0"
                                    VerticalAlignment="Center"

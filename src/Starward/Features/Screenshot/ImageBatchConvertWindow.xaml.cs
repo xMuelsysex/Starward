@@ -229,6 +229,7 @@ public sealed partial class ImageBatchConvertWindow : WindowBase
                 item.Converting = false;
                 item.ConvertError = false;
                 item.ConvertSuccess = false;
+                item.ConvertSkipped = false;
                 item.ErrorMessage = null!;
                 item.OutputFileName = null!;
                 item.OutputFilePath = null!;
@@ -427,7 +428,9 @@ public sealed partial class ImageBatchConvertWindow : WindowBase
         };
 
 
-        TotalCount = ImageConvertItems.Count;
+        var items = ImageConvertItems.ToArray();
+        var sourcePaths = items.Select(x => Path.GetFullPath(x.SourceFilePath)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        TotalCount = items.Length;
         DisplayInfo = true;
 
         _outputFolder = null;
@@ -441,15 +444,15 @@ public sealed partial class ImageBatchConvertWindow : WindowBase
         _cjxl = Path.Combine(AppContext.BaseDirectory, "cjxl.exe");
         _djxl = Path.Combine(AppContext.BaseDirectory, "djxl.exe");
 
-        foreach (var item in ImageConvertItems)
+        foreach (var item in items)
         {
-            await ConvertImageAsync(item, cancellationToken);
+            await ConvertImageAsync(item, sourcePaths, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
         }
     }
 
 
-    private async Task ConvertImageAsync(ImageConvertItem item, CancellationToken cancellationToken = default)
+    private async Task ConvertImageAsync(ImageConvertItem item, HashSet<string> sourcePaths, CancellationToken cancellationToken)
     {
         if (item.ConvertSuccess)
         {
@@ -457,32 +460,41 @@ public sealed partial class ImageBatchConvertWindow : WindowBase
             return;
         }
         item.ConvertError = false;
+        item.ConvertSkipped = false;
         try
         {
             item.Converting = true;
-            if (item.SourceExtension == _format)
+            bool sameFormat = item.SourceExtension == _format;
+            string sourcePath = Path.GetFullPath(item.SourceFilePath);
+            string outputPath = GetOutputPath(item, sourcePath, sourcePaths);
+            bool sameFile = sameFormat && string.Equals(sourcePath, outputPath, StringComparison.OrdinalIgnoreCase);
+            if (!sameFile && (sourcePaths.Contains(outputPath) || (_overwriteMode is 0 && File.Exists(outputPath))))
             {
-                string outputPath = GetOutputPath(item, true);
-                if (!File.Exists(outputPath))
+                item.ConvertSkipped = true;
+                return;
+            }
+            if (sameFormat)
+            {
+                if (!sameFile)
                 {
-                    File.Copy(item.SourceFilePath, outputPath);
+                    File.Copy(item.SourceFilePath, outputPath, overwrite: _overwriteMode is 1);
                 }
-                item.OutputFilePath = outputPath;
             }
             else
             {
                 Task task = (item.SourceExtension, _format) switch
                 {
-                    (".jpg" or ".png", ".avif" or ".jxl") => ConvertJpegPngToAvifJxlAsync(item, cancellationToken),
-                    (".avif" or ".jxl", ".jpg" or ".png") => ConvertAvifJxlToJpegPngAsync(item, cancellationToken),
-                    (".jpg" or ".png" or ".jxr" or ".webp" or ".heic", ".jpg" or ".png") => ConvertJpegPngJxrWebpHeicToJpgPngAsync(item, cancellationToken),
-                    (".jxr" or ".webp" or ".heic" or ".avif" or ".jxl", ".avif" or ".jxl") => ConvertJxrWebpHeicAvifJxlToAvifJxlAsync(item, cancellationToken),
+                    (".jpg" or ".png", ".avif" or ".jxl") => ConvertJpegPngToAvifJxlAsync(item, outputPath, cancellationToken),
+                    (".avif" or ".jxl", ".jpg" or ".png") => ConvertAvifJxlToJpegPngAsync(item, outputPath, cancellationToken),
+                    (".jpg" or ".png" or ".jxr" or ".webp" or ".heic", ".jpg" or ".png") => ConvertJpegPngJxrWebpHeicToJpgPngAsync(item, outputPath, cancellationToken),
+                    (".jxr" or ".webp" or ".heic" or ".avif" or ".jxl", ".avif" or ".jxl") => ConvertJxrWebpHeicAvifJxlToAvifJxlAsync(item, outputPath, cancellationToken),
                     _ => throw new NotSupportedException($"Unsupported conversion from '{item.SourceExtension}' to '{_format}'."),
                 };
                 await task;
             }
-            item.OutputFileName = Path.GetFileName(item.OutputFilePath);
-            item.OutputFileSize = new FileInfo(item.OutputFilePath).Length;
+            item.OutputFilePath = outputPath;
+            item.OutputFileName = Path.GetFileName(outputPath);
+            item.OutputFileSize = new FileInfo(outputPath).Length;
             item.OutputFileSizeText = $"{item.OutputFileSize / 1024:N0} KB";
             long delta = item.OutputFileSize - item.SourceFileSize;
             double percent = item.SourceFileSize == 0 ? 0 : (double)delta / item.SourceFileSize;
@@ -561,64 +573,42 @@ public sealed partial class ImageBatchConvertWindow : WindowBase
     }
 
 
-    private async Task ConvertJpegPngToAvifJxlAsync(ImageConvertItem item, CancellationToken cancellationToken = default)
+    private async Task ConvertJpegPngToAvifJxlAsync(ImageConvertItem item, string outputPath, CancellationToken cancellationToken)
     {
-        string outputPath = GetOutputPath(item);
-        if (File.Exists(outputPath) && _overwriteMode is 0)
-        {
-            item.OutputFilePath = outputPath;
-            return;
-        }
         if (_format == ".avif")
         {
             await RunConverterProcessAsync(_avifenc, $"""
                   "{item.SourceFilePath}" "{outputPath}" -q {_quality} --cicp 1/13/1
                   """, "avifenc", outputPath, cancellationToken);
-            item.OutputFilePath = outputPath;
         }
         if (_format == ".jxl")
         {
             await RunConverterProcessAsync(_cjxl, $"""
                   "{item.SourceFilePath}" "{outputPath}" -q {_quality} --lossless_jpeg={(_quality == 100 ? 1 : 0)}
                   """, "cjxl", outputPath, cancellationToken);
-            item.OutputFilePath = outputPath;
         }
     }
 
 
-    private async Task ConvertAvifJxlToJpegPngAsync(ImageConvertItem item, CancellationToken cancellationToken = default)
+    private async Task ConvertAvifJxlToJpegPngAsync(ImageConvertItem item, string outputPath, CancellationToken cancellationToken)
     {
-        string outputPath = GetOutputPath(item);
-        if (File.Exists(outputPath) && _overwriteMode is 0)
-        {
-            item.OutputFilePath = outputPath;
-            return;
-        }
         if (item.SourceExtension == ".avif")
         {
             await RunConverterProcessAsync(_avifdec, $"""
                   "{item.SourceFilePath}" "{outputPath}" -q {_quality}
                   """, "avifdec", outputPath, cancellationToken);
-            item.OutputFilePath = outputPath;
         }
         if (item.SourceExtension == ".jxl")
         {
             await RunConverterProcessAsync(_djxl, $"""
                   "{item.SourceFilePath}" "{outputPath}" -q {_quality} -j
                   """, "djxl", outputPath, cancellationToken);
-            item.OutputFilePath = outputPath;
         }
     }
 
 
-    private async Task ConvertJpegPngJxrWebpHeicToJpgPngAsync(ImageConvertItem item, CancellationToken cancellationToken = default)
+    private async Task ConvertJpegPngJxrWebpHeicToJpgPngAsync(ImageConvertItem item, string outputPath, CancellationToken cancellationToken)
     {
-        string outputPath = GetOutputPath(item);
-        if (File.Exists(outputPath) && _overwriteMode is 0)
-        {
-            item.OutputFilePath = outputPath;
-            return;
-        }
         using var fs_read = File.OpenRead(item.SourceFilePath);
         var decoder = await BitmapDecoder.CreateAsync(fs_read.AsRandomAccessStream()).AsTask(cancellationToken);
         var encoderId = _format switch
@@ -643,18 +633,11 @@ public sealed partial class ImageBatchConvertWindow : WindowBase
         using var fs_write = File.Create(outputPath);
         ms.Position = 0;
         await ms.CopyToAsync(fs_write, CancellationToken.None);
-        item.OutputFilePath = outputPath;
     }
 
 
-    private async Task ConvertJxrWebpHeicAvifJxlToAvifJxlAsync(ImageConvertItem item, CancellationToken cancellationToken = default)
+    private async Task ConvertJxrWebpHeicAvifJxlToAvifJxlAsync(ImageConvertItem item, string outputPath, CancellationToken cancellationToken)
     {
-        string outputPath = GetOutputPath(item);
-        if (File.Exists(outputPath) && _overwriteMode is 0)
-        {
-            item.OutputFilePath = outputPath;
-            return;
-        }
         using var imageInfo = await ImageLoader.LoadImageAsync(item.SourceFilePath, cancellationToken);
         if (_format == ".avif")
         {
@@ -663,7 +646,6 @@ public sealed partial class ImageBatchConvertWindow : WindowBase
             using var fs = File.Create(outputPath);
             ms.Position = 0;
             await ms.CopyToAsync(fs, CancellationToken.None);
-            item.OutputFilePath = outputPath;
         }
         if (_format == ".jxl")
         {
@@ -672,7 +654,6 @@ public sealed partial class ImageBatchConvertWindow : WindowBase
             using var fs = File.Create(outputPath);
             ms.Position = 0;
             await ms.CopyToAsync(fs, CancellationToken.None);
-            item.OutputFilePath = outputPath;
         }
     }
 
@@ -810,19 +791,19 @@ public sealed partial class ImageBatchConvertWindow : WindowBase
 
 
 
-    private string GetOutputPath(ImageConvertItem item, bool doNotRename = false)
+    private string GetOutputPath(ImageConvertItem item, string sourcePath, HashSet<string> sourcePaths)
     {
-        string name = Path.GetFileNameWithoutExtension(item.SourceFilePath);
-        string folder = _outputFolder ?? Path.GetDirectoryName(item.SourceFilePath)!;
-        string outputPath = Path.Combine(folder, name + _format);
-        if (doNotRename || _overwriteMode is 0 or 1)
+        string name = Path.GetFileNameWithoutExtension(sourcePath);
+        string folder = _outputFolder ?? Path.GetDirectoryName(sourcePath)!;
+        string outputPath = Path.GetFullPath(Path.Combine(folder, name + _format));
+        if (_overwriteMode is 0 or 1 || (item.SourceExtension == _format && string.Equals(sourcePath, outputPath, StringComparison.OrdinalIgnoreCase)))
         {
             return outputPath;
         }
         int i = 0;
-        while (File.Exists(outputPath))
+        while (File.Exists(outputPath) || sourcePaths.Contains(outputPath))
         {
-            outputPath = Path.Combine(folder, $"{name}_{++i}{_format}");
+            outputPath = Path.GetFullPath(Path.Combine(folder, $"{name}_{++i}{_format}"));
         }
         return outputPath;
     }
@@ -857,6 +838,8 @@ public class ImageConvertItem : ObservableObject
     public bool Converting { get => field; set => SetProperty(ref field, value); }
 
     public bool ConvertSuccess { get => field; set => SetProperty(ref field, value); }
+
+    public bool ConvertSkipped { get => field; set => SetProperty(ref field, value); }
 
     public bool ConvertError { get; set => SetProperty(ref field, value); }
 
