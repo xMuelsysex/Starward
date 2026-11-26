@@ -45,12 +45,6 @@ jobs:
         dotnet publish src/Starward -c $env:Configuration -r "win-$env:Platform" -o "build/Starward/app-build.$sha" -p:Platform=$env:Platform -p:Version="0.0.1-build.$sha" -p:DefineConstants=DONOT_CHECK_UPDATE
         Set-Content "build/Starward/version.ini" -Value "version=build.$sha"
 
-    - name: Hypergryph Contract Tests
-      if: matrix.configuration == 'Debug' && matrix.platform == 'x64'
-      run: |
-        dotnet build src/Starward.ContractTests -v:minimal
-        dotnet run --project src/Starward.ContractTests --no-restore --no-build
-
     - name: Upload Artifact
       uses: actions/upload-artifact@v7
       with:

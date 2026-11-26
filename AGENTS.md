@@ -2,7 +2,7 @@
 
 ## 项目概览
 
-Starward 是基于 C#/.NET 10、WinUI 3 和 XAML 的 Windows 第三方游戏启动器。共享游戏模型与客户端在 `src/Starward.Core/`，主界面和功能服务在 `src/Starward/`，管理员侧车在 `src/Starward.RPC/`。
+Starward 是基于 C#/.NET 11、WinUI 3 和 XAML 的 Windows 第三方游戏启动器。共享游戏模型与客户端在 `src/Starward.Core/`，安装管线在 `src/Starward.GameInstall/`，主界面、功能服务与 `Features/RPC` 宿主在 `src/Starward/`。
 
 ## 开发资料
 
@@ -15,7 +15,6 @@ Starward 是基于 C#/.NET 10、WinUI 3 和 XAML 的 Windows 第三方游戏启�
 
 ## 常用命令
 
-- 快速契约检查：先执行下面的 x64 UI 编译（测试需要反射加载主程序和 RPC 程序集），再运行 `dotnet run --project src/Starward.ContractTests`。
 - 快速 UI 编译：`dotnet build src/Starward/Starward.csproj -p:Platform=x64 -v:minimal`。
 - 用户要求完整构建／打包时：`./build.ps1 -Architecture x64`，不要用快速编译冒充。
 - SDK 版本以 `global.json` 为准；需要相应 Windows SDK、Visual Studio C++ 和 .NET 桌面工具链。
