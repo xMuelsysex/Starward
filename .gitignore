@@ -428,3 +428,4 @@ AGENTS.md
 .pi/
 .trellis/
 *.backup
+.ace-tool/

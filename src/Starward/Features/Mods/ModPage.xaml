@@ -45,28 +45,28 @@
                     <StackPanel Spacing="12">
                         <TextBlock Text="独立 XXMI 加载环境" FontSize="18" FontWeight="SemiBold" />
                         <TextBlock Text="{x:Bind EnvironmentText}" Style="{StaticResource ModHelp}" IsTextSelectionEnabled="True" />
-                        <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{x:Bind IsIdle}">
-                            <Button Content="绑定已有环境" Command="{x:Bind BindEnvironmentCommand}" />
-                            <Button Content="导入环境文件夹" Command="{x:Bind ImportEnvironmentFolderCommand}" />
-                            <Button Content="导入环境 ZIP / 7z" Command="{x:Bind ImportEnvironmentArchiveCommand}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="绑定已有环境" Command="{x:Bind BindEnvironmentCommand}" IsEnabled="{x:Bind IsIdle}" />
+                            <Button Content="导入环境文件夹" Command="{x:Bind ImportEnvironmentFolderCommand}" IsEnabled="{x:Bind IsIdle}" />
+                            <Button Content="导入环境 ZIP / 7z" Command="{x:Bind ImportEnvironmentArchiveCommand}" IsEnabled="{x:Bind IsIdle}" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{x:Bind IsIdle}">
-                            <Button Content="打开 XXMI 官方下载页" Command="{x:Bind OpenDownloadCommand}" />
-                            <Button Content="刷新目录状态" Command="{x:Bind RefreshCommand}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="打开 XXMI 官方下载页" Command="{x:Bind OpenDownloadCommand}" IsEnabled="{x:Bind IsIdle}" />
+                            <Button Content="刷新目录状态" Command="{x:Bind RefreshCommand}" IsEnabled="{x:Bind IsIdle}" />
                         </StackPanel>
                         <TextBlock Text="绑定前需在该 XXMI 中配置当前游戏目录及对应 importer。离线导入完整的已配置环境，源文件保持原样；复制后使用绝对 importer 路径的环境需先调整配置再绑定。XXMI 首次配置、更新及错误可能显示交互。" Style="{StaticResource ModHelp}" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource ModCard}">
-                    <StackPanel Spacing="12" IsEnabled="{x:Bind CanManage}">
+                    <StackPanel Spacing="12">
                         <TextBlock Text="本地 Mod" FontSize="18" FontWeight="SemiBold" />
                         <TextBlock Text="直接管理上方绑定的 Mods 目录。退出游戏后应用导入、启停和预设。目录内部的 INI 开关保持原样；根目录 INI 与链接目录仅列出。重名导入会报告冲突。" Style="{StaticResource ModHelp}" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="导入文件夹" Command="{x:Bind ImportModFolderCommand}" />
-                            <Button Content="导入 ZIP / 7z" Command="{x:Bind ImportModArchiveCommand}" />
-                            <Button Content="打开 Mods 目录" Command="{x:Bind OpenModsFolderCommand}" />
+                            <Button Content="导入文件夹" Command="{x:Bind ImportModFolderCommand}" IsEnabled="{x:Bind CanManage}" />
+                            <Button Content="导入 ZIP / 7z" Command="{x:Bind ImportModArchiveCommand}" IsEnabled="{x:Bind CanManage}" />
+                            <Button Content="打开 Mods 目录" Command="{x:Bind OpenModsFolderCommand}" IsEnabled="{x:Bind CanManage}" />
                         </StackPanel>
-                        <ListView ItemsSource="{x:Bind Mods}" SelectedItem="{x:Bind SelectedMod, Mode=TwoWay}" DisplayMemberPath="DisplayName" SelectionMode="Single" MaxHeight="360" />
+                        <ListView ItemsSource="{x:Bind Mods}" SelectedItem="{x:Bind SelectedMod, Mode=TwoWay}" DisplayMemberPath="DisplayName" SelectionMode="Single" MaxHeight="360" IsEnabled="{x:Bind CanManage}" />
                         <TextBlock Text="{x:Bind SelectedMod.Detail}" Style="{StaticResource ModHelp}" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button Content="启用所选" Command="{x:Bind EnableCommand}" IsEnabled="{x:Bind CanToggleSelection}" />
@@ -75,12 +75,12 @@
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource ModCard}">
-                    <StackPanel Spacing="12" IsEnabled="{x:Bind CanManage}">
+                    <StackPanel Spacing="12">
                         <TextBlock Text="组合预设" FontSize="18" FontWeight="SemiBold" />
-                        <TextBox Header="新组合名称" Text="{x:Bind PresetName, Mode=TwoWay}" PlaceholderText="保存当前启用的可管理 Mod 目录" />
-                        <Button Content="保存当前组合" Command="{x:Bind SavePresetCommand}" />
-                        <ComboBox Header="当前安装目录的组合" ItemsSource="{x:Bind Presets}" DisplayMemberPath="Name" SelectedItem="{x:Bind SelectedPreset, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-                        <Button Content="应用所选组合" Command="{x:Bind ApplyPresetCommand}" />
+                        <TextBox Header="新组合名称" Text="{x:Bind PresetName, Mode=TwoWay}" PlaceholderText="保存当前启用的可管理 Mod 目录" IsEnabled="{x:Bind CanManage}" />
+                        <Button Content="保存当前组合" Command="{x:Bind SavePresetCommand}" IsEnabled="{x:Bind CanManage}" />
+                        <ComboBox Header="当前安装目录的组合" ItemsSource="{x:Bind Presets}" DisplayMemberPath="Name" SelectedItem="{x:Bind SelectedPreset, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{x:Bind CanManage}" />
+                        <Button Content="应用所选组合" Command="{x:Bind ApplyPresetCommand}" IsEnabled="{x:Bind CanManage}" />
                     </StackPanel>
                 </Border>
             </StackPanel>

@@ -37,7 +37,17 @@ public sealed partial class SystemTrayWindow : WindowBase
             TintColorDark = 0xFF404040
         }).TrySetAcrylic(true);
 
-        AppWindow.IsShownInSwitchers = false;
+        try
+        {
+            AppWindow.IsShownInSwitchers = false;
+        }
+        catch (System.NotImplementedException)
+        {
+            nint exStyle = User32.GetWindowLongPtr(WindowHandle, User32.WindowLongFlags.GWL_EXSTYLE);
+            exStyle |= (nint)User32.WindowStylesEx.WS_EX_TOOLWINDOW;
+            exStyle &= ~(nint)User32.WindowStylesEx.WS_EX_APPWINDOW;
+            User32.SetWindowLong(WindowHandle, User32.WindowLongFlags.GWL_EXSTYLE, exStyle);
+        }
         AppWindow.Closing += (s, e) => e.Cancel = true;
         this.Activated += SystemTrayWindow_Activated;
         if (AppWindow.Presenter is OverlappedPresenter presenter)

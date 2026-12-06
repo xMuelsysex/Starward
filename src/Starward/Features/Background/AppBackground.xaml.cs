@@ -130,7 +130,7 @@ public sealed partial class AppBackground : UserControl
     {
         try
         {
-            var file = BackgroundService.GetLastAppBackgroundFile(CurrentGameId);
+            var file = CurrentGameId is not null ? BackgroundService.GetLastAppBackgroundFile(CurrentGameId) : null;
             if (file != null)
             {
                 if (!BackgroundService.FileIsSupportedVideo(file))
