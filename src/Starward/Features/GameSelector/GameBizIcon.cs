@@ -29,15 +29,9 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
 
     public string ServerName { get; set => SetProperty(ref field, value); }
 
-    public bool ShowServerTextBadge => HypergryphGameRegistry.IsKnown(GameBiz);
+    public bool ShowServerTextBadge => HypergryphGameRegistry.IsKnown(GameBiz) && GameBiz.Server is "global";
 
-    public string ServerTextBadge => GameBiz.Server switch
-    {
-        "cn" => "CN",
-        "global" => "GL",
-        "bilibili" => "B",
-        _ => "",
-    };
+    public string ServerTextBadge => ShowServerTextBadge ? "GL" : "";
 
     public double MaskOpacity { get; set => SetProperty(ref field, value); } = 1.0;
 
@@ -116,14 +110,13 @@ public partial class GameBizIcon : ObservableObject, IEquatable<GameBizIcon>
 
     private static string GameBizToServerIcon(GameBiz gameBiz)
     {
-        if (HypergryphGameRegistry.IsKnown(gameBiz))
-        {
-            return "ms-appx:///Assets/Image/Transparent.png";
-        }
+        bool isHypergryph = HypergryphGameRegistry.IsKnown(gameBiz);
         return gameBiz.Server switch
         {
-            "cn" => "ms-appx:///Assets/Image/gameicon_hyperion.png",
-            "global" => "ms-appx:///Assets/Image/gameicon_hoyolab.png",
+            "cn" => isHypergryph ? "ms-appx:///Assets/Image/gameicon_skland.png"
+                                 : "ms-appx:///Assets/Image/gameicon_hyperion.png",
+            "global" => isHypergryph ? "ms-appx:///Assets/Image/Transparent.png"
+                                     : "ms-appx:///Assets/Image/gameicon_hoyolab.png",
             "bilibili" => "ms-appx:///Assets/Image/gameicon_bilibili.png",
             _ => "ms-appx:///Assets/Image/Transparent.png",
         };

@@ -137,9 +137,6 @@ public sealed class GryphlineOfficialVideoContent
     [JsonPropertyName("title")]
     public string? Title { get; set; }
 
-    [JsonPropertyName("video")]
-    public string? Video { get; set; }
-
     [JsonPropertyName("cover")]
     public GryphlineOfficialVideoAsset? Cover { get; set; }
 

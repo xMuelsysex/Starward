@@ -16,7 +16,11 @@ public class GameBizDisplay
 
     private const string ArknightsThumbnail = "ms-appx:///Assets/Image/thumbnail_arknights.jpg";
 
+    private const string ArknightsLogo = "ms-appx:///Assets/Image/logo_arknights.png";
+
     private const string EndfieldThumbnail = "ms-appx:///Assets/Image/thumbnail_endfield.jpg";
+
+    private const string EndfieldLogo = "ms-appx:///Assets/Image/logo_endfield.png";
 
     private const string ArknightsIcon = "ms-appx:///Assets/Image/icon_arknights.jpg";
 
@@ -32,7 +36,7 @@ public class GameBizDisplay
     public string ThumbnailUrl => GameInfo?.Display?.Thumbnail?.Url ?? GameBizToThumbnail(GameBiz);
 
 
-    public string LogoUrl => GameInfo?.Display?.Logo?.Url ?? PlaceholderImage;
+    public string LogoUrl => GameInfo?.Display?.Logo?.Url ?? GameBizToLogo(GameBiz);
 
 
     public string IconUrl => GameInfo?.Display?.Icon?.Url ?? GameBizToIcon(GameBiz);
@@ -41,7 +45,7 @@ public class GameBizDisplay
     public string GameName => GameInfo?.Display?.Name ?? GameBiz.ToGameName();
 
 
-    public bool ShowNameFallback => string.IsNullOrWhiteSpace(GameInfo?.Display?.Logo?.Url);
+    public bool ShowNameFallback => string.IsNullOrWhiteSpace(LogoUrl) || LogoUrl == PlaceholderImage;
 
 
     public List<GameBizIcon> Servers { get; set; } = new();
@@ -53,6 +57,17 @@ public class GameBizDisplay
         {
             GameBiz.arknights => ArknightsThumbnail,
             GameBiz.endfield when HypergryphGameRegistry.IsKnown(gameBiz) => EndfieldThumbnail,
+            _ => PlaceholderImage,
+        };
+    }
+
+
+    private static string GameBizToLogo(GameBiz gameBiz)
+    {
+        return gameBiz.Game switch
+        {
+            GameBiz.arknights => ArknightsLogo,
+            GameBiz.endfield when HypergryphGameRegistry.IsKnown(gameBiz) => EndfieldLogo,
             _ => PlaceholderImage,
         };
     }

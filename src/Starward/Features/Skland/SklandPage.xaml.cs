@@ -31,10 +31,6 @@ public sealed partial class SklandPage : PageBase
 
     private SklandLoginResult? _currentResult;
 
-    private const double EndfieldContentColumnMaxWidth = 100000;
-
-    private const double DefaultContentColumnMaxWidth = 100000;
-
     private const string EndfieldModuleOverview = "Overview";
 
     private const string EndfieldModuleCharacters = "Characters";
@@ -77,8 +73,6 @@ public sealed partial class SklandPage : PageBase
         DisplayedEndfieldMonumentRecords = [];
         EndfieldMonumentCategories = [];
         EndfieldShipRecords = [];
-        EndfieldShipMainRecords = [];
-        EndfieldShipSubRecords = [];
         FilteredCharacters = [];
     }
 
@@ -121,8 +115,6 @@ public sealed partial class SklandPage : PageBase
         DisplayedEndfieldMonumentRecords.Clear();
         EndfieldMonumentCategories.Clear();
         EndfieldShipRecords.Clear();
-        EndfieldShipMainRecords.Clear();
-        EndfieldShipSubRecords.Clear();
     }
 
 
@@ -130,23 +122,13 @@ public sealed partial class SklandPage : PageBase
 
     public Visibility IsContentVisible { get; set => SetProperty(ref field, value); } = Visibility.Visible;
 
-    public Visibility IsLoginPanelVisible { get; set => SetProperty(ref field, value); } = Visibility.Visible;
-
     public Visibility IsDataSectionVisible { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
 
     public bool IsDataLoaded { get; set => SetProperty(ref field, value); }
 
-    public Style SectionCardStyle { get; set => SetProperty(ref field, value); } = null!;
+    public bool IsEndfieldMode { get; set => SetProperty(ref field, value); }
 
-    public double ContentColumnMaxWidth { get; set => SetProperty(ref field, value); } = DefaultContentColumnMaxWidth;
-
-    public Visibility EndfieldDecorVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
-
-    public Visibility EndfieldMasterVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
-
-    public Visibility DefaultOverviewVisibility { get; set => SetProperty(ref field, value); } = Visibility.Visible;
-
-    public Visibility EndfieldOverviewVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+    public Visibility OverviewVisibility { get; set => SetProperty(ref field, value); } = Visibility.Visible;
 
     public Visibility CollectionSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
 
@@ -168,9 +150,7 @@ public sealed partial class SklandPage : PageBase
 
     public Visibility EndfieldShipSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
 
-    public Visibility DefaultCharacterSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Visible;
-
-    public Visibility EndfieldCharacterSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
+    public Visibility CharacterSectionVisibility { get; set => SetProperty(ref field, value); } = Visibility.Collapsed;
 
     public Visibility CharacterGridVisibility { get; set => SetProperty(ref field, value); } = Visibility.Visible;
 
@@ -184,23 +164,21 @@ public sealed partial class SklandPage : PageBase
 
     public string OverviewLevel { get; set => SetProperty(ref field, value); } = "";
 
-    public string OverviewLevelNumber { get; set => SetProperty(ref field, value); } = "-";
-
     public string RegisterDateText { get; set => SetProperty(ref field, value); } = "-";
 
     public string RegisterDateLabel { get; set => SetProperty(ref field, value); } = "入职日";
 
     public string OverviewSubtitle { get; set => SetProperty(ref field, value); } = "使用森空岛 App 扫码登录，凭据仅在本次页面会话中使用。";
 
-    public string CollectionSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 我的收藏进度";
+    public string CollectionSectionTitle { get; set => SetProperty(ref field, value); } = "我的收藏进度";
 
-    public string RealtimeSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 实时数据";
+    public string RealtimeSectionTitle { get; set => SetProperty(ref field, value); } = "实时数据";
 
-    public string BuildingSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 基建数据";
+    public string BuildingSectionTitle { get; set => SetProperty(ref field, value); } = "基建数据";
 
-    public string GameDataSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 游戏数据";
+    public string GameDataSectionTitle { get; set => SetProperty(ref field, value); } = "游戏数据";
 
-    public string CharacterSectionTitle { get; set => SetProperty(ref field, value); } = "▪ 我的干员";
+    public string CharacterSectionTitle { get; set => SetProperty(ref field, value); } = "我的干员";
 
     public string SearchPlaceholder { get; set => SetProperty(ref field, value); } = "搜索干员";
 
@@ -218,11 +196,7 @@ public sealed partial class SklandPage : PageBase
 
     public double EndfieldStaminaProgressMaximum { get; set => SetProperty(ref field, value); } = 1;
 
-    public string EndfieldStaminaProgressMeterText { get; set => SetProperty(ref field, value); } = "[□□□□□□□□□□] --";
-
     public string EndfieldGloryRoadTotalText { get; set => SetProperty(ref field, value); } = "-";
-
-    public string EndfieldGloryRoadSubtitleText { get; set => SetProperty(ref field, value); } = "展示奖章";
 
     public ObservableCollection<string> OverviewItems { get; set => SetProperty(ref field, value); }
 
@@ -252,10 +226,6 @@ public sealed partial class SklandPage : PageBase
 
     public ObservableCollection<SklandGameDataRecord> EndfieldShipRecords { get; set => SetProperty(ref field, value); }
 
-    public ObservableCollection<SklandGameDataRecord> EndfieldShipMainRecords { get; set => SetProperty(ref field, value); }
-
-    public ObservableCollection<SklandGameDataRecord> EndfieldShipSubRecords { get; set => SetProperty(ref field, value); }
-
     public ObservableCollection<SklandCharacterView> FilteredCharacters { get; set => SetProperty(ref field, value); }
 
     public ObservableCollection<string> ProfessionOptions { get; }
@@ -280,28 +250,17 @@ public sealed partial class SklandPage : PageBase
     public partial string? SearchText { get; set; }
     partial void OnSearchTextChanged(string? value) => ApplyFilters();
 
-    public string SelectedEndfieldMonumentCategory { get; set => SetProperty(ref field, value); } = "全部";
-
-
-    [RelayCommand]
-    private void SelectEndfieldMonumentCategory(string? category)
+    public string SelectedEndfieldMonumentCategory
     {
-        if (string.IsNullOrWhiteSpace(category))
+        get;
+        set
         {
-            return;
+            if (SetProperty(ref field, value))
+            {
+                RefreshDisplayedEndfieldMonumentRecords();
+            }
         }
-        SelectedEndfieldMonumentCategory = category;
-        RefreshDisplayedEndfieldMonumentRecords();
-    }
-
-
-    private void Button_EndfieldMonumentCategory_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: string category })
-        {
-            SelectEndfieldMonumentCategory(category);
-        }
-    }
+    } = "全部";
 
 
     [RelayCommand]
@@ -316,7 +275,6 @@ public sealed partial class SklandPage : PageBase
         _loginCts = new CancellationTokenSource();
         try
         {
-            IsLoginPanelVisible = Visibility.Collapsed;
             OverviewName = "等待登录";
             OverviewLevel = "";
             OverviewSubtitle = "正在生成森空岛扫码登录二维码...";
@@ -371,19 +329,39 @@ public sealed partial class SklandPage : PageBase
     private void ApplyVisualFoundation()
     {
         bool isEndfield = IsEndfieldSkland(CurrentGameBiz);
-        SectionCardStyle = (Style)Resources[isEndfield ? "EndfieldSectionCardStyle" : "SklandSectionCardStyle"];
-        ContentColumnMaxWidth = isEndfield ? EndfieldContentColumnMaxWidth : DefaultContentColumnMaxWidth;
-        EndfieldDecorVisibility = isEndfield ? Visibility.Visible : Visibility.Collapsed;
-        EndfieldMasterVisibility = isEndfield ? Visibility.Visible : Visibility.Collapsed;
+        IsEndfieldMode = isEndfield;
         if (!isEndfield)
         {
             SelectedEndfieldModule = EndfieldModuleOverview;
         }
+        UpdateSelectedModule();
         ApplySectionVisibility();
     }
 
 
-    [RelayCommand]
+    private void NavigationView_Skland_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer?.Tag is string module)
+        {
+            SelectEndfieldModule(module);
+        }
+    }
+
+
+    private void UpdateSelectedModule()
+    {
+        NavigationView_Skland.SelectedItem = NavigationView_Skland.MenuItems
+            .OfType<NavigationViewItem>()
+            .First(x => x.Tag is string module && module == SelectedEndfieldModule);
+    }
+
+
+    private string LoginActionText(bool isDataLoaded) => isDataLoaded ? "重新登录" : "扫码登录";
+
+
+    private static string SectionTitle(string title) => title.Trim('▪', '[', ']', ' ');
+
+
     private void SelectEndfieldModule(string? module)
     {
         if (!IsEndfieldSkland(CurrentGameBiz) || string.IsNullOrWhiteSpace(module))
@@ -391,6 +369,7 @@ public sealed partial class SklandPage : PageBase
             return;
         }
         SelectedEndfieldModule = module;
+        UpdateSelectedModule();
         RefreshEndfieldModuleRecords();
         ApplySectionVisibility();
     }
@@ -401,9 +380,8 @@ public sealed partial class SklandPage : PageBase
         bool isEndfield = IsEndfieldSkland(CurrentGameBiz);
         bool hasData = IsDataSectionVisible == Visibility.Visible;
 
-        DefaultOverviewVisibility = isEndfield ? Visibility.Collapsed : Visibility.Visible;
-        EndfieldOverviewVisibility = isEndfield && SelectedEndfieldModule == EndfieldModuleOverview ? Visibility.Visible : Visibility.Collapsed;
-        CollectionSectionVisibility = isEndfield ? Visibility.Collapsed : IsDataSectionVisible;
+        OverviewVisibility = ToVisibility(!isEndfield || SelectedEndfieldModule == EndfieldModuleOverview);
+        CollectionSectionVisibility = ToVisibility(hasData && (!isEndfield || SelectedEndfieldModule == EndfieldModuleOverview));
         DefaultRealtimeSectionVisibility = isEndfield ? Visibility.Collapsed : IsDataSectionVisible;
         EndfieldRealtimeSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleRealtime) : Visibility.Collapsed;
         DefaultBuildingSectionVisibility = isEndfield ? Visibility.Collapsed : IsDataSectionVisible;
@@ -413,8 +391,7 @@ public sealed partial class SklandPage : PageBase
         EndfieldExplorationSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleExploration) : Visibility.Collapsed;
         EndfieldMonumentSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleMonument) : Visibility.Collapsed;
         EndfieldShipSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleShip) : Visibility.Collapsed;
-        DefaultCharacterSectionVisibility = isEndfield ? Visibility.Collapsed : Visibility.Visible;
-        EndfieldCharacterSectionVisibility = isEndfield ? ToVisibility(hasData && SelectedEndfieldModule == EndfieldModuleCharacters) : Visibility.Collapsed;
+        CharacterSectionVisibility = ToVisibility(hasData && (!isEndfield || SelectedEndfieldModule == EndfieldModuleCharacters));
     }
 
 
@@ -449,12 +426,9 @@ public sealed partial class SklandPage : PageBase
         ReplaceItems(EndfieldExplorationRecords, GetEndfieldGameDataRecords("地区探索"));
         ReplaceItems(EndfieldMonumentRecords, GetEndfieldGameDataRecords("影拓丰碑"));
         ReplaceItems(EndfieldShipRecords, GetEndfieldGameDataRecords("帝江号"));
-        ReplaceItems(EndfieldShipMainRecords, EndfieldShipRecords.Take(1));
-        ReplaceItems(EndfieldShipSubRecords, EndfieldShipRecords.Skip(1));
         RefreshEndfieldMonumentCategories();
         EndfieldGloryRoadTotalText = CollectionStats.FirstOrDefault(x => string.Equals(x.Title, "光荣之路", StringComparison.CurrentCulture))?.Value
             ?? EndfieldGloryRoadRecords.Count.ToString();
-        EndfieldGloryRoadSubtitleText = $"展示奖章 {EndfieldGloryRoadRecords.Count}";
     }
 
 
@@ -506,7 +480,6 @@ public sealed partial class SklandPage : PageBase
             EndfieldStaminaStateText = "未知";
             EndfieldStaminaProgressValue = 0;
             EndfieldStaminaProgressMaximum = 1;
-            EndfieldStaminaProgressMeterText = "[□□□□□□□□□□] --";
             return;
         }
 
@@ -515,22 +488,9 @@ public sealed partial class SklandPage : PageBase
         EndfieldStaminaValue = string.IsNullOrWhiteSpace(stamina.Value) ? "-" : stamina.Value;
         EndfieldStaminaSubtitle = string.IsNullOrWhiteSpace(stamina.Subtitle) ? "恢复状态未知" : stamina.Subtitle!;
         EndfieldStaminaStateText = CreateStaminaStateText(stamina.Value);
-        EndfieldStaminaProgressValue = stamina.ProgressValue;
         EndfieldStaminaProgressMaximum = stamina.ProgressMaximum;
-        EndfieldStaminaProgressMeterText = CreateProgressMeterText(stamina.ProgressValue, stamina.ProgressMaximum);
+        EndfieldStaminaProgressValue = stamina.ProgressValue;
         ReplaceItems(EndfieldRealtimeStatusStats, RealtimeStats.Where(x => !ReferenceEquals(x, stamina)));
-    }
-
-
-    private static string CreateProgressMeterText(double value, double maximum)
-    {
-        if (maximum <= 0)
-        {
-            return "[□□□□□□□□□□] --";
-        }
-        double ratio = Math.Clamp(value / maximum, 0, 1);
-        int filled = Math.Clamp((int)Math.Round(ratio * 10, MidpointRounding.AwayFromZero), 0, 10);
-        return $"[{new string('■', filled)}{new string('□', 10 - filled)}] {ratio * 100:0}%";
     }
 
 
@@ -639,20 +599,18 @@ public sealed partial class SklandPage : PageBase
     {
         _currentResult = result;
         IsDataLoaded = true;
-        IsLoginPanelVisible = Visibility.Collapsed;
         IsDataSectionVisible = Visibility.Visible;
         OverviewName = result.Overview.Name;
         OverviewLevel = result.Overview.Level > 0 ? $"Lv.{result.Overview.Level}" : "";
-        OverviewLevelNumber = result.Overview.Level > 0 ? result.Overview.Level.ToString() : "-";
         RegisterDateLabel = result.RegisterDateLabel;
         RegisterDateText = result.RegisterDateText;
         OverviewSubtitle = $"{(result.IsEndfield ? "角色" : "UID")} {RedactUid(result.Overview.Uid)} · 最后更新 {result.Overview.UpdatedAt:HH:mm}";
-        CollectionSectionTitle = result.CollectionSectionTitle;
-        RealtimeSectionTitle = result.RealtimeSectionTitle;
-        BuildingSectionTitle = result.BuildingSectionTitle;
-        GameDataSectionTitle = result.GameDataSectionTitle;
-        CharacterSectionTitle = result.CharacterSectionTitle;
-        SearchPlaceholder = result.SearchPlaceholder;
+        CollectionSectionTitle = SectionTitle(result.CollectionSectionTitle);
+        RealtimeSectionTitle = SectionTitle(result.RealtimeSectionTitle);
+        BuildingSectionTitle = SectionTitle(result.BuildingSectionTitle);
+        GameDataSectionTitle = SectionTitle(result.GameDataSectionTitle);
+        CharacterSectionTitle = result.IsEndfield ? "协议者" : "我的干员";
+        SearchPlaceholder = result.IsEndfield ? "搜索协议者" : result.SearchPlaceholder;
         RealtimeUpdatedText = $"更新时间 {result.Overview.UpdatedAt:HH:mm}";
         ReplaceItems(OverviewItems, result.OverviewItems);
         UpdateFilterOptions(result);
@@ -685,23 +643,22 @@ public sealed partial class SklandPage : PageBase
     private void ResetToLoginState(string? message = null)
     {
         IsDataLoaded = false;
-        IsLoginPanelVisible = Visibility.Visible;
         IsDataSectionVisible = Visibility.Collapsed;
         OverviewName = "未登录";
         OverviewLevel = "";
-        OverviewLevelNumber = "-";
         RegisterDateText = "-";
         RegisterDateLabel = "入职日";
         bool isEndfield = IsEndfieldSkland(CurrentGameBiz);
-        CollectionSectionTitle = isEndfield ? "[账号收藏]" : "▪ 我的收藏进度";
-        RealtimeSectionTitle = isEndfield ? "[实时数据]" : "▪ 实时数据";
-        BuildingSectionTitle = isEndfield ? "[地区建设]" : "▪ 基建数据";
-        GameDataSectionTitle = isEndfield ? "[终末地森空岛]" : "▪ 游戏数据";
-        CharacterSectionTitle = isEndfield ? "[干员]" : "▪ 我的干员";
-        SearchPlaceholder = isEndfield ? "搜索干员" : "搜索干员";
+        CollectionSectionTitle = isEndfield ? "账号收藏" : "我的收藏进度";
+        RealtimeSectionTitle = "实时数据";
+        BuildingSectionTitle = isEndfield ? "地区建设" : "基建数据";
+        GameDataSectionTitle = isEndfield ? "终末地森空岛" : "游戏数据";
+        CharacterSectionTitle = isEndfield ? "协议者" : "我的干员";
+        SearchPlaceholder = isEndfield ? "搜索协议者" : "搜索干员";
         if (isEndfield)
         {
             SelectedEndfieldModule = EndfieldModuleOverview;
+            UpdateSelectedModule();
         }
         OverviewSubtitle = message ?? "使用森空岛 App 扫码登录，凭据仅在本次页面会话中使用。";
         RealtimeUpdatedText = "等待同步";
@@ -711,9 +668,7 @@ public sealed partial class SklandPage : PageBase
         EndfieldStaminaStateText = "未知";
         EndfieldStaminaProgressValue = 0;
         EndfieldStaminaProgressMaximum = 1;
-        EndfieldStaminaProgressMeterText = "[□□□□□□□□□□] --";
         EndfieldGloryRoadTotalText = "-";
-        EndfieldGloryRoadSubtitleText = "展示奖章";
         OverviewItems.Clear();
         CollectionStats.Clear();
         RealtimeStats.Clear();
@@ -728,8 +683,6 @@ public sealed partial class SklandPage : PageBase
         DisplayedEndfieldMonumentRecords.Clear();
         EndfieldMonumentCategories.Clear();
         EndfieldShipRecords.Clear();
-        EndfieldShipMainRecords.Clear();
-        EndfieldShipSubRecords.Clear();
         FilteredCharacters.Clear();
         FilteredCharacterCountText = "0";
         CharacterGridVisibility = Visibility.Collapsed;
@@ -815,9 +768,8 @@ public sealed partial class SklandPage : PageBase
             FilteredCharacters.Add(item);
         }
         FilteredCharacterCountText = FilteredCharacters.Count.ToString();
-        bool isEndfield = _currentResult.IsEndfield;
-        CharacterGridVisibility = ToVisibility(!isEndfield || FilteredCharacters.Count > 0);
-        CharacterEmptyVisibility = ToVisibility(isEndfield && FilteredCharacters.Count == 0);
+        CharacterGridVisibility = ToVisibility(FilteredCharacters.Count > 0);
+        CharacterEmptyVisibility = ToVisibility(FilteredCharacters.Count == 0);
     }
 
 
