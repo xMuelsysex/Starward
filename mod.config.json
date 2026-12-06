@@ -1,0 +1,21 @@
+{
+  "LauncherExecutable": "XXMI Launcher.exe",
+  "LauncherConfigFile": "XXMI Launcher Config.json",
+  "LaunchArguments": [ "--nogui", "--xxmi", "{importer}" ],
+  "OfficialDownloadUrl": "https://github.com/SpectrumQT/XXMI-Launcher/releases",
+  "ModsDirectory": "Mods",
+  "ImportStagingDirectory": "Starward-Imports",
+  "DisabledPrefix": "DISABLED_",
+  "ExcludedPrefix": "DISABLED",
+  "ExcludedIniFiles": [ "desktop.ini" ],
+  "RequiredLauncherFiles": [ "Resources/Packages/XXMI/3dmloader.dll" ],
+  "RequiredImporterFiles": [ "d3dx.ini", "d3d11.dll", "d3dcompiler_47.dll" ],
+  "ArchiveExtensions": [ ".zip", ".7z" ],
+  "Games": [
+    { "Game": "hk4e", "Importer": "GIMI", "Servers": [ "cn", "global" ], "Note": "原神正式 Windows 客户端；实际 Mod 效果与账号风险待独立验证。" },
+    { "Game": "hkrpg", "Importer": "SRMI", "Servers": [ "cn", "global" ], "Note": "星穹铁道正式 Windows 客户端；上游包标记为开发中。" },
+    { "Game": "nap", "Importer": "ZZMI", "Servers": [ "cn", "global" ], "Note": "绝区零正式 Windows 客户端；测试服单独适配。" },
+    { "Game": "bh3", "Importer": "HIMI", "Servers": [ "cn", "global" ], "Note": "崩坏 3 正式 Windows 客户端；各区域版本兼容分别确认。" },
+    { "Game": "endfield", "Importer": "EFMI", "Servers": [ "cn", "global" ], "Note": "终末地使用上游 EFMI 的 DX11 流程；图形参数由独立 XXMI 环境配置。" }
+  ]
+}

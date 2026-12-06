@@ -1,0 +1,68 @@
+using Starward.Core;
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Starward.Features.Mods;
+
+public sealed class ModSettings
+{
+    private static readonly Lazy<ModSettings> _current = new(() =>
+    {
+        var settings = JsonSerializer.Deserialize(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "mod.config.json")), ModJsonContext.Default.ModSettings)
+            ?? throw new InvalidDataException("Mod 参数文件为空。");
+        settings.Validate();
+        return settings;
+    });
+
+    public static ModSettings Current => _current.Value;
+    public required string LauncherExecutable { get; set; }
+    public required string LauncherConfigFile { get; set; }
+    public required string[] LaunchArguments { get; set; }
+    public required string OfficialDownloadUrl { get; set; }
+    public required string ModsDirectory { get; set; }
+    public required string ImportStagingDirectory { get; set; }
+    public required string DisabledPrefix { get; set; }
+    public required string ExcludedPrefix { get; set; }
+    public required string[] ExcludedIniFiles { get; set; }
+    public required string[] RequiredLauncherFiles { get; set; }
+    public required string[] RequiredImporterFiles { get; set; }
+    public required string[] ArchiveExtensions { get; set; }
+    public required ModGameAdapter[] Games { get; set; }
+
+    public void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(ExcludedPrefix) || string.IsNullOrWhiteSpace(DisabledPrefix)
+            || !DisabledPrefix.StartsWith(ExcludedPrefix, StringComparison.Ordinal))
+            throw new InvalidDataException("Mod 停用前缀需符合 importer 的排除规则。");
+    }
+
+    public ModGameAdapter GetAdapter(GameBiz biz) => Games.SingleOrDefault(game => game.Game == biz.Game && game.Servers.Contains(biz.Server))
+        ?? throw new NotSupportedException($"当前 Mod 模块尚未适配 {biz.Value}。");
+}
+
+public sealed record ModGameAdapter(string Game, string Importer, string[] Servers, string Note);
+
+public sealed record ModInstallation(string GameBiz, string InstallPath);
+
+public sealed class ModProfile
+{
+    public required ModInstallation Installation { get; set; }
+    public ModEnvironment? Environment { get; set; }
+    public ModPreset[] Presets { get; set; } = [];
+}
+
+public sealed record ModEnvironment(string LauncherPath, string ImporterPath, string ModsPath);
+
+public sealed record ModPreset(string Name, string[] EnabledMods);
+
+public sealed record ModEntry(string Id, string Name, string FullPath, bool Enabled, bool CanToggle, string Detail)
+{
+    public string DisplayName => $"{(Enabled ? "已启用" : "已停用")} · {Name}";
+}
+
+[JsonSerializable(typeof(ModSettings))]
+[JsonSerializable(typeof(ModProfile))]
+internal partial class ModJsonContext : JsonSerializerContext { }
