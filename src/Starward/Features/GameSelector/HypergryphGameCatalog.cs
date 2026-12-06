@@ -42,6 +42,7 @@ internal static class HypergryphGameCatalog
         string icon = isEndfield ? "ms-appx:///Assets/Image/icon_endfield.jpg" : "ms-appx:///Assets/Image/icon_arknights.jpg";
         string background = isEndfield ? "ms-appx:///Assets/Image/bg_endfield.jpg" : "ms-appx:///Assets/Image/bg_arknights.png";
         string thumbnail = isEndfield ? "ms-appx:///Assets/Image/thumbnail_endfield.jpg" : "ms-appx:///Assets/Image/thumbnail_arknights.jpg";
+        string logo = isEndfield ? "ms-appx:///Assets/Image/logo_endfield.png" : "ms-appx:///Assets/Image/logo_arknights.png";
         string gameName = gameBiz.ToGameName();
         string serverName = gameBiz.ToGameServerName();
         string displayName = string.IsNullOrWhiteSpace(serverName) ? gameName : $"{gameName} ({serverName})";
@@ -60,7 +61,7 @@ internal static class HypergryphGameCatalog
                 Icon = new GameImage { Url = icon },
                 Background = new GameImage { Url = background },
                 Thumbnail = new GameImage { Url = thumbnail },
-                Logo = new GameImage { Url = icon },
+                Logo = new GameImage { Url = logo },
                 Shortcut = new GameImage { Url = icon },
                 WpfIcon = new GameImage { Url = icon },
             },

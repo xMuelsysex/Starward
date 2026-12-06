@@ -1,0 +1,2 @@
+{"file": ".pi/project/spec/backend/type-safety.md", "reason": "Regression checks for GameId/LauncherId boundaries"}
+{"file": ".pi/project/spec/backend/hypergryph-launcher-content.md", "reason": "Regression checks for feed and announcement-window boundaries"}

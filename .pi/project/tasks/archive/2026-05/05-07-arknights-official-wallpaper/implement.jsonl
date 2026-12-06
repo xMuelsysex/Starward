@@ -1,0 +1,5 @@
+{"file": ".pi/project/spec/shared/index.md", "reason": "Repository-wide validation rules for asset-only changes."}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI/resource guidance for launcher visual assets."}
+{"file": ".pi/project/spec/frontend/css-design.md", "reason": "Visual resource and styling guidance for wallpaper parity."}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "UI quality checks for launcher background and thumbnail behavior."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-launcher-assets-api.md", "reason": "Official asset source and provenance for Arknights wallpaper."}

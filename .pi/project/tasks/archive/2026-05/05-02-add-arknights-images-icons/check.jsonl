@@ -1,0 +1,6 @@
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI/XAML review context"}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "UI quality verification"}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "Repository-wide C# quality review"}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Fallback behavior review"}
+{"file": ".pi/project/tasks/05-02-add-arknights-images-icons/research/arknights-assets.md", "reason": "Verify asset sources and filenames against implementation"}
+{"file": ".pi/project/spec/frontend/type-safety.md", "reason": "Review nullable GameId and GameBiz fallback bindings"}

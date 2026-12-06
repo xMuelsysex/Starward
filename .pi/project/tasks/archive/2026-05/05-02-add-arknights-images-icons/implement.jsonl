@@ -1,0 +1,10 @@
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI/XAML feature context for selector and launcher visuals"}
+{"file": ".pi/project/spec/frontend/directory-structure.md", "reason": "Resource and feature file organization"}
+{"file": ".pi/project/spec/frontend/components.md", "reason": "XAML binding and UI component conventions"}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "UI verification expectations"}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "Repository-wide C# quality conventions"}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Fallback behavior for missing/failed background assets"}
+{"file": ".pi/project/spec/guides/pre-implementation-checklist.md", "reason": "Search-before-writing and reuse checklist"}
+{"file": ".pi/project/spec/guides/code-reuse-thinking-guide.md", "reason": "Reuse existing asset and fallback patterns"}
+{"file": ".pi/project/tasks/05-02-add-arknights-images-icons/research/arknights-assets.md", "reason": "Collected Arknights asset source notes"}
+{"file": ".pi/project/spec/frontend/type-safety.md", "reason": "GameBiz-only UI and nullable GameId binding contract"}

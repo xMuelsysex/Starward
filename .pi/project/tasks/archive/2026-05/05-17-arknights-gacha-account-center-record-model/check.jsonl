@@ -1,0 +1,4 @@
+{"file":".pi/project/tasks/05-17-arknights-gacha-account-center-record-model/prd.md","reason":"Verify delivered behavior matches requirements and acceptance criteria"}
+{"file":".pi/project/tasks/05-17-arknights-gacha-account-center-record-model/design.md","reason":"Check implementation against confirmed source-of-truth, uniqueness, classifier, cache, import/export rules"}
+{"file":".pi/project/tasks/05-17-arknights-gacha-account-center-record-model/implement.md","reason":"Ensure validation, migration safety, and documentation tasks were completed"}
+{"file":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Confirm token safety, Account Center paging, and security boundaries remain intact after refactor"}

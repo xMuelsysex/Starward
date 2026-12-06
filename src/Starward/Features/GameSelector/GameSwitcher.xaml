@@ -67,6 +67,11 @@
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Bottom"
                                         Source="{x:Bind LauncherIcon}" />
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                Background="#B0000000" CornerRadius="3" Padding="2,0"
+                                Visibility="{x:Bind ShowServerTextBadge}">
+                            <TextBlock Text="{x:Bind ServerTextBadge}" FontSize="10" Foreground="White" />
+                        </Border>
                         <Border Background="#60000000" Opacity="{x:Bind MaskOpacity}">
                             <Border.OpacityTransition>
                                 <ScalarTransition />

@@ -14,6 +14,8 @@ Starward is an open-source third-party launcher developed to address the shortco
 
 More features are left for you to explore...
 
+This fork also provides [native HoYoShade management](./docs/HoYoShade.md): initialization, HoYoShade/OpenHoYoShade downloads and local imports, effects/addons, presets, ReShade DLLs, launch combinations, photography plugins, diagnostics, application-scoped networking and backups. Third-party runtimes retain their own licenses; integrated launches require confirmation of process, file and permission side effects. Source integration and Debug compilation are complete; runtime compatibility remains unverified.
+
 
 ## Install
 
@@ -48,6 +50,8 @@ Starward uses [Crowdin](https://crowdin.com/project/starward) for in-app text lo
 
 
 ## Development
+
+[Project structure and engineering notes](./docs/PROJECT-STRUCTURE.md)
 
 To compile the project locally, you need to install Visual Studio 2022 and select the following workloads:
 

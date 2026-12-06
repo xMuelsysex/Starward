@@ -1,0 +1,16 @@
+{"file": ".pi/project/spec/backend/index.md", "reason": "Backend/service/database review entry point for Arknights gacha sync."}
+{"file": ".pi/project/spec/backend/database.md", "reason": "Check SQLite/Dapper schema, reads, writes, and migration behavior."}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Check user-visible failure behavior for credentials, API calls, and persistence."}
+{"file": ".pi/project/spec/backend/logging.md", "reason": "Check logs do not expose account token or role token."}
+{"file": ".pi/project/spec/backend/type-safety.md", "reason": "Check GameBiz-only and nullable identity handling for Arknights."}
+{"file": ".pi/project/spec/backend/quality.md", "reason": "Check appropriate .NET build/test validation."}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI/XAML review entry point for gacha page and credential window."}
+{"file": ".pi/project/spec/frontend/components.md", "reason": "Check page/window lifecycle and cleanup behavior."}
+{"file": ".pi/project/spec/frontend/state-management.md", "reason": "Check page state, commands, and service ownership."}
+{"file": ".pi/project/spec/frontend/type-safety.md", "reason": "Check nullable GameId and GameBiz-only UI contracts."}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "Check XAML build and UI verification expectations."}
+{"file": ".pi/project/spec/guides/cross-layer-thinking-guide.md", "reason": "Review full data path across UI, service, database, and external APIs."}
+{"file": ".pi/project/spec/guides/pre-implementation-checklist.md", "reason": "Check implementation reused existing patterns and searched affected paths."}
+{"file": ".pi/project/spec/guides/db-schema-change-guide.md", "reason": "Check any schema corrections are complete and migration-safe."}
+{"file": ".pi/project/spec/guides/transaction-consistency-guide.md", "reason": "Check sync writes are transactionally consistent."}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "Shared review rules for Starward C#/.NET code quality."}

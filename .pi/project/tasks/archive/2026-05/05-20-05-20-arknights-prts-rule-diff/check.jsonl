@@ -1,0 +1,4 @@
+{"file":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Check derived classification/statistics changes still follow Arknights storage/export contracts."}
+{"file":".pi/project/spec/backend/quality.md","reason":"Check build/validation expectations."}
+{"file":".pi/project/spec/shared/code-quality.md","reason":"Check C# helper scope, reuse, naming, and fallback style."}
+{"file":".pi/project/tasks/05-20-05-20-arknights-prts-rule-diff/research/prts-starward-diff.md","reason":"Verify implemented behavior matches confirmed differences and user decisions."}

@@ -1,0 +1,6 @@
+{"file": ".pi/project/spec/shared/index.md", "reason": "Validate research artifact and JSONL paths."}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Review risk and fallback notes for future API usage."}
+{"file": ".pi/project/spec/guides/cross-layer-thinking-guide.md", "reason": "Check downstream implications are documented."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-launcher-assets-api.md", "reason": "Validate endpoint research against existing official launcher findings."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-package-endpoint-reverification.md", "reason": "Validate that the endpoint-research subtask is resolved by the current verification artifact."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/legacy-arknights-url-usage.md", "reason": "Check that resolved endpoint guidance does not retain legacy/static Arknights URLs."}

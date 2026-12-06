@@ -1,0 +1,11 @@
+{"file":".pi/project/spec/backend/index.md","reason":"Backend quality checker should verify Arknights service/statistics contracts."}
+{"file":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Check no persistence/export/API contract regression for Arknights gacha."}
+{"file":".pi/project/spec/backend/database.md","reason":"Check no unintended database schema, migration, or persisted model changes."}
+{"file":".pi/project/spec/backend/quality.md","reason":"Backend build/review expectations for service changes."}
+{"file":".pi/project/spec/frontend/index.md","reason":"Frontend quality checker should verify WinUI/XAML task scope."}
+{"file":".pi/project/spec/frontend/components.md","reason":"Check XAML binding/UserControl changes follow existing patterns."}
+{"file":".pi/project/spec/frontend/css-design.md","reason":"Check layout/resources for new status row and separator right text."}
+{"file":".pi/project/spec/frontend/quality.md","reason":"UI quality and verification guidance for GachaStatsCard changes."}
+{"file":".pi/project/spec/shared/code-quality.md","reason":"Repository-wide C# quality and validation expectations."}
+{"file":".pi/project/spec/guides/cross-layer-thinking-guide.md","reason":"Check service-to-UI data flow and compatibility across layers."}
+{"file":".pi/project/spec/guides/semantic-change-checklist.md","reason":"Check changed pity/grouping semantics are applied consistently."}

@@ -1,0 +1,4 @@
+{"file": ".pi/project/spec/shared/index.md", "reason": "Repository-wide validation rules for asset-only changes."}
+{"file": ".pi/project/spec/frontend/css-design.md", "reason": "Verify the wallpaper and thumbnail fit existing visual conventions."}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "Verify UI/resource quality for launcher background changes."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-launcher-assets-api.md", "reason": "Confirm asset provenance and official parity."}

@@ -1,0 +1,8 @@
+{"file": ".pi/project/spec/README.md", "reason": "Root Starward stack and active guidance index"}
+{"file": ".pi/project/spec/shared/index.md", "reason": "Repository-wide C#/.NET guidance for selector and settings identity exposure"}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI selector, page, and resource guidance for exposing Arknights in the UI"}
+{"file": ".pi/project/spec/frontend/components.md", "reason": "WinUI component and lifecycle guidance for selector and launcher settings UI"}
+{"file": ".pi/project/spec/frontend/state-management.md", "reason": "Selector state, page fields, and messenger guidance for game selection flows"}
+{"file": ".pi/project/spec/frontend/css-design.md", "reason": "WinUI styling/resource guidance for icons, labels, and unavailable-action messaging"}
+{"file": ".pi/project/tasks/04-29-04-29-add-arknights-series-game-support/research/implementation-handoff.md", "reason": "Parent-task coordination notes and current selector/launcher coupling constraints"}
+{"file": ".pi/project/tasks/04-29-04-29-arknights-ui-selector/info.md", "reason": "Technical design for identity-safe selector entries and launcher/settings exposure"}

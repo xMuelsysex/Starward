@@ -22,6 +22,10 @@ public class PinnedGameIcon : ObservableObject
 
     public string? LauncherName { get; set => SetProperty(ref field, value); }
 
+    public bool ShowServerTextBadge => GameId.GameBiz.IsHypergryph() && GameId.GameBiz.Server is "global";
+
+    public string ServerTextBadge => ShowServerTextBadge ? "GL" : "";
+
     [JsonIgnore]
     public double MaskOpacity { get; set => SetProperty(ref field, value); } = 1.0;
 
@@ -51,6 +55,15 @@ public class PinnedGameIcon : ObservableObject
     {
         GameIcon = _gameIcons.GetValueOrDefault(gameInfo.GameBiz.Game) ?? gameInfo.Display.Icon.Url;
         GameName = gameInfo.Display.Name;
+        if (gameInfo.GameBiz.IsHypergryph())
+        {
+            LauncherIcon = gameInfo.GameBiz.Server switch
+            {
+                "cn" => "ms-appx:///Assets/Image/gameicon_skland.png",
+                "bilibili" => "ms-appx:///Assets/Image/gameicon_bilibili.png",
+                _ => "ms-appx:///Assets/Image/Transparent.png",
+            };
+        }
     }
 
 

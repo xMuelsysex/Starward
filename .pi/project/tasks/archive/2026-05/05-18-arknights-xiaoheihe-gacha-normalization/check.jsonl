@@ -1,0 +1,13 @@
+{"file":".pi/project/tasks/05-18-arknights-xiaoheihe-gacha-normalization/prd.md","reason":"Verify implementation satisfies all confirmed requirements and acceptance criteria."}
+{"file":".pi/project/tasks/05-18-arknights-xiaoheihe-gacha-normalization/design.md","reason":"Check implementation against source validation, parsing, inference, merge, and privacy cleanup contracts."}
+{"file":".pi/project/tasks/05-18-arknights-xiaoheihe-gacha-normalization/implement.md","reason":"Use planned validation checklist for final review and manual test coverage."}
+{"file":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Ensure Arknights gacha contracts, token safety, and source-of-truth semantics remain correct."}
+{"file":".pi/project/spec/backend/database.md","reason":"Confirm no database schema/unique constraint change and SQLite writes are transaction-safe."}
+{"file":".pi/project/spec/backend/error-handling.md","reason":"Review file-level vs record-level errors, best-effort refresh, and user-facing failure behavior."}
+{"file":".pi/project/spec/backend/logging.md","reason":"Verify no sensitive account/cookie/token values are logged."}
+{"file":".pi/project/spec/shared/code-quality.md","reason":"Review code structure, naming, nullability, and build validation expectations."}
+{"file":".pi/project/spec/shared/timestamp.md","reason":"Check seconds vs milliseconds handling and canonical official time upgrade behavior."}
+{"file":".pi/project/spec/frontend/components.md","reason":"Review WinUI dialog implementation consistency with existing ContentDialog patterns."}
+{"file":".pi/project/spec/frontend/state-management.md","reason":"Review command flow and UI state changes for import source and UID confirmation."}
+{"file":".pi/project/spec/guides/transaction-consistency-guide.md","reason":"Check merge/update/delete sequence for atomicity and unique-key safety."}
+{"file":".pi/project/spec/guides/semantic-change-checklist.md","reason":"Audit changed timestamp/category semantics across import, sync, DB, export, and UI."}

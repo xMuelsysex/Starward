@@ -1,0 +1,17 @@
+{"file": ".pi/project/spec/shared/index.md", "reason": "Repository-wide C#/.NET quality and validation rules for cross-layer work."}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "Core C# quality guidance for provider and service changes."}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI/XAML launcher UI guidance for GameLauncher and install dialogs."}
+{"file": ".pi/project/spec/frontend/components.md", "reason": "Page/control lifecycle and XAML component patterns used by launcher UI."}
+{"file": ".pi/project/spec/frontend/state-management.md", "reason": "Observable state, commands, and messenger patterns used by GameLauncherPage."}
+{"file": ".pi/project/spec/frontend/css-design.md", "reason": "Visual/resource guidance for Arknights wallpaper and thumbnail changes."}
+{"file": ".pi/project/spec/backend/index.md", "reason": "Service, RPC sidecar, logging, and configuration guidance for download support."}
+{"file": ".pi/project/spec/backend/directory-structure.md", "reason": "Where provider/client/service code should live across Starward.Core, Starward, and Starward.RPC."}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Failure and fallback behavior for metadata/download errors."}
+{"file": ".pi/project/spec/backend/logging.md", "reason": "ILogger conventions for new Hypergryph provider and RPC paths."}
+{"file": ".pi/project/spec/backend/type-safety.md", "reason": "Nullability and source-generator realities for C# service/UI changes."}
+{"file": ".pi/project/spec/guides/cross-layer-thinking-guide.md", "reason": "Feature crosses UI, services, RPC, filesystem, and external APIs."}
+{"file": ".pi/project/spec/guides/code-reuse-thinking-guide.md", "reason": "Task explicitly reuses the existing miHoYo/HoYoPlay download framework."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-launcher-assets-api.md", "reason": "Official Hypergryph launcher asset/API research for wallpaper and package metadata."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/starward-download-architecture.md", "reason": "Existing Starward download architecture research and recommended reuse points."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-package-endpoint-reverification.md", "reason": "Current 2026-05-12 verification of the official Hypergryph latest-package endpoint and schema."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/legacy-arknights-url-usage.md", "reason": "Confirms there are no legacy Arknights download URL constants to preserve or migrate."}

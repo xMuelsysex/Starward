@@ -1,0 +1,10 @@
+{"file": ".pi/project/spec/backend/quality.md", "reason": "Backend build/test review guidance"}
+{"file": ".pi/project/spec/backend/index.md", "reason": "Backend/service/database review context"}
+{"file": ".pi/project/spec/shared/index.md", "reason": "Shared quality rules for review"}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "Shared code-quality review checklist"}
+{"file": ".pi/project/spec/backend/database.md", "reason": "Database review guidance for migrations and Dapper queries"}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI/front-end review context"}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "Manual visual verification expectations"}
+{"file": ".pi/project/tasks/05-04-arknights-module-parity/research/windows-build-run-verification.md", "reason": "Windows build and exe launch verification commands"}
+{"file": ".pi/project/tasks/05-04-arknights-module-parity/research/arknights-module-parity-gaps.md", "reason": "Gap analysis acceptance context for review"}
+{"file": ".pi/project/tasks/05-04-arknights-module-parity/research/arknights-gacha-alternative-reading.md", "reason": "Review context for Arknights WebView credential capture behavior"}

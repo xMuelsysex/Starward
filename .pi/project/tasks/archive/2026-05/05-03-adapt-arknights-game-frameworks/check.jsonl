@@ -1,0 +1,15 @@
+{"file": ".pi/project/tasks/05-03-adapt-arknights-game-frameworks/prd.md", "reason": "Acceptance criteria for review"}
+{"file": ".pi/project/tasks/05-03-adapt-arknights-game-frameworks/research/arknights-gacha-settings.md", "reason": "Verify implementation matches researched Arknights capabilities"}
+{"file": ".pi/project/spec/frontend/type-safety.md", "reason": "Review nullable GameId and GameBiz-only paths"}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "UI quality review"}
+{"file": ".pi/project/spec/backend/database.md", "reason": "Database migration/query review"}
+{"file": ".pi/project/spec/backend/environment.md", "reason": "Registry/config behavior review"}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Fallback and user-facing error review"}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "C# quality review"}
+{"file": "src/Starward/Features/GameFeatureConfig.cs", "reason": "Verify Arknights exposes only supported pages"}
+{"file": "src/Starward/Features/GameSetting/GameSettingPage.xaml.cs", "reason": "Verify Arknights settings page null-safe behavior"}
+{"file": "src/Starward/Features/GameSetting/GameSettingService.cs", "reason": "Verify Arknights settings read/write isolation"}
+{"file": "src/Starward/Features/Gacha/GachaLogPage.xaml.cs", "reason": "Verify unsupported sync/import/export behavior"}
+{"file": "src/Starward/Features/Gacha/GachaLogService.cs", "reason": "Verify gacha abstraction compatibility"}
+{"file": "src/Starward/Features/Database/DatabaseService.cs", "reason": "Verify schema migration safety if gacha records are added"}
+{"file": "src/Starward/AppConfig.ServiceProvider.cs", "reason": "Verify DI registration completeness if new services are added"}

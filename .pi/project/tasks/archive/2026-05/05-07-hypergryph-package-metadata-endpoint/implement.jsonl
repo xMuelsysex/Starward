@@ -1,0 +1,8 @@
+{"file": ".pi/project/spec/shared/index.md", "reason": "Repository-wide validation expectations for research-only work."}
+{"file": ".pi/project/spec/backend/index.md", "reason": "Backend/API research context for future service implementation."}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Assess whether API failures can be handled safely."}
+{"file": ".pi/project/spec/backend/logging.md", "reason": "Future implementation should log metadata failures consistently."}
+{"file": ".pi/project/spec/guides/cross-layer-thinking-guide.md", "reason": "Endpoint decision affects API client, RPC package planning, and UI state."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-launcher-assets-api.md", "reason": "Existing official launcher/API research and package metadata clues."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/legacy-arknights-url-usage.md", "reason": "Confirms no legacy URL source conflicts with the resolved endpoint."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-package-endpoint-reverification.md", "reason": "Current 2026-05-12 verification resolving this endpoint-research subtask."}
