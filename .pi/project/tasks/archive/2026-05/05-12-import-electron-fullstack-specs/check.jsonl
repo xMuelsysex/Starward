@@ -1,0 +1,18 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".pi/project/spec/shared/index.md", "reason": "Check repository-wide Starward spec index after documentation import."}
+{"file": ".pi/project/spec/guides/index.md", "reason": "Check guide index and imported thinking-guide rules."}
+{"file": ".pi/project/tasks/05-12-import-electron-fullstack-specs/research/electron-fullstack-spec-selection.md", "reason": "Validate imported/rejected external spec decisions against research."}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/shared/timestamp.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/backend/database.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/backend/environment.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/frontend/css-design.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/guides/pre-implementation-checklist.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/guides/code-reuse-thinking-guide.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/guides/cross-layer-thinking-guide.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/guides/semantic-change-checklist.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/guides/transaction-consistency-guide.md", "reason": "Check adapted Starward spec content and reject obsolete Electron template guidance."}
+{"file": ".pi/project/spec/backend/pagination.md", "reason": "Check additional imported guidance for pagination and thin boundary handlers."}
+{"file": ".pi/project/spec/backend/directory-structure.md", "reason": "Check additional imported guidance for pagination and thin boundary handlers."}
+{"file": ".pi/project/tasks/05-12-import-electron-fullstack-specs/research/electron-fullstack-spec-import-review.md", "reason": "Check additional imported guidance for pagination and thin boundary handlers."}

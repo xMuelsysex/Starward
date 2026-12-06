@@ -1,0 +1,21 @@
+{"type":"task","path":".pi/project/tasks/06-03-skland-arknights-profile/prd.md","reason":"Requirements, scope, accepted login/signature decisions, and MVP boundaries."}
+{"type":"task","path":".pi/project/tasks/06-03-skland-arknights-profile/design.md","reason":"Technical design for Skland API, security boundary, navigation, UI, and failure handling."}
+{"type":"task","path":".pi/project/tasks/06-03-skland-arknights-profile/implement.md","reason":"Ordered implementation checklist, validation commands, manual checks, rollback points."}
+{"type":"spec","path":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Existing Arknights token safety and Account Center credential boundary; mirror no-persistence/no-logging rules."}
+{"type":"spec","path":".pi/project/spec/backend/logging.md","reason":"Do not log credentials, cookies, authorization headers, device secrets, signs, or sensitive URLs."}
+{"type":"spec","path":".pi/project/spec/backend/skland-arknights-profile.md","reason":"Executable Skland scan/OAuth, signed request, profile API, navigation, and sensitive-data contract."}
+{"type":"spec","path":".pi/project/spec/frontend/directory-structure.md","reason":"Feature page and dialog folder placement for WinUI pages."}
+{"type":"spec","path":".pi/project/spec/frontend/components.md","reason":"PageBase lifecycle, code-behind, dialogs, and cleanup conventions."}
+{"type":"spec","path":".pi/project/spec/frontend/state-management.md","reason":"Observable properties, commands, messenger, and GameBiz navigation contract."}
+{"type":"spec","path":".pi/project/spec/frontend/css-design.md","reason":"WinUI/XAML styling resources and layout guidance for the Skland page."}
+{"type":"spec","path":".pi/project/spec/shared/code-quality.md","reason":"C# code quality, logging, error handling, and build verification conventions."}
+{"type":"source","path":"src/Starward/Features/GameFeatureConfig.cs","reason":"SupportedPages gate; add SklandPage only for arknights_cn."}
+{"type":"source","path":"src/Starward/Features/ViewHost/MainView.xaml","reason":"Main NavigationView items; add same-level Skland navigation item."}
+{"type":"source","path":"src/Starward/Features/ViewHost/MainView.xaml.cs","reason":"Navigation visibility and tag-to-page mapping; preserve central feature gate."}
+{"type":"source","path":"src/Starward.ContractTests/Program.cs","reason":"Update Hypergryph supported page and navigation gate contract tests."}
+{"type":"source","path":"src/Starward/AppConfig.ServiceProvider.cs","reason":"Register Skland client/service using existing DI patterns."}
+{"type":"source","path":"src/Starward.Core/Gacha/Arknights/ArknightsGachaClient.cs","reason":"Existing Hypergryph/Arknights HTTP client patterns and error handling style."}
+{"type":"source","path":"src/Starward/Features/Gacha/ArknightsGachaCredentialWindow.xaml.cs","reason":"Existing Arknights credential WebView capture/security pattern for reference, not for persistence reuse."}
+{"type":"external","url":"https://github.com/FrostN0v0/nonebot-plugin-skland/tree/9c38038fc45dac06205c792ff6b9adf6c61864bf","reason":"MIT reference implementation for Skland base URL, player info API, signing, login flow, and ArkCard fields."}
+{"type":"external","url":"https://github.com/gxy12345/arknights-plugin/tree/28e35e0810bbbac8f7c36b1efe67a15972a095a5","reason":"MIT cross-check for player info API, scan/OAuth chain, signed headers, and cultivate endpoints as future candidates."}
+{"type":"tooling","path":".pi/project/tasks/06-03-skland-arknights-profile/skland_probe.py","reason":"Temporary local probe script for API endpoint/header confirmation before implementation; not production code."}

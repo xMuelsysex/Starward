@@ -1,0 +1,30 @@
+{
+  "id": "hypergryph-arknights-download",
+  "name": "hypergryph-arknights-download",
+  "title": "Add Hypergryph launcher wallpaper and Arknights download",
+  "description": "",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "Muelsyse",
+  "assignee": "Muelsyse",
+  "createdAt": "2026-05-07",
+  "completedAt": "2026-05-15",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "05-07-arknights-official-wallpaper",
+    "05-07-arknights-hypergryph-download",
+    "05-07-hypergryph-package-metadata-endpoint"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

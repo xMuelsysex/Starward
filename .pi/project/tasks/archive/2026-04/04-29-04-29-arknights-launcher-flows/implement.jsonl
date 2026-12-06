@@ -1,0 +1,9 @@
+{"file": ".pi/project/spec/README.md", "reason": "Root Starward stack and active guidance index"}
+{"file": ".pi/project/spec/shared/index.md", "reason": "Repository-wide C#/.NET guidance for cross-cutting launcher work"}
+{"file": ".pi/project/spec/backend/index.md", "reason": "Backend/service guidance for launch, settings, logging, and Windows integration"}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "Frontend guidance for launcher page and settings UI changes tied to launch capabilities"}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Fallback and user-facing failure guidance for unsupported install or launch states"}
+{"file": ".pi/project/spec/backend/environment.md", "reason": "Windows path, registry, and local configuration guidance for manual install handling"}
+{"file": ".pi/project/tasks/04-29-04-29-add-arknights-series-game-support/research/implementation-handoff.md", "reason": "Parent-task coordination notes and current codebase constraints for Arknights support"}
+{"file": ".pi/project/tasks/04-29-04-29-arknights-research/research/arknights-pc-notes.md", "reason": "Research notes describing what install and launch facts remain unverified"}
+{"file": ".pi/project/tasks/04-29-04-29-arknights-launcher-flows/info.md", "reason": "Technical design for the manual-path, direct-launch-only Arknights MVP"}

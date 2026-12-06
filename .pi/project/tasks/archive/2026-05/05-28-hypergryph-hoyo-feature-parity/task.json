@@ -1,0 +1,32 @@
+{
+  "id": "hypergryph-hoyo-feature-parity",
+  "name": "hypergryph-hoyo-feature-parity",
+  "title": "鹰角游戏与 HoYo 功能对齐审计",
+  "description": "对比 HoYoPlay 游戏与鹰角游戏当前功能矩阵，识别可对齐能力与 No-Go 边界，沉淀后续 Trellis 子任务。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "Muelsyse",
+  "assignee": "Muelsyse",
+  "createdAt": "2026-05-28",
+  "completedAt": "2026-05-28",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "05-28-hypergryph-dynamic-launcher-visual-assets",
+    "05-28-hypergryph-repair-predownload-research",
+    "05-28-skland-account-feature-research",
+    "05-28-hypergryph-verified-channel-install-parity",
+    "05-28-hypergryph-local-launcher-ux-parity"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

@@ -1,0 +1,16 @@
+{"file":".pi/project/tasks/04-28-clean-legacy-trellis-template-specs/prd.md","reason":"Task requirements and completion criteria"}
+{"file":".pi/project/spec/README.md","reason":"Verify root index no longer presents obsolete guidance as active"}
+{"file":".pi/project/spec/shared/index.md","reason":"Verify shared index links only current Starward guidance or explicit retirements"}
+{"file":".pi/project/spec/frontend/index.md","reason":"Verify frontend index links only WinUI/XAML guidance or explicit retirements"}
+{"file":".pi/project/spec/backend/index.md","reason":"Verify backend index links only Starward C# service guidance"}
+{"file":".pi/project/spec/guides/index.md","reason":"Verify optional guide index handles remaining legacy examples safely"}
+{"file":".pi/project/spec/big-question/index.md","reason":"Verify big-question index handles obsolete topics safely"}
+{"file":".pi/project/spec/shared/typescript.md","reason":"Check for misleading TypeScript template content"}
+{"file":".pi/project/spec/shared/timestamp.md","reason":"Check for misleading Drizzle timestamp content"}
+{"file":".pi/project/spec/shared/pnpm-electron-setup.md","reason":"Check for misleading pnpm/Electron setup content"}
+{"file":".pi/project/spec/frontend/hooks.md","reason":"Check for misleading React hooks content"}
+{"file":".pi/project/spec/frontend/css-design.md","reason":"Check for misleading Tailwind/CSS content"}
+{"file":".pi/project/spec/frontend/electron-browser-api-restrictions.md","reason":"Check for misleading Electron content"}
+{"file":".pi/project/spec/backend/type-safety.md","reason":"Check for misleading TypeScript/Zod content"}
+{"file":".pi/project/spec/backend/environment.md","reason":"Check for misleading environment content"}
+{"file":".pi/project/spec/backend/quality.md","reason":"Check for misleading pnpm/Electron quality commands"}

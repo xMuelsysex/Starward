@@ -425,6 +425,16 @@ AGENTS.md
 .windsurf/
 .codebuddy/
 .factory/
-.pi/
+.pi/*
+!.pi/project/
 .trellis/
 *.backup
+
+# Local runtime data, manual fixtures, and temporary tool output
+/local-data/
+/tmp/
+/.playwright-mcp/
+/.image-gen/
+/NUL
+/docs/knowledge/.obsidian/
+.ace-tool/

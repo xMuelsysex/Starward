@@ -1,0 +1,16 @@
+{"file": ".pi/project/spec/shared/index.md", "reason": "Repository-wide C#/.NET quality and validation rules."}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "C# quality guidance for provider, service, and RPC changes."}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI launcher and install dialog guidance."}
+{"file": ".pi/project/spec/frontend/components.md", "reason": "Page/control lifecycle patterns used by GameLauncherPage and dialogs."}
+{"file": ".pi/project/spec/frontend/state-management.md", "reason": "Observable properties, relay commands, and messenger patterns for install task UI."}
+{"file": ".pi/project/spec/backend/index.md", "reason": "Service/RPC/config/logging guidance for download support."}
+{"file": ".pi/project/spec/backend/directory-structure.md", "reason": "Placement guidance for Core client models, app services, and RPC sidecar code."}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Expected fallback/throw/log patterns for metadata and download failures."}
+{"file": ".pi/project/spec/backend/logging.md", "reason": "ILogger conventions for new provider and task diagnostics."}
+{"file": ".pi/project/spec/backend/type-safety.md", "reason": "Nullability and generated-code guidance for service/UI integrations."}
+{"file": ".pi/project/spec/guides/cross-layer-thinking-guide.md", "reason": "Download support crosses UI, services, RPC, filesystem, and external API boundaries."}
+{"file": ".pi/project/spec/guides/code-reuse-thinking-guide.md", "reason": "Task should reuse existing HoYoPlay/GameInstall patterns without duplicating abstractions unnecessarily."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-launcher-assets-api.md", "reason": "Official Hypergryph API/package metadata research."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/starward-download-architecture.md", "reason": "Existing Starward install/update architecture and recommended extension points."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-package-endpoint-reverification.md", "reason": "Current 2026-05-12 verification of the official Hypergryph latest-package endpoint and schema."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/legacy-arknights-url-usage.md", "reason": "Confirms there are no legacy Arknights download URL constants to preserve or migrate."}

@@ -1,0 +1,23 @@
+{"file": ".pi/project/tasks/05-03-adapt-arknights-game-frameworks/prd.md", "reason": "Requirements and scope for Arknights framework adaptation"}
+{"file": ".pi/project/tasks/05-03-adapt-arknights-game-frameworks/research/arknights-gacha-settings.md", "reason": "Verified Arknights gacha/settings capabilities and constraints"}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI/XAML feature context"}
+{"file": ".pi/project/spec/frontend/components.md", "reason": "Page lifecycle and XAML component guidance"}
+{"file": ".pi/project/spec/frontend/state-management.md", "reason": "Observable state and command patterns"}
+{"file": ".pi/project/spec/frontend/type-safety.md", "reason": "Nullable GameId and GameBiz-only non-HoYoPlay contract"}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "UI verification expectations"}
+{"file": ".pi/project/spec/backend/database.md", "reason": "SQLite/Dapper migration and query conventions for gacha records"}
+{"file": ".pi/project/spec/backend/environment.md", "reason": "Registry/config-file path behavior for game settings"}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Fallback and user-visible error handling"}
+{"file": ".pi/project/spec/backend/logging.md", "reason": "Service logging conventions"}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "Repository-wide C# quality conventions"}
+{"file": "src/Starward/Features/GameFeatureConfig.cs", "reason": "Per-game supported page gating"}
+{"file": "src/Starward/Features/ViewHost/MainView.xaml.cs", "reason": "Navigation and CurrentGameBiz/CurrentGameId routing"}
+{"file": "src/Starward/Features/GameSetting/GameSettingPage.xaml.cs", "reason": "Settings page behavior to adapt for Arknights"}
+{"file": "src/Starward/Features/GameSetting/GameSettingService.cs", "reason": "Registry/config read-write service for game settings"}
+{"file": "src/Starward/Features/Gacha/GachaLogPage.xaml.cs", "reason": "Shared gacha page flow and capability assumptions"}
+{"file": "src/Starward/Features/Gacha/GachaLogService.cs", "reason": "Shared gacha service abstraction"}
+{"file": "src/Starward.Core/Gacha/GachaLogClient.cs", "reason": "Shared gacha client abstraction and cache URL helpers"}
+{"file": "src/Starward/Features/Database/DatabaseService.cs", "reason": "Database migration list and gacha tables"}
+{"file": "src/Starward/AppConfig.ServiceProvider.cs", "reason": "DI registration for new services/clients"}
+{"file": "src/Starward.Core/GameBiz.cs", "reason": "GameBiz identity and registry mapping"}
+{"file": "src/Starward.Core/GameRegistry.cs", "reason": "Windows registry constants"}

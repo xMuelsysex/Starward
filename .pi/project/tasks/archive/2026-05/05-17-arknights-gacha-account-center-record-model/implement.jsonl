@@ -1,0 +1,5 @@
+{"file":".pi/project/tasks/05-17-arknights-gacha-account-center-record-model/prd.md","reason":"Task requirements and acceptance criteria for the Arknights Account Center record-model refactor"}
+{"file":".pi/project/tasks/05-17-arknights-gacha-account-center-record-model/design.md","reason":"Confirmed data model, import/export, pool cache, classifier, and old-table handling decisions"}
+{"file":".pi/project/tasks/05-17-arknights-gacha-account-center-record-model/implement.md","reason":"Implementation checklist, validation, and migration risk notes"}
+{"file":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Existing Account Center sync/token/pagination/security contract to update and preserve"}
+{"file":".pi/project/tasks/05-15-arknights-in-game-gacha-source/research/in-game-source-initial.md","reason":"Research boundary showing Arknights remains Account Center based, not HoYo local authkey based"}

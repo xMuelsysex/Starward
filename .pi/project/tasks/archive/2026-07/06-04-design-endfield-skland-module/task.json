@@ -1,0 +1,28 @@
+{
+  "id": "design-endfield-skland-module",
+  "name": "design-endfield-skland-module",
+  "title": "Design Endfield Skland module",
+  "description": "",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "Muelsyse",
+  "assignee": "Muelsyse",
+  "createdAt": "2026-06-04",
+  "completedAt": "2026-07-16",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "06-06-redesign-endfield-skland-ui-from-references"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

@@ -1,0 +1,59 @@
+# Pagination and Large List Guidance
+
+> Starward reality: list performance depends on C# service queries, SQLite indexes, Dapper mapping, and WinUI display behavior.
+
+## When This Matters
+
+Use this note when adding or changing large user-facing lists, history views, search results, or database-backed collections.
+
+## Guidance
+
+- Prefer indexed queries for large SQLite tables.
+- Avoid loading unbounded result sets into UI state.
+- Use `LIMIT` and stable ordering when querying large tables.
+- Include a deterministic tie-breaker in ordering when timestamps can collide.
+- Keep UI loading and incremental-loading behavior responsive.
+- Verify Dapper models match selected columns.
+
+## Cursor vs Offset
+
+| Approach | Use When | Caveat |
+| --- | --- | --- |
+| Cursor/keyset | Large user-facing lists, infinite load, history feeds | Requires stable ordering key |
+| Offset | Small lists or admin-like page navigation | Degrades for deep pages |
+
+## Cursor Query Pattern
+
+For large lists, prefer stable keyset pagination:
+
+```sql
+SELECT *
+FROM Example
+WHERE (CreatedAt < @CursorCreatedAt)
+   OR (CreatedAt = @CursorCreatedAt AND Id < @CursorId)
+ORDER BY CreatedAt DESC, Id DESC
+LIMIT @LimitPlusOne;
+```
+
+Guidelines:
+
+- Fetch `pageSize + 1` rows to determine whether another page exists.
+- Include a deterministic tie-breaker such as `Id`, `Position`, or another stable unique field.
+- Keep cursor fields in the same unit/format used by the stored data.
+- Add or verify an index that supports the filter and order.
+- For small settings lists or bounded option sets, a simple ordered query is clearer.
+
+## SQLite Query Review
+
+- [ ] Is there an index that supports the filter and ordering?
+- [ ] Is the ordering deterministic?
+- [ ] Is `LIMIT` applied?
+- [ ] If using cursor pagination, is `LIMIT + 1` used to detect `HasMore`?
+- [ ] Are nullable values handled in ordering/filtering?
+- [ ] Does the UI avoid blocking on large loads?
+
+## Related Specs
+
+- `./database.md`
+- `./quality.md`
+- `../frontend/quality.md`

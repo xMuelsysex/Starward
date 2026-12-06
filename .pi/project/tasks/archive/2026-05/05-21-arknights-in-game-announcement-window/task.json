@@ -1,0 +1,30 @@
+{
+  "id": "arknights-in-game-announcement-window",
+  "name": "arknights-in-game-announcement-window",
+  "title": "明日方舟独立游戏公告窗口",
+  "description": "研究并实现 Hypergryph/Arknights 独立公告窗口的官方页面 contract；不得复用 HoYo GameNoticeWindow、HoYo 公告 URL 或 JS 注入语义。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "Muelsyse",
+  "assignee": "Muelsyse",
+  "createdAt": "2026-05-21",
+  "completedAt": "2026-05-26",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "05-20-arknights-hoyo-platform-differences",
+  "relatedFiles": [],
+  "notes": "Grill decisions recorded: contract-first Research Gate C; Go/No-Go research report required before product code; if Go, use Hypergryph-specific service/window only, no HoYo GameNoticeWindow/GameNoticeClient/InGameNoticesWindow reuse, no JS injection/native bridge/token/Cookie/device secret.",
+  "meta": {
+    "grillDecisionsRecordedAt": "2026-05-21",
+    "researchGate": "C",
+    "requiresResearchReport": true
+  }
+}

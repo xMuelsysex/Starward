@@ -1,0 +1,6 @@
+{"file": ".pi/project/spec/shared/index.md", "reason": "Check repository-wide C#/.NET quality expectations for cross-layer identity changes"}
+{"file": ".pi/project/spec/backend/quality.md", "reason": "Validate backend identity changes and nullability-safe service behavior"}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "Validate selector/page identity changes that surface in WinUI flows"}
+{"file": ".pi/project/tasks/04-29-04-29-add-arknights-series-game-support/research/implementation-handoff.md", "reason": "Review parent-task boundaries and current HoYoPlay coupling constraints"}
+{"file": ".pi/project/tasks/04-29-04-29-arknights-backend-game-identity/info.md", "reason": "Check the intended neutral identity design against the implemented changes"}
+{"file": ".pi/project/tasks/04-29-04-29-arknights-research/research/arknights-pc-notes.md", "reason": "Confirm identity behavior stays within the verified research boundary"}

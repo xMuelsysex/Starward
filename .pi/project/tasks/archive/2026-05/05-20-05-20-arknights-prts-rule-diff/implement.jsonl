@@ -1,0 +1,6 @@
+{"file":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Arknights Account Center gacha storage, derived projection, classification, statistics, import/export contracts."}
+{"file":".pi/project/spec/backend/quality.md","reason":"Backend validation expectations for Starward C# service changes."}
+{"file":".pi/project/spec/shared/code-quality.md","reason":"Repository C# style, helper reuse, nullability and fallback conventions."}
+{"file":".pi/project/spec/shared/timestamp.md","reason":"Arknights records use milliseconds while gacha pool metadata uses seconds."}
+{"file":".pi/project/tasks/05-20-05-20-arknights-prts-rule-diff/research/prts-starward-diff.md","reason":"Evidence-backed rule differences and recommended handling for implementation."}
+{"file":".pi/project/tasks/05-20-05-20-arknights-prts-rule-diff/research/gacha-table-scan.md","reason":"Observed gacha_table.json prefix/rule mappings and key pool samples."}

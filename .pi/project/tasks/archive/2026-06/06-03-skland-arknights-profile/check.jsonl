@@ -1,0 +1,19 @@
+{"type":"task","path":".pi/project/tasks/06-03-skland-arknights-profile/prd.md","reason":"Verify implementation remains within MVP requirements and out-of-scope boundaries."}
+{"type":"task","path":".pi/project/tasks/06-03-skland-arknights-profile/design.md","reason":"Check data flow, security boundaries, UI entry, failure handling, and compatibility."}
+{"type":"task","path":".pi/project/tasks/06-03-skland-arknights-profile/implement.md","reason":"Use validation commands, manual checks, and rollback points as review checklist."}
+{"type":"spec","path":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Audit no token/cookie/cred persistence or logging; compare with existing Arknights boundary."}
+{"type":"spec","path":".pi/project/spec/backend/logging.md","reason":"Ensure diagnostics avoid raw credentials, cookies, auth headers, device secrets, signed values."}
+{"type":"spec","path":".pi/project/spec/backend/skland-arknights-profile.md","reason":"Check Skland scan/OAuth, signed request, profile API, navigation, and sensitive-data contract."}
+{"type":"spec","path":".pi/project/spec/frontend/components.md","reason":"Check PageBase lifecycle, cancellation/unload cleanup, and dialog/page patterns."}
+{"type":"spec","path":".pi/project/spec/frontend/state-management.md","reason":"Check GameBiz navigation gate and page state ownership."}
+{"type":"spec","path":".pi/project/spec/frontend/css-design.md","reason":"Review WinUI styling for theme/resource consistency and accessibility basics."}
+{"type":"spec","path":".pi/project/spec/shared/code-quality.md","reason":"C# quality, nullability, error handling, and build validation expectations."}
+{"type":"source","path":"src/Starward/Features/GameFeatureConfig.cs","reason":"Confirm SklandPage is enabled only for arknights_cn."}
+{"type":"source","path":"src/Starward/Features/ViewHost/MainView.xaml","reason":"Confirm Skland nav item is same-level and default gated appropriately."}
+{"type":"source","path":"src/Starward/Features/ViewHost/MainView.xaml.cs","reason":"Confirm central NavigateTo gate still rejects unsupported pages."}
+{"type":"source","path":"src/Starward.ContractTests/Program.cs","reason":"Confirm contract tests cover Skland navigation and Hypergryph capability boundaries."}
+{"type":"check","command":"dotnet build \"src/Starward/Starward.csproj\" -p:Platform=x64 --no-restore","reason":"Quick compile check after implementation."}
+{"type":"check","command":"dotnet run --project \"src/Starward.ContractTests/Starward.ContractTests.csproj\" --no-restore","reason":"Contract tests for Hypergryph capability and navigation boundaries."}
+{"type":"check","command":"rg \"cred|token_by_scan_code|generate_cred|scanCode|sign|dId\" \"src/Starward\" \"src/Starward.Core\"","reason":"Sensitive-data code path audit."}
+{"type":"check","command":"rg \"Log.*cred|Log.*token|Log.*sign|logger.*cred|logger.*token|logger.*sign\" \"src/Starward\" \"src/Starward.Core\"","reason":"Sensitive logging audit."}
+{"type":"check","command":"python -m py_compile \".pi/project/tasks/06-03-skland-arknights-profile/skland_probe.py\"","reason":"Probe script syntax check; script is planning tooling, not production code."}

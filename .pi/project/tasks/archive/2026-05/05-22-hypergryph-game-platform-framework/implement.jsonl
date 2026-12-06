@@ -1,0 +1,9 @@
+{"file": ".pi/project/spec/backend/type-safety.md", "reason": "HoYoPlay identity boundaries and non-HoYoPlay capability gating"}
+{"file": ".pi/project/spec/backend/external-package-providers.md", "reason": "Verified Hypergryph package contract and capability constraints"}
+{"file": ".pi/project/spec/backend/hypergryph-launcher-content.md", "reason": "Verified Hypergryph launcher feed and announcement-window No-Go contract"}
+{"file": "src/Starward.Core/Hypergryph/HypergryphGameId.cs", "reason": "Current Hypergryph identity and capability source to refactor into registry adapter"}
+{"file": "src/Starward/Features/GameLauncher/GameLauncherService.cs", "reason": "Current launcher capability gating integration points"}
+{"file": "src/Starward.Core/HoYoPlay/GameId.cs", "reason": "HoYoPlay official game id vs GameBiz identity pattern to learn from"}
+{"file": "src/Starward.Core/HoYoPlay/LauncherId.cs", "reason": "HoYoPlay launcher identity separation and Hypergryph null boundary"}
+{"file": "src/Starward.Core/HoYoPlay/GameConfig.cs", "reason": "HoYoPlay local exe/install metadata pattern to compare with Hypergryph LocalIdentity"}
+{"file": "src/Starward/Features/HoYoPlay/HoYoPlayService.cs", "reason": "Provider service caching and metadata retrieval pattern to reuse where provider-neutral"}

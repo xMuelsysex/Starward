@@ -1,0 +1,31 @@
+{
+  "id": "hypergryph-game-platform-framework",
+  "name": "hypergryph-game-platform-framework",
+  "title": "鹰角游戏专用平台框架",
+  "description": "为鹰角游戏建立专用平台框架：Descriptor/Capability/Registry/Identity；第一阶段只接入当前已验证能力，并保持 HypergryphGameId 兼容过渡。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "Muelsyse",
+  "assignee": "Muelsyse",
+  "createdAt": "2026-05-22",
+  "completedAt": "2026-05-26",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "05-20-arknights-hoyo-platform-differences",
+  "relatedFiles": [],
+  "notes": "Grill decisions recorded from announcement-window follow-up: Hypergryph-only platform framework; static registry contract; descriptor/capability/identity models; known games separated from verified capabilities; HypergryphGameId compatibility transition.",
+  "meta": {
+    "grillDecisionsRecordedAt": "2026-05-22",
+    "sourceTask": "05-21-arknights-in-game-announcement-window",
+    "frameworkStage": "platform-skeleton-and-verified-capabilities-only",
+    "compatibilityStrategy": "keep HypergryphGameId as adapter during first-stage migration"
+  }
+}

@@ -1,0 +1,12 @@
+{"file": ".pi/project/spec/shared/index.md", "reason": "Repository-wide validation expectations."}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "Review C# quality and accepted project patterns."}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "Verify launcher UI/resource behavior after wallpaper and install state changes."}
+{"file": ".pi/project/spec/frontend/state-management.md", "reason": "Check observable state and messenger correctness in launcher UI changes."}
+{"file": ".pi/project/spec/backend/quality.md", "reason": "Verify backend/RPC validation expectations."}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Review metadata/download failure handling."}
+{"file": ".pi/project/spec/backend/logging.md", "reason": "Review diagnostic logging in provider/RPC code."}
+{"file": ".pi/project/spec/guides/cross-layer-thinking-guide.md", "reason": "Check consistency across UI, service, RPC, filesystem, and external API layers."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-launcher-assets-api.md", "reason": "Validate implementation against official launcher findings."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/starward-download-architecture.md", "reason": "Validate reuse of existing download architecture."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/hypergryph-package-endpoint-reverification.md", "reason": "Validate implementation against the current official Hypergryph latest-package endpoint and schema."}
+{"file": ".pi/project/tasks/05-07-hypergryph-arknights-download/research/legacy-arknights-url-usage.md", "reason": "Check that implementation does not introduce legacy/static Arknights package URLs."}

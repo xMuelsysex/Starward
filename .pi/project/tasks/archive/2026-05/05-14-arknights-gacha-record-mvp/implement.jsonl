@@ -1,0 +1,16 @@
+{"file": ".pi/project/spec/backend/index.md", "reason": "Backend/service/database guidance entry point for Arknights gacha sync."}
+{"file": ".pi/project/spec/backend/database.md", "reason": "Arknights records and categories are stored through SQLite/Dapper migrations."}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Credential/API/database failures must be logged or surfaced consistently."}
+{"file": ".pi/project/spec/backend/logging.md", "reason": "Token-sensitive flows must use existing logging conventions without leaking credentials."}
+{"file": ".pi/project/spec/backend/type-safety.md", "reason": "GameBiz-only and nullable HoYoPlay identity boundaries apply to Arknights."}
+{"file": ".pi/project/spec/backend/quality.md", "reason": "Implementation validation should use .NET build/test checks."}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI/XAML UI guidance entry point for GachaLogPage changes."}
+{"file": ".pi/project/spec/frontend/components.md", "reason": "Gacha page and credential window changes must follow WinUI lifecycle patterns."}
+{"file": ".pi/project/spec/frontend/state-management.md", "reason": "GachaLogPage state and commands should follow existing CommunityToolkit patterns."}
+{"file": ".pi/project/spec/frontend/type-safety.md", "reason": "Arknights is a GameBiz-only feature path without a HoYoPlay GameId."}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "UI validation should verify XAML build and manual page behavior."}
+{"file": ".pi/project/spec/guides/cross-layer-thinking-guide.md", "reason": "Feature spans UI, services, SQLite, WebView2, and external APIs."}
+{"file": ".pi/project/spec/guides/pre-implementation-checklist.md", "reason": "Search and ownership checklist before modifying existing feature code."}
+{"file": ".pi/project/spec/guides/db-schema-change-guide.md", "reason": "Use if Arknights table/schema migration details require correction."}
+{"file": ".pi/project/spec/guides/transaction-consistency-guide.md", "reason": "Sync writes should remain atomic and not partially commit required records."}
+{"file": ".pi/project/spec/shared/code-quality.md", "reason": "Shared C#/.NET quality rules and local style constraints."}

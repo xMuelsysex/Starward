@@ -1,0 +1,10 @@
+{"file":".pi/project/spec/backend/index.md","reason":"Backend spec index for Arknights gacha service/statistics work."}
+{"file":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Arknights gacha storage, derived projection, pool metadata, import/export, and statistics contracts."}
+{"file":".pi/project/spec/backend/database.md","reason":"Confirms no SQLite schema/migration change and Dapper persistence boundaries."}
+{"file":".pi/project/spec/frontend/index.md","reason":"Frontend spec index for WinUI/XAML statistics card changes."}
+{"file":".pi/project/spec/frontend/components.md","reason":"WinUI UserControl and XAML binding patterns used by GachaStatsCard."}
+{"file":".pi/project/spec/frontend/css-design.md","reason":"WinUI layout/resource guidance for separator row and optional status line styling."}
+{"file":".pi/project/spec/shared/code-quality.md","reason":"Repository-wide C# quality, nullability, helper, and validation expectations."}
+{"file":".pi/project/spec/shared/timestamp.md","reason":"Arknights GachaTs and pool time matching use explicit timestamp units."}
+{"file":".pi/project/spec/guides/cross-layer-thinking-guide.md","reason":"Change spans service projection, UI model, and XAML display layers."}
+{"file":".pi/project/spec/guides/semantic-change-checklist.md","reason":"Pity/grouping display semantics change and must avoid stale assumptions."}

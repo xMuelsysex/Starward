@@ -1,0 +1,13 @@
+{"file": ".pi/project/spec/shared/index.md", "reason": "Shared Starward coding principles and quality rules for cross-layer module changes"}
+{"file": ".pi/project/spec/backend/index.md", "reason": "Backend/service/database guidance for gacha services, app config, and persistence changes"}
+{"file": ".pi/project/spec/frontend/index.md", "reason": "WinUI/XAML and visual parity guidance for selector, launcher, and gacha pages"}
+{"file": ".pi/project/spec/guides/index.md", "reason": "Starward cross-layer thinking guide index for UI-service-database changes"}
+{"file": ".pi/project/spec/guides/pre-implementation-checklist.md", "reason": "Search-before-writing checklist for existing Starward patterns"}
+{"file": ".pi/project/spec/guides/cross-layer-thinking-guide.md", "reason": "Cross-layer UI/service/database checks for game module parity"}
+{"file": ".pi/project/spec/guides/db-schema-change-guide.md", "reason": "Database migration guidance if Arknights gacha persistence needs adjustment"}
+{"file": ".pi/project/spec/backend/database.md", "reason": "SQLite/Dapper database conventions for any Arknights table or query fixes"}
+{"file": ".pi/project/spec/backend/error-handling.md", "reason": "Service/API error handling guidance for Arknights sync flows"}
+{"file": ".pi/project/spec/frontend/quality.md", "reason": "Visual/manual verification expectations for WinUI changes"}
+{"file": ".pi/project/tasks/05-04-arknights-module-parity/research/windows-build-run-verification.md", "reason": "Windows build and exe launch instructions required by the user"}
+{"file": ".pi/project/tasks/05-04-arknights-module-parity/research/arknights-module-parity-gaps.md", "reason": "Repository gap analysis for Arknights module parity and implementation focus"}
+{"file": ".pi/project/tasks/05-04-arknights-module-parity/research/arknights-gacha-alternative-reading.md", "reason": "Alternative Arknights WebView credential capture research for easier gacha sync"}

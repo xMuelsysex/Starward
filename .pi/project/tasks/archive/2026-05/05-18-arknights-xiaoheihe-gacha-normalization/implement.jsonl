@@ -1,0 +1,14 @@
+{"file":".pi/project/tasks/05-18-arknights-xiaoheihe-gacha-normalization/prd.md","reason":"Task requirements and acceptance criteria for Arknights Xiaoheihe import normalization and build output privacy cleanup."}
+{"file":".pi/project/tasks/05-18-arknights-xiaoheihe-gacha-normalization/design.md","reason":"Technical design decisions for source selection, parsing, category inference, timestamp merge, and build privacy cleanup."}
+{"file":".pi/project/tasks/05-18-arknights-xiaoheihe-gacha-normalization/implement.md","reason":"Execution plan, validation checklist, and implementation boundaries."}
+{"file":".pi/project/spec/backend/arknights-gacha-account-center.md","reason":"Existing Arknights gacha record, import/export, merge, pool metadata, and token-safety contracts."}
+{"file":".pi/project/spec/backend/database.md","reason":"SQLite/Dapper persistence rules and migration guidance; this task must avoid schema changes."}
+{"file":".pi/project/spec/backend/error-handling.md","reason":"User-visible import errors, best-effort cache refresh, and transaction failure handling patterns."}
+{"file":".pi/project/spec/backend/logging.md","reason":"Logging conventions and sensitive token/cookie safety for Arknights account-related paths."}
+{"file":".pi/project/spec/shared/code-quality.md","reason":"Repository-wide C# quality, existing pattern, and validation guidance."}
+{"file":".pi/project/spec/shared/timestamp.md","reason":"Unix seconds/milliseconds boundary rules used by Xiaoheihe and official record merging."}
+{"file":".pi/project/spec/frontend/components.md","reason":"WinUI ContentDialog patterns and lifecycle guidance for the Arknights import source dialog."}
+{"file":".pi/project/spec/frontend/state-management.md","reason":"UI command/page state patterns for GachaLogPage import flow changes."}
+{"file":".pi/project/spec/guides/cross-layer-thinking-guide.md","reason":"Import feature spans UI, service normalization, SQLite writes, and build script privacy behavior."}
+{"file":".pi/project/spec/guides/transaction-consistency-guide.md","reason":"Timestamp upgrade, merge, and duplicate deletion must be atomic and consistent."}
+{"file":".pi/project/spec/guides/semantic-change-checklist.md","reason":"GachaTs precision and category semantics change across import/sync/display boundaries."}
