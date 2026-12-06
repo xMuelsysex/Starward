@@ -2,10 +2,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using Starward.Core;
 using Starward.Core.DeviceFp;
+using Starward.Core.GameRecord;
 using System;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using ZiggyCreatures.Caching.Fusion;
 
 namespace Starward.Features.GameRecord;
 
@@ -14,12 +16,15 @@ internal abstract class GameRecordServiceBase
 
     protected readonly IMemoryCache _cache;
 
+    protected readonly IFusionCache _fusionCache;
+
     private readonly DeviceFpClient _deviceFpClient;
 
 
     public GameRecordServiceBase(IServiceProvider serviceProvider)
     {
         _cache = serviceProvider.GetRequiredService<IMemoryCache>();
+        _fusionCache = serviceProvider.GetRequiredService<IFusionCache>();
         _deviceFpClient = serviceProvider.GetRequiredService<DeviceFpClient>();
     }
 
@@ -98,7 +103,15 @@ internal abstract class GameRecordServiceBase
             string? json = AppConfig.AndroidDeviceInfo;
             if (!string.IsNullOrWhiteSpace(json))
             {
-                deviceInfo = JsonSerializer.Deserialize<AndroidDeviceInfo>(json, DeviceFpJsonContext.Default.AndroidDeviceInfo);
+                deviceInfo = JsonSerializer.Deserialize(json, DeviceFpJsonContext.Default.AndroidDeviceInfo);
+                if (deviceInfo?.ExtFields is not null)
+                {
+                    if (deviceInfo.ExtFields.AppUpdateTimeDiff < GameRecordClientBase.AppReleaseTimestamp)
+                    {
+                        long now = Math.Max(DateTimeOffset.Now.ToUnixTimeSeconds(), GameRecordClientBase.AppReleaseTimestamp);
+                        deviceInfo.ExtFields.AppUpdateTimeDiff = Random.Shared.NextInt64(GameRecordClientBase.AppReleaseTimestamp, now);
+                    }
+                }
             }
         }
         catch { }

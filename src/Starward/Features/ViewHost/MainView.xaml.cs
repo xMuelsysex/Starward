@@ -410,8 +410,24 @@ public sealed partial class MainView : UserControl
     {
         if (message.GameId is not null)
         {
-            CurrentGameId = message.GameId;
+            CurrentGameId = NormalizeNavigationGameId(message.GameId);
             UpdateNavigationView();
+            string? launcherId = CurrentGameId?.GameBiz.IsHypergryph() is true
+                ? LauncherConfigModel.HypergryphLauncherId
+                : _hoYoPlayService.GetLauncherConfig(CurrentGameId)?.Id;
+            if (launcherId is not null)
+            {
+                var newConfig = LauncherConfigModel.FromId(launcherId);
+                if (CurrentLauncherConfig != newConfig)
+                {
+                    CurrentLauncherConfig = newConfig;
+                    InitializePassportUser();
+                }
+            }
+            else
+            {
+                CurrentLauncherConfig = null;
+            }
         }
         NavigateTo(message.Page, message.GameId);
         HideLauncherConfigView();
@@ -422,7 +438,20 @@ public sealed partial class MainView : UserControl
     private async void OnEnabledLauncherConfigChanged(object _, EnabledLauncherConfigChangedMessage message)
     {
         await Task.Delay(300);
-        CurrentGameId = GameSwitcher.CurrentGameIcon?.GameId;
+        CurrentGameId = NormalizeNavigationGameId(GameSwitcher.CurrentGameIcon?.GameId);
+        if (GameSwitcher.CurrentGameIcon is not null)
+        {
+            var newConfig = LauncherConfigModel.FromId(GameSwitcher.CurrentGameIcon.LauncherId);
+            if (CurrentLauncherConfig != newConfig)
+            {
+                CurrentLauncherConfig = newConfig;
+                InitializePassportUser();
+            }
+        }
+        else
+        {
+            CurrentLauncherConfig = null;
+        }
         UpdateNavigationView();
     }
 

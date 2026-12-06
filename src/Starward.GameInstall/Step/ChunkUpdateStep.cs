@@ -112,7 +112,7 @@ internal class ChunkUpdateStep : ChunkStepBase
         _context.StorageTotalBytes = _patchItems.Sum(x => x.PatchFile.Size);
         _logger.LogInformation("Start patching {count} files, network: {networkBytes} bytes, storage: {storageBytes} bytes.", _patchItems.Count, _context.NetworkTotalBytes, _context.StorageTotalBytes);
 
-        await _polly.ForEachAsync(_patchItems, cancellation, async (item, token) =>
+        await _polly.ForEachAsync(_patchItems, _context.PatchParallelism, cancellation, async (item, token) =>
         {
             if (AddBytesIfFinished(item))
             {
@@ -190,13 +190,13 @@ internal class ChunkUpdateStep : ChunkStepBase
                     }
                     else
                     {
-                        await HPatch.HPatch.PatchAsync(null, fs_diff, fs_target_temp, cancellationToken: token);
+                        await HPatch.HPatch.TryPatchAsync(null, fs_diff, fs_target_temp, token);
                     }
                 }
                 else
                 {
                     using FileStream fs_source = File.OpenRead(path_source);
-                    await HPatch.HPatch.PatchAsync(fs_source, fs_diff, fs_target_temp, cancellationToken: token);
+                    await HPatch.HPatch.TryPatchAsync(fs_source, fs_diff, fs_target_temp, token);
                 }
             }
             catch (Exception ex)
@@ -262,7 +262,7 @@ internal class ChunkUpdateStep : ChunkStepBase
         _context.StorageTotalBytes = totalStorageSize;
         _logger.LogInformation("Start chunk update download, file count: {count}, network: {networkBytes} bytes, storage: {storageBytes} bytes.", _chunkItems.Count, totalNetworkSize, totalStorageSize);
 
-        await _polly.ForEachAsync(_chunkItems, cancellation, async (item, token) =>
+        await _polly.ForEachAsync(_chunkItems, _context.DownloadParallelism, cancellation, async (item, token) =>
         {
             if (AddBytesIfFinished(item))
             {

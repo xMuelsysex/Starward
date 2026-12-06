@@ -44,6 +44,7 @@ message GameInstallRequestDTO {
   PassportUserInfoDTO         passport            = 6;
   repeated string             cutscene_block_list = 7;
   int64                       generation          = 8;
+  int32                       merge_mode          = 9;
 }
 
 message GameInstallProgressDTO {
@@ -71,6 +72,7 @@ message GameInstallProgressDTO {
   int64 network_download_speed = 19;
   int64 remain_time_seconds    = 20;
   int64 generation             = 21;
+  int32 merge_mode             = 22;
 }
 
 message GameInstallProgressList {

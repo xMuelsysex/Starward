@@ -155,7 +155,7 @@ public class UpdateService : DownloadService
                         using var fs_diff = new FileSliceStream(idPath, item.Patch.Offset, item.Patch.Length);
                         using var fs_source = File.OpenRead(oldPath);
                         using var fs_target = File.Create(temp);
-                        await HPatch.HPatch.PatchAsync(fs_source, fs_diff, fs_target, cancellationToken: token);
+                        await HPatch.HPatch.TryPatchAsync(fs_source, fs_diff, fs_target, token);
                         success = true;
                     }
                     catch { }

@@ -303,7 +303,7 @@ internal static class ImageThumbnail
 
 
 
-    private static readonly SemaphoreSlim VideoSemaphore = new(1);
+    private static readonly SemaphoreSlim VideoSemaphore = new(1, 1);
 
 
     public static async Task<BitmapSource> GetVideoThumbnailAsync(string path, CancellationToken cancellation = default)

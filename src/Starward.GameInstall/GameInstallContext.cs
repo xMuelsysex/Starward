@@ -24,6 +24,8 @@ internal class GameInstallContext
 
     public GameInstallOperation Operation { get; init; }
 
+    public GameInstallMergeMode MergeMode { get; init; }
+
 
     public long Timestamp { get; set; }
 
@@ -63,6 +65,13 @@ internal class GameInstallContext
     internal GameConfigIni ConfigIni { get; set; }
 
     internal List<StepBase> StepList { get; set; }
+
+
+    internal bool IsHddStorage { get; set; }
+
+    internal int DownloadParallelism { get; set; } = Environment.ProcessorCount;
+
+    internal int PatchParallelism { get; set; } = Environment.ProcessorCount;
 
 
 

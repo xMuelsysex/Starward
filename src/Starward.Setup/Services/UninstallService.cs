@@ -27,6 +27,7 @@ internal static class UninstallService
     public static async Task UninstallAsync(string folder, bool keepCachedData)
     {
         SetupApplicationService.RequireUninstallLocation(folder);
+        await PackageService.UnregisterAsync();
         await Task.Run(() =>
         {
             string marker = Path.Combine(folder, "StarwardInstallFolder");

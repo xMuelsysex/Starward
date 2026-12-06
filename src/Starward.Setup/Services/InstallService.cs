@@ -65,6 +65,7 @@ public class InstallService : DownloadService
         RegistryHelper.WriteUninstallInfo(installFolder, AppVersion, TotalSize);
         RegistryHelper.WriteUrlProtocol(installFolder);
         await SetupApplicationService.CompleteInstallAsync(installFolder, cancellation);
+        await PackageService.RegisterAsync(installFolder, cancellation);
     }
 
     private async Task DownloadAsync(string installFolder, CancellationToken cancellation)

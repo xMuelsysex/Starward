@@ -123,6 +123,7 @@ public class GameInstallRunner
                 {
                     if (existing.State is not (RunnerState.Finish or RunnerState.Stop)
                         && existing.Operation == request.Operation
+                        && existing.MergeMode == request.MergeMode
                         && string.Equals(existing.InstallPath, normalizedInstallPath, StringComparison.OrdinalIgnoreCase))
                     {
                         return GameInstallProgress.FromContext(existing);
@@ -442,6 +443,12 @@ public class GameInstallRunner
                 }
                 Directory.CreateDirectory(context.InstallPath);
             }
+            bool isHdd = Helper.IsDeviceSeekPenalty(context.InstallPath) ?? false;
+            int cpuCount = Environment.ProcessorCount;
+            context.IsHddStorage = isHdd;
+            context.DownloadParallelism = isHdd ? 2 : cpuCount;
+            context.PatchParallelism = isHdd ? 1 : cpuCount;
+            _logger.LogInformation("Storage type: {storageType}, download parallelism: {downloadParallelism}, patch parallelism: {patchParallelism}.", isHdd ? "HDD" : "SSD or unknown", context.DownloadParallelism, context.PatchParallelism);
             return context;
         }
         catch
@@ -692,6 +699,14 @@ public class GameInstallRunner
             return;
         }
         List<StepBase> steps = new();
+        if (context.Operation is GameInstallOperation.PreMerge)
+        {
+            steps.Add(new PreMergeStep(context, context.ServiceScope.ServiceProvider));
+            await steps[0].PrepareAsync(cancellation).ConfigureAwait(false);
+            context.StepList = steps.Where(x => !x.SkipStep).ToList();
+            context.TotalStep = context.StepList.Count;
+            return;
+        }
         if (context.ExternalPackage is not null)
         {
             steps.Add(new PackageInstallStep(context, context.ServiceScope.ServiceProvider));

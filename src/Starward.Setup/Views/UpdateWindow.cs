@@ -255,6 +255,15 @@ public class UpdateWindow : WindowBase
 
             await task;
 
+            try
+            {
+                await PackageService.RegisterAsync(installFolder);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to register sparse package: {ex}");
+            }
+
             Launch();
 
             StackPanel_UpdateProgress.IsVisible = false;

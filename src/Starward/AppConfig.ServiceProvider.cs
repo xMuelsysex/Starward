@@ -10,6 +10,7 @@ using Starward.Core.Gacha.ZZZ;
 using Starward.Core.GameNotice;
 using Starward.Core.GameRecord.BH3;
 using Starward.Core.GameRecord.Genshin;
+using Starward.Core.GameRecord.Planet;
 using Starward.Core.GameRecord.StarRail;
 using Starward.Core.GameRecord.ZZZ;
 using Starward.Core.HoYoPlay;
@@ -27,6 +28,7 @@ using Starward.Features.GameLauncher;
 using Starward.Features.GameRecord;
 using Starward.Features.GameRecord.BH3;
 using Starward.Features.GameRecord.Genshin;
+using Starward.Features.GameRecord.Planet;
 using Starward.Features.GameRecord.StarRail;
 using Starward.Features.GameRecord.ZZZ;
 using Starward.Features.Passport;
@@ -36,6 +38,7 @@ using Starward.Features.SelfQuery;
 using Starward.Features.Shade;
 using Starward.Features.Skland;
 using Starward.Features.Update;
+using Starward.Features.Widget;
 using Starward.GameInstall;
 using Starward.GameInstall.HotUpdate;
 using Starward.Setup.Core;
@@ -138,11 +141,14 @@ public static partial class AppConfig
         sc.AddSingleton<HoyolabStarRailClient>();
         sc.AddSingleton<HyperionZZZClient>();
         sc.AddSingleton<HoyolabZZZClient>();
+        sc.AddSingleton<HyperionPlanetClient>();
+        sc.AddSingleton<HoyolabPlanetClient>();
         sc.AddSingleton<GameRecordRoleService>();
         sc.AddSingleton<GameRecordBH3Service>();
         sc.AddSingleton<GameRecordGenshinService>();
         sc.AddSingleton<GameRecordStarRailService>();
         sc.AddSingleton<GameRecordZZZService>();
+        sc.AddSingleton<GameRecordPlanetService>();
         sc.AddSingleton<WindowsDeviceFpService>();
         sc.AddSingleton<PassportClient>();
         sc.AddSingleton<PassportService>();
@@ -160,6 +166,8 @@ public static partial class AppConfig
         sc.AddSingleton<GenshinHotUpdateService>();
 
         sc.AddSingleton<GameAccountService>();
+
+        sc.AddSingleton<WidgetDataService>();
 
         sc.AddSingleton<ScreenCaptureService>();
 

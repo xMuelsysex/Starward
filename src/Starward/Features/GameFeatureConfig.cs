@@ -1,4 +1,4 @@
-﻿using Starward.Core;
+using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.Gacha;
 using Starward.Features.GameLauncher;
@@ -82,6 +82,7 @@ internal partial class GameFeatureConfig
                 GameId.nap_cn => nap_cn,
                 GameId.nap_global => nap_global,
                 GameId.nap_bili => nap_bilibili,
+                GameId.hyg_cn or GameId.hyg_global => hyg,
                 _ => Default,
             };
         }
@@ -317,6 +318,21 @@ internal partial class GameFeatureConfig
         ],
         InGameNoticesWindow = true,
         SupportDailyNote = true,
+    };
+
+
+    private static readonly GameFeatureConfig hyg = new()
+    {
+        SupportedPages =
+        [
+            nameof(GameLauncherPage),
+            nameof(ScreenshotPage),
+            //nameof(GachaLogPage),
+            nameof(GameRecordPage),
+            //nameof(SelfQueryPage),
+        ],
+        InGameNoticesWindow = true,
+        SupportDailyNote = false,
     };
 
 

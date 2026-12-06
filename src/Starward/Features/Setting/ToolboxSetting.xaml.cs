@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Starward.Features.Gacha.UIGF;
 using Starward.Features.Gacha.ZZZGachaToolbox;
+using Starward.Features.GameInstall.PreMerge;
 using Starward.Features.Screenshot;
 using System.Collections.Generic;
 
@@ -43,6 +44,11 @@ public sealed partial class ToolboxSetting : PageBase
                             nameof(ImageViewWindow2),
                             nameof(Lang.ToolboxSetting_ImageViewer),
                             nameof(Lang.ToolboxSetting_ViewOrEditImage)),
+            new ToolboxItem("\xE896",
+                            null,
+                            nameof(PreMergeWindow),
+                            nameof(Lang.ToolboxSetting_GameInstallExtern),
+                            nameof(Lang.ToolboxSetting_GameInstallExternDescription)),
         ];
     }
 
@@ -56,6 +62,9 @@ public sealed partial class ToolboxSetting : PageBase
 
 
     public List<ToolboxItem> ToolboxItems { get; set => SetProperty(ref field, value); }
+
+
+    private static PreMergeWindow? _preMergeWindow;
 
 
 
@@ -87,6 +96,15 @@ public sealed partial class ToolboxSetting : PageBase
                 if (item.Tag is nameof(ImageViewWindow2))
                 {
                     new ImageViewWindow2().ShowWindow(XamlRoot.ContentIslandEnvironment.AppWindowId);
+                }
+                if (item.Tag is nameof(PreMergeWindow))
+                {
+                    if (_preMergeWindow is null)
+                    {
+                        _preMergeWindow = new PreMergeWindow();
+                        _preMergeWindow.Closed += (_, _) => _preMergeWindow = null;
+                    }
+                    _preMergeWindow.Activate();
                 }
             }
         }
