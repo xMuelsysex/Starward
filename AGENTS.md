@@ -12,6 +12,7 @@ Starward 是基于 C#/.NET 11、WinUI 3 和 XAML 的 Windows 第三方游戏启�
 - 原 Trellis、Serena、Claude、Codex 框架已移除，不运行历史资料中的旧工具命令。
 - Magic Context 配置、自动历史压缩与排障依据见 `.pi/project/spec/magic-context.md`。
 - 安装完成交接、UI 扫描所有权及统计快照等价条件见 `.pi/project/spec/shared/runtime-work-ownership.md`。
+- Mod 领域术语与目录级归属见 `CONTEXT.md`；五款游戏的加载环境、分阶段交付和证据边界见 `.pi/project/spec/backend/mod-integration.md`。
 
 ## 常用命令
 
