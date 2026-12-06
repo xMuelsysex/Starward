@@ -20,6 +20,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.Storage;
 using Windows.System;
@@ -147,7 +148,52 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     /// <summary>
     /// 安装路径
     /// </summary>
-    public string? InstallPath { get; set => SetProperty(ref field, value); }
+    public string? InstallPath
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(CanSelectInstallDirectory));
+                SelectInstallDirectoryCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public IReadOnlyList<string> InstallDirectories
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(HasInstallDirectories));
+            }
+        }
+    } = [];
+
+    public string? SelectedInstallDirectory
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(CanSelectInstallDirectory));
+                OnPropertyChanged(nameof(CanRemoveInstallDirectory));
+                SelectInstallDirectoryCommand.NotifyCanExecuteChanged();
+                RemoveInstallDirectoryCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasInstallDirectories => InstallDirectories.Count > 0;
+
+    public bool CanSelectInstallDirectory => !string.IsNullOrWhiteSpace(SelectedInstallDirectory)
+        && !string.Equals(SelectedInstallDirectory, InstallPath, StringComparison.OrdinalIgnoreCase);
+
+    public bool CanRemoveInstallDirectory => !string.IsNullOrWhiteSpace(SelectedInstallDirectory);
 
     /// <summary>
     /// 文件夹大小
@@ -155,9 +201,11 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     public string? GameSize { get; set => SetProperty(ref field, value); }
 
     /// <summary>
-    /// 是否可以卸载和修复
+    /// 是否可以卸载
     /// </summary>
-    public bool UninstallAndRepairEnabled { get; set => SetProperty(ref field, value); }
+    public bool UninstallEnabled { get; set => SetProperty(ref field, value); }
+
+    public bool RepairEnabled { get; set => SetProperty(ref field, value); }
 
     /// <summary>
     /// 是否启用公告
@@ -192,29 +240,43 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     } = AppConfig.DisableGameNoticeRedHot;
 
 
-    private async Task InitializeBasicInfoAsync()
+    private void ResetUninstallPrompt()
+    {
+        Grid_UninstallWarning.Visibility = Visibility.Collapsed;
+        UninstallError = null;
+    }
+
+
+    private async Task InitializeBasicInfoAsync(bool resetUninstallError = true)
     {
         try
         {
+            Grid_UninstallWarning.Visibility = Visibility.Collapsed;
+            if (resetUninstallError)
+            {
+                UninstallError = null;
+            }
             InstallPath = GameLauncherService.GetGameInstallPath(CurrentGameId, out bool storageRemoved);
+            InstallDirectories = GameLauncherService.GetAllGameInstallPaths(CurrentGameId);
+            SelectedInstallDirectory = InstallDirectories.FirstOrDefault(x => string.Equals(x, InstallPath, StringComparison.OrdinalIgnoreCase))
+                ?? InstallDirectories.FirstOrDefault();
+            SelectInstallDirectoryCommand.NotifyCanExecuteChanged();
+            RemoveInstallDirectoryCommand.NotifyCanExecuteChanged();
             GameSize = GetSize(InstallPath);
+            bool canUninstall = GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
+                || GameLauncherService.CanInstallGamePackage(CurrentGameBiz);
+            bool hasPath = InstallPath is not null && !storageRemoved && canUninstall;
+            bool blockingProcess = hasPath && await _gameLauncherService.HasBlockingGameProcessAsync(CurrentGameId, InstallPath, UnloadCancellationToken);
+            UninstallEnabled = hasPath && !blockingProcess;
+            RepairEnabled = hasPath && !blockingProcess && GameId.IsSupportedHoYoPlayGameId(CurrentGameId);
             if (CurrentGameBiz.IsHypergryph())
             {
-                UninstallAndRepairEnabled = false;
                 var hypergryphInfo = HypergryphGameCatalog.GetGameInfo(CurrentGameId);
                 if (hypergryphInfo is not null)
                 {
                     CurrentGameBizIcon = new PinnedGameIcon(LauncherConfigModel.Hypergryph, hypergryphInfo);
                 }
                 return;
-            }
-            if (await _gameLauncherService.GetGameProcessAsync(CurrentGameId, UnloadCancellationToken) is null)
-            {
-                UninstallAndRepairEnabled = InstallPath != null && !storageRemoved;
-            }
-            else
-            {
-                UninstallAndRepairEnabled = false;
             }
             var gameInfo = await _hoyoPlayService.GetGameInfoAsync(CurrentGameId);
             var launcher = LauncherConfigModel.FromId(_hoyoPlayService.GetLauncherConfig(CurrentGameId)?.Id);
@@ -274,12 +336,65 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     {
         try
         {
+            ResetUninstallPrompt();
             _gameLauncherService.ChangeGameInstallPath(CurrentGameId, null);
             WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
             await InitializeBasicInfoAsync();
             await TryStopGameInstallTaskAsync();
         }
         catch { }
+    }
+
+
+    [RelayCommand(CanExecute = nameof(CanSelectInstallDirectory))]
+    private async Task SelectInstallDirectoryAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedInstallDirectory))
+            {
+                return;
+            }
+            ResetUninstallPrompt();
+            string? previousInstallPath = InstallPath;
+            _gameLauncherService.SelectGameInstallPath(CurrentGameId, SelectedInstallDirectory);
+            await InitializeBasicInfoAsync();
+            WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
+            if (!string.Equals(previousInstallPath, InstallPath, StringComparison.OrdinalIgnoreCase))
+            {
+                await TryStopGameInstallTaskAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Select install directory failed {GameBiz}", CurrentGameBiz);
+        }
+    }
+
+
+    [RelayCommand(CanExecute = nameof(CanRemoveInstallDirectory))]
+    private async Task RemoveInstallDirectoryAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(SelectedInstallDirectory))
+            {
+                return;
+            }
+            ResetUninstallPrompt();
+            string? previousInstallPath = InstallPath;
+            _gameLauncherService.RemoveGameInstallPath(CurrentGameId, SelectedInstallDirectory);
+            await InitializeBasicInfoAsync();
+            WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
+            if (!string.Equals(previousInstallPath, InstallPath, StringComparison.OrdinalIgnoreCase))
+            {
+                await TryStopGameInstallTaskAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Remove install directory failed {GameBiz}", CurrentGameBiz);
+        }
     }
 
 
@@ -303,6 +418,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 else
                 {
                     TextBlock_NetworkDriveWarning.Visibility = Visibility.Collapsed;
+                    ResetUninstallPrompt();
                     _gameLauncherService.ChangeGameInstallPath(CurrentGameId, folder);
                     await InitializeBasicInfoAsync();
                     WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
@@ -365,35 +481,65 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     public string? UninstallError { get; set => SetProperty(ref field, value); }
 
 
+    private static bool TryValidateUninstallPath(string installPath, out string? errorMessage)
+    {
+        errorMessage = null;
+        string fullInstallPath = Path.GetFullPath(installPath);
+        string? root = Path.GetPathRoot(fullInstallPath);
+        if (!string.IsNullOrWhiteSpace(root)
+            && string.Equals(
+                Path.TrimEndingDirectorySeparator(fullInstallPath),
+                Path.TrimEndingDirectorySeparator(root),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            // 不能删除驱动器根目录
+            errorMessage = Lang.GameLauncherSettingDialog_CannotDeleteTheDriveRootDirectory;
+            return false;
+        }
+        if (!string.IsNullOrWhiteSpace(AppConfig.UserDataFolder)
+            && Directory.Exists(AppConfig.UserDataFolder)
+            && IsSameOrSubPath(fullInstallPath, AppConfig.UserDataFolder))
+        {
+            // Starward 数据文件夹位于游戏文件夹内，删除游戏时会一并删除。请在设置页面修改数据文件夹位置后重试。
+            errorMessage = Lang.GameLauncherSettingDialog_UninstallGameUserDataFolderWarning;
+            return false;
+        }
+        if (IsSameOrSubPath(fullInstallPath, AppContext.BaseDirectory))
+        {
+            // Starward 程序位于游戏文件夹内，删除游戏时会一并被删除。请将程序移出游戏文件夹后重试。
+            errorMessage = Lang.GameLauncherSettingDialog_UninstallGameStarwardProgramFolderWarning;
+            return false;
+        }
+        return true;
+    }
+
+
+    private static bool IsSameOrSubPath(string parentPath, string candidatePath)
+    {
+        string parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(parentPath));
+        string candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidatePath));
+        if (string.Equals(candidate, parent, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        string parentPrefix = Path.EndsInDirectorySeparator(parent) ? parent : parent + Path.DirectorySeparatorChar;
+        return candidate.StartsWith(parentPrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+
     [RelayCommand]
     private void ShowUninstallGameWarning()
     {
         try
         {
-            if (Directory.Exists(InstallPath))
+            UninstallError = null;
+            string? installPath = InstallPath;
+            if (!string.IsNullOrWhiteSpace(installPath) && Directory.Exists(installPath))
             {
-                string installPath = Path.GetFullPath(InstallPath);
-                if (Path.GetPathRoot(InstallPath) == InstallPath)
+                if (!TryValidateUninstallPath(installPath, out string? errorMessage))
                 {
-                    // 不能删除驱动器根目录
-                    UninstallError = Lang.GameLauncherSettingDialog_CannotDeleteTheDriveRootDirectory;
-                    return;
-                }
-                if (Directory.Exists(AppConfig.UserDataFolder))
-                {
-                    string userDataFolder = Path.GetFullPath(AppConfig.UserDataFolder);
-                    if (userDataFolder.StartsWith(installPath))
-                    {
-                        // Starward 数据文件夹位于游戏文件夹内，删除游戏时会一并删除。请在设置页面修改数据文件夹位置后重试。
-                        UninstallError = Lang.GameLauncherSettingDialog_UninstallGameUserDataFolderWarning;
-                        return;
-                    }
-                }
-                string baseFolder = AppContext.BaseDirectory.TrimEnd('/', '\\');
-                if (baseFolder.StartsWith(installPath))
-                {
-                    // Starward 程序位于游戏文件夹内，删除游戏时会一并被删除。请将程序移出游戏文件夹后重试。
-                    UninstallError = Lang.GameLauncherSettingDialog_UninstallGameStarwardProgramFolderWarning;
+                    Grid_UninstallWarning.Visibility = Visibility.Collapsed;
+                    UninstallError = errorMessage;
                     return;
                 }
                 Grid_UninstallWarning.Visibility = Visibility.Visible;
@@ -416,36 +562,48 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         try
         {
             UninstallError = null;
-            if (await _gameLauncherService.GetGameProcessAsync(CurrentGameId, UnloadCancellationToken) is not null)
+            string? installPath = InstallPath;
+            if (string.IsNullOrWhiteSpace(installPath) || !Directory.Exists(installPath))
             {
-                UninstallError = Lang.LauncherPage_GameIsRunning;
                 await InitializeBasicInfoAsync();
                 return;
             }
-            if (Directory.Exists(InstallPath))
+            if (!TryValidateUninstallPath(installPath, out string? validationError))
             {
-                if (await _gameInstallService.StartUninstallAsync(CurrentGameId, InstallPath, UnloadCancellationToken))
-                {
-                    _logger.LogInformation("""
-                        Uninstall game finished:
-                        GameId: {gameId} {gameBiz}
-                        InstallPath: {installPath}
-                        """, CurrentGameId.Id, CurrentGameId.GameBiz, InstallPath);
-                    Grid_UninstallWarning.Visibility = Visibility.Collapsed;
-                    WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
-                    CheckCanRepairGame();
-                    await InitializeBasicInfoAsync();
-                }
+                Grid_UninstallWarning.Visibility = Visibility.Collapsed;
+                UninstallError = validationError;
+                return;
+            }
+
+            bool uninstalled = await _gameInstallService.StartUninstallAsync(CurrentGameId, installPath, CancellationToken.None);
+            if (UnloadCancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            if (uninstalled)
+            {
+                _logger.LogInformation("""
+                    Uninstall game finished:
+                    GameId: {gameId} {gameBiz}
+                    InstallPath: {installPath}
+                    """, CurrentGameId.Id, CurrentGameId.GameBiz, installPath);
+                Grid_UninstallWarning.Visibility = Visibility.Collapsed;
+                CheckCanRepairGame();
+                await InitializeBasicInfoAsync();
             }
             else
             {
-                await InitializeBasicInfoAsync();
+                UninstallError = Lang.RPCServiceExitedUnexpectedly;
             }
         }
         catch (Exception ex)
         {
-            UninstallError = ex.Message;
             _logger.LogError(ex, "Uninstall game failed {GameBiz}", CurrentGameBiz);
+            if (!UnloadCancellationToken.IsCancellationRequested)
+            {
+                UninstallError = ex.Message;
+                await InitializeBasicInfoAsync(resetUninstallError: false);
+            }
         }
     }
 

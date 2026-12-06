@@ -1,12 +1,16 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Core.Hypergryph;
 using Starward.GameInstall.HotUpdate;
 using Starward.GameInstall.Model;
 using Starward.GameInstall.Service;
 using Starward.GameInstall.Step;
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 using Vanara.PInvoke;
 
 namespace Starward.GameInstall;
@@ -18,7 +22,9 @@ public class GameInstallRunner
 
     private readonly IServiceScopeFactory _scopeFactory;
 
-    private readonly ConcurrentDictionary<GameId, GameInstallContext> _tasks = new();
+    private readonly ConcurrentDictionary<GameId, GameLifecycleSlot> _slots = new();
+
+    private static long _generation = Stopwatch.GetTimestamp();
 
 
 
@@ -27,6 +33,27 @@ public class GameInstallRunner
         _logger = logger;
         _scopeFactory = scopeFactory;
 
+    }
+
+
+    private GameLifecycleSlot GetSlot(GameId gameId)
+    {
+        return _slots.GetOrAdd(gameId, static _ => new GameLifecycleSlot());
+    }
+
+
+    private static HypergryphGameId? GetExternalPackageIdentity(GameId gameId)
+    {
+        if (!gameId.GameBiz.IsHypergryph())
+        {
+            return null;
+        }
+        if (HypergryphGameId.FromGameBiz(gameId.GameBiz) is not { HasVerifiedPackageContract: true } provider
+            || GameId.FromHypergryphGameBiz(gameId.GameBiz) != gameId)
+        {
+            throw new NotSupportedException($"Package operations are not verified for {gameId.GameBiz}.");
+        }
+        return provider;
     }
 
 
@@ -61,50 +88,192 @@ public class GameInstallRunner
     /// <returns></returns>
     public async Task<GameInstallProgress> CreateContextAsync(GameInstallRequest request, CancellationToken cancellation = default)
     {
-        if (_tasks.TryGetValue(request.GameId, out GameInstallContext? context))
+        var externalProvider = GetExternalPackageIdentity(request.GameId);
+        if (externalProvider is not null && request.Operation is not (GameInstallOperation.Install or GameInstallOperation.Update))
         {
-            if (context.State is RunnerState.Finish or RunnerState.Stop || context.Operation != request.Operation || context.InstallPath != request.InstallPath)
+            throw new NotSupportedException($"{request.Operation} is not verified for {request.GameId.GameBiz}.");
+        }
+        GameLifecycleSlot slot = GetSlot(request.GameId);
+        string normalizedInstallPath = Path.GetFullPath(request.InstallPath);
+
+        CancellationHandle prepareCancel;
+        TaskCompletionSource prepareCompletion;
+        long prepareVersion;
+
+        while (true)
+        {
+            cancellation.ThrowIfCancellationRequested();
+
+            Task? waitTask = null;
+
+            lock (slot.Sync)
             {
-                // 操作不一样，则取消上次任务
-                _logger.LogInformation("Task state is {state} or operation changed from {previousOperation} to {newOperation}, cancel the previous task, GameBiz: {game_biz}", context.State, context.Operation, request.Operation, context.GameId.GameBiz);
-                context.Cancel(RunnerState.Stop);
-                context.ServiceScope.Dispose();
-                _tasks.TryRemove(context.GameId, out _);
-                context = await PrepareContextAsync(request, cancellation).ConfigureAwait(false);
-                _tasks.TryAdd(context.GameId, context);
+                slot.ReleaseCompletedExecution();
+                if (slot.IsUninstalling)
+                {
+                    throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
+                }
+
+                if (slot.PrepareTask is not null)
+                {
+                    slot.PrepareCancel!.Cancel();
+                    waitTask = slot.PrepareTask;
+                }
+                else if (slot.ActiveContext is GameInstallContext existing)
+                {
+                    if (existing.State is not (RunnerState.Finish or RunnerState.Stop)
+                        && existing.Operation == request.Operation
+                        && string.Equals(existing.InstallPath, normalizedInstallPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return GameInstallProgress.FromContext(existing);
+                    }
+
+                    // 操作不一样，则取消上次任务
+                    _logger.LogInformation("Task state is {state} or operation changed from {previousOperation} to {newOperation}, cancel the previous task, GameBiz: {game_biz}", existing.State, existing.Operation, request.Operation, existing.GameId.GameBiz);
+                    if (existing.State is not RunnerState.Finish)
+                    {
+                        existing.State = RunnerState.Stop;
+                    }
+                    ArchiveTerminalContextLocked(slot, existing);
+                    slot.PendingStartContext = null;
+                    slot.PendingStartToken = 0;
+                    slot.ActiveContext = null;
+
+                    if (ReferenceEquals(slot.RunningContext, existing) && slot.RunningTask is not null)
+                    {
+                        slot.RunningCancel!.Cancel();
+                        waitTask = slot.RunningTask;
+                    }
+                    else
+                    {
+                        existing.DisposeServiceScope();
+                    }
+                }
+                else if (slot.RunningTask is not null)
+                {
+                    slot.RunningCancel!.Cancel();
+                    waitTask = slot.RunningTask;
+                }
+                else
+                {
+                    prepareVersion = ++slot.PrepareVersion;
+                    prepareCancel = new CancellationHandle(CancellationTokenSource.CreateLinkedTokenSource(cancellation));
+                    prepareCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    slot.PrepareCancel = prepareCancel;
+                    slot.PrepareTask = prepareCompletion.Task;
+                    break;
+                }
+            }
+
+            if (waitTask is not null)
+            {
+                await waitTask.WaitAsync(cancellation).ConfigureAwait(false);
             }
         }
-        else
+
+        GameInstallContext? preparedContext = null;
+        try
         {
-            context = await PrepareContextAsync(request, cancellation).ConfigureAwait(false);
-            _logger.LogInformation("Create game install task, GameBiz: {game_biz}, Operation: {operation}, path: {path}", context.GameId.GameBiz, context.Operation, context.InstallPath);
-            context.State = RunnerState.Queue;
-            _tasks.TryAdd(context.GameId, context);
+            preparedContext = await PrepareContextAsync(request, externalProvider, slot, prepareVersion, prepareCancel.Token).ConfigureAwait(false);
+
+            lock (slot.Sync)
+            {
+                if (slot.IsUninstalling)
+                {
+                    throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
+                }
+                prepareCancel.Token.ThrowIfCancellationRequested();
+                if (slot.PrepareVersion != prepareVersion)
+                {
+                    throw new OperationCanceledException(prepareCancel.Token);
+                }
+
+                _logger.LogInformation("Create game install task, GameBiz: {game_biz}, Operation: {operation}, path: {path}", preparedContext.GameId.GameBiz, preparedContext.Operation, preparedContext.InstallPath);
+                preparedContext.Generation = Interlocked.Increment(ref _generation);
+                preparedContext.State = RunnerState.Queue;
+                slot.LastTerminalProgress = null;
+                slot.ActiveContext = preparedContext;
+                GameInstallProgress progress = GameInstallProgress.FromContext(preparedContext);
+                preparedContext = null;
+                return progress;
+            }
         }
-        return GameInstallProgress.FromContext(context);
+        finally
+        {
+            try
+            {
+                preparedContext?.DisposeServiceScope();
+            }
+            finally
+            {
+                try
+                {
+                    await prepareCancel.DisposeAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (slot.Sync)
+                    {
+                        slot.PrepareTask = null;
+                        slot.PrepareCancel = null;
+                        prepareCompletion.SetResult();
+                    }
+                }
+            }
+        }
     }
 
 
     /// <summary>
     /// 开始或继续任务
     /// </summary>
-    /// <param name="context"></param>
+    /// <param name="request"></param>
     /// <returns></returns>
     public GameInstallProgress StartOrContinueTask(GameInstallRequest request)
     {
-        if (_tasks.TryGetValue(request.GameId, out GameInstallContext? context))
+        GameLifecycleSlot slot = GetSlot(request.GameId);
+
+        lock (slot.Sync)
         {
+            slot.ReleaseCompletedExecution();
+            if (slot.IsUninstalling)
+            {
+                throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
+            }
+
+            if (slot.ActiveContext is not GameInstallContext context || context.Generation != request.Generation)
+            {
+                if (slot.ActiveContext is null && slot.LastTerminalProgress is GameInstallProgress terminal && terminal.Generation == request.Generation)
+                {
+                    return terminal;
+                }
+                return GetStoppedProgress(request);
+            }
+
+            if (context.State is RunnerState.Running or RunnerState.Stop or RunnerState.Finish)
+            {
+                return GameInstallProgress.FromContext(context);
+            }
+
             context.State = RunnerState.Running;
             context.Step = RunnerStep.Pending;
             context.ErrorMessage = null;
-            ExecuteContext(context);
+
+            if (slot.RunningTask is null)
+            {
+                StartExecutionLocked(slot, context);
+            }
+            else
+            {
+                Task priorTask = slot.RunningTask;
+                long pendingToken = ++slot.PendingStartSequence;
+                slot.PendingStartContext = context;
+                slot.PendingStartToken = pendingToken;
+                _ = Task.Run(() => ContinueAfterPriorExitAsync(slot, context, priorTask, pendingToken));
+            }
+
+            return GameInstallProgress.FromContext(context);
         }
-        else
-        {
-            context = request.ToContext();
-            context.State = RunnerState.Stop;
-        }
-        return GameInstallProgress.FromContext(context);
     }
 
 
@@ -115,19 +284,43 @@ public class GameInstallRunner
     /// <returns></returns>
     public GameInstallProgress PauseTask(GameInstallRequest request)
     {
-        if (_tasks.TryGetValue(request.GameId, out GameInstallContext? context))
+        GameLifecycleSlot slot = GetSlot(request.GameId);
+        GameInstallProgress progress;
+
+        lock (slot.Sync)
         {
-            _logger.LogInformation("Pause game install task, GameBiz: {game_biz}, Operation: {operation}", context.GameId.GameBiz, context.Operation);
-            context.RefreshSpeed();
-            context.Cancel(RunnerState.Paused);
-            context.State = RunnerState.Paused;
+            slot.ReleaseCompletedExecution();
+            if (slot.ActiveContext is GameInstallContext context && context.Generation == request.Generation)
+            {
+                if (context.State is RunnerState.Stop or RunnerState.Finish)
+                {
+                    return GameInstallProgress.FromContext(context);
+                }
+
+                _logger.LogInformation("Pause game install task, GameBiz: {game_biz}, Operation: {operation}", context.GameId.GameBiz, context.Operation);
+                context.RefreshSpeed();
+                context.State = RunnerState.Paused;
+                slot.PendingStartContext = null;
+                slot.PendingStartToken = 0;
+
+                if (ReferenceEquals(slot.RunningContext, context))
+                {
+                    slot.RunningCancel?.Cancel();
+                }
+
+                progress = GameInstallProgress.FromContext(context);
+            }
+            else if (slot.ActiveContext is null && slot.LastTerminalProgress is GameInstallProgress terminal && terminal.Generation == request.Generation)
+            {
+                progress = terminal;
+            }
+            else
+            {
+                progress = GetStoppedProgress(request);
+            }
         }
-        else
-        {
-            context = request.ToContext();
-            context.State = RunnerState.Stop;
-        }
-        return GameInstallProgress.FromContext(context);
+
+        return progress;
     }
 
 
@@ -138,115 +331,357 @@ public class GameInstallRunner
     /// <returns></returns>
     public GameInstallProgress StopTask(GameInstallRequest request)
     {
-        if (_tasks.TryRemove(request.GameId, out GameInstallContext? context))
+        GameLifecycleSlot slot = GetSlot(request.GameId);
+        GameInstallProgress progress;
+
+        lock (slot.Sync)
         {
-            _logger.LogInformation("Stop game install task, GameBiz: {game_biz}, Operation: {operation}", context.GameId.GameBiz, context.Operation);
-            context.Cancel(RunnerState.Stop);
-            context.State = RunnerState.Stop;
-            context.ServiceScope.Dispose();
+            slot.ReleaseCompletedExecution();
+            if (slot.ActiveContext is GameInstallContext context && context.Generation == request.Generation)
+            {
+                slot.PendingStartContext = null;
+                slot.PendingStartToken = 0;
+                _logger.LogInformation("Stop game install task, GameBiz: {game_biz}, Operation: {operation}", context.GameId.GameBiz, context.Operation);
+                context.RefreshSpeed();
+                if (context.State is not RunnerState.Finish)
+                {
+                    context.State = RunnerState.Stop;
+                }
+                progress = GameInstallProgress.FromContext(context);
+
+                if (ReferenceEquals(slot.RunningContext, context) && slot.RunningTask is not null)
+                {
+                    slot.RunningCancel?.Cancel();
+                }
+                else
+                {
+                    ArchiveTerminalContextLocked(slot, context);
+                    slot.ActiveContext = null;
+                    context.DisposeServiceScope();
+                }
+            }
+            else if (slot.ActiveContext is null && slot.LastTerminalProgress is GameInstallProgress terminal && terminal.Generation == request.Generation)
+            {
+                progress = terminal;
+            }
+            else
+            {
+                progress = GetStoppedProgress(request);
+            }
         }
-        else
-        {
-            context = request.ToContext();
-            context.State = RunnerState.Stop;
-        }
+
+        return progress;
+    }
+
+
+    private static GameInstallProgress GetStoppedProgress(GameInstallRequest request)
+    {
+        GameInstallContext context = request.ToContext();
+        context.State = RunnerState.Stop;
         return GameInstallProgress.FromContext(context);
     }
 
 
-    private async Task<GameInstallContext> PrepareContextAsync(GameInstallRequest request, CancellationToken cancellation = default)
+    private async Task<GameInstallContext> PrepareContextAsync(GameInstallRequest request, HypergryphGameId? externalProvider, GameLifecycleSlot slot, long prepareVersion, CancellationToken cancellation = default)
     {
         IServiceScope serviceScope = _scopeFactory.CreateScope();
+        GameInstallContext? context = null;
         try
         {
-            HoYoPlayService hoYoPlayService = serviceScope.ServiceProvider.GetRequiredService<HoYoPlayService>();
-            hoYoPlayService.PassportUserInfo = request.PassportUserInfo;
-            GameInstallContext context = request.ToContext();
+            context = request.ToContext();
             context.ServiceScope = serviceScope;
 
             GameConfigIni config = await GameConfigService.GetGameConfigIniAsync(context.InstallPath, cancellation).ConfigureAwait(false) ?? new();
-            config.Channel = context.LauncherConfig.Channel;
-            config.SubChannel = context.LauncherConfig.SubChannel;
             config.GameBiz = context.GameId.GameBiz;
-
-            await hoYoPlayService.GetGameInfosAsync(context.LauncherConfig, cancellation).ConfigureAwait(false);
-            context.GameConfig = (await hoYoPlayService.GetGameConfigAsync(context.GameId, cancellation).ConfigureAwait(false)).EnsureNotNull(context.GameId);
-            if (context.GameConfig.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_CHUNK)
+            context.ConfigIni = config;
+            if (externalProvider is not null)
             {
-                GameBranch branch = (await hoYoPlayService.GetGameBranchAsync(context.GameId, cancellation).ConfigureAwait(false)).EnsureNotNull(context.GameId);
-                (await hoYoPlayService.GetGameSophonChunkBuildAsync(context.GameId, branch.Main, null, cancellation).ConfigureAwait(false)).EnsureNotNull(context.GameId);
+                config.Channel = externalProvider.Channel;
+                config.SubChannel = externalProvider.SubChannel;
+                context.ExternalProvider = externalProvider;
             }
             else
             {
-                (await hoYoPlayService.GetGamePackageAsync(context.GameId, cancellation).ConfigureAwait(false)).EnsureNotNull(context.GameId);
+                HoYoPlayService hoYoPlayService = serviceScope.ServiceProvider.GetRequiredService<HoYoPlayService>();
+                hoYoPlayService.PassportUserInfo = request.PassportUserInfo;
+                config.Channel = context.LauncherConfig.Channel;
+                config.SubChannel = context.LauncherConfig.SubChannel;
+
+                await hoYoPlayService.GetGameInfosAsync(context.LauncherConfig, cancellation).ConfigureAwait(false);
+                context.GameConfig = (await hoYoPlayService.GetGameConfigAsync(context.GameId, cancellation).ConfigureAwait(false)).EnsureNotNull(context.GameId);
+                if (context.GameConfig.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_CHUNK)
+                {
+                    GameBranch branch = (await hoYoPlayService.GetGameBranchAsync(context.GameId, cancellation).ConfigureAwait(false)).EnsureNotNull(context.GameId);
+                    (await hoYoPlayService.GetGameSophonChunkBuildAsync(context.GameId, branch.Main, null, cancellation).ConfigureAwait(false)).EnsureNotNull(context.GameId);
+                }
+                else
+                {
+                    (await hoYoPlayService.GetGamePackageAsync(context.GameId, cancellation).ConfigureAwait(false)).EnsureNotNull(context.GameId);
+                }
+                var gameConfigService = serviceScope.ServiceProvider.GetRequiredService<GameConfigService>();
+                if (context.AudioLanguage is Core.AudioLanguage.None)
+                {
+                    context.AudioLanguage = await gameConfigService.GetAudioLanguageAsync(context.GameId, context.InstallPath, cancellation).ConfigureAwait(false);
+                }
+                if (context.CategoryScenario is null)
+                {
+                    context.CategoryScenario = await gameConfigService.GetCategoryScenarioAsync(context.GameId, context.InstallPath, cancellation).ConfigureAwait(false);
+                }
             }
-            context.ConfigIni = config;
-            var gameConfigService = serviceScope.ServiceProvider.GetRequiredService<GameConfigService>();
-            if (context.AudioLanguage is Core.AudioLanguage.None)
+
+            lock (slot.Sync)
             {
-                context.AudioLanguage = await gameConfigService.GetAudioLanguageAsync(context.GameId, context.InstallPath, cancellation);
+                if (slot.IsUninstalling)
+                {
+                    throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
+                }
+                cancellation.ThrowIfCancellationRequested();
+                if (slot.PrepareVersion != prepareVersion)
+                {
+                    throw new OperationCanceledException(cancellation);
+                }
+                Directory.CreateDirectory(context.InstallPath);
             }
-            if (context.CategoryScenario is null)
-            {
-                context.CategoryScenario = await gameConfigService.GetCategoryScenarioAsync(context.GameId, context.InstallPath, cancellation);
-            }
-            Directory.CreateDirectory(request.InstallPath);
             return context;
         }
         catch
         {
-            serviceScope.Dispose();
+            if (context is not null)
+            {
+                context.DisposeServiceScope();
+            }
+            else
+            {
+                serviceScope.Dispose();
+            }
             throw;
         }
     }
 
 
-    private async void ExecuteContext(GameInstallContext context)
+    private void StartExecutionLocked(GameLifecycleSlot slot, GameInstallContext context)
     {
-        await context.ExecuteLock.WaitAsync().ConfigureAwait(false);
+        CancellationHandle runCancel = new(new CancellationTokenSource());
+        slot.RunningContext = context;
+        slot.RunningCancel = runCancel;
+        slot.PendingStartContext = null;
+        slot.PendingStartToken = 0;
+        slot.RunningTask = Task.Run(() => ExecuteContextAsync(slot, context, runCancel));
+    }
+
+
+    private async Task ContinueAfterPriorExitAsync(GameLifecycleSlot slot, GameInstallContext context, Task priorTask, long pendingToken)
+    {
+        try
+        {
+            await priorTask.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            if (context.ExternalProvider is not null)
+            {
+                _logger.LogError("Game install execution cleanup failed. Error: {error}", Helper.FormatSafeExceptionSummary(ex));
+            }
+            else
+            {
+                _logger.LogError(ex, "Game install execution cleanup failed.");
+            }
+            lock (slot.Sync)
+            {
+                if (slot.PendingStartToken == pendingToken)
+                {
+                    slot.PendingStartContext = null;
+                    slot.PendingStartToken = 0;
+                    context.State = RunnerState.Error;
+                    context.ErrorMessage = context.ExternalProvider is not null ? Helper.SanitizeText(ex.Message) : ex.Message;
+                }
+            }
+            return;
+        }
+
+        lock (slot.Sync)
+        {
+            slot.ReleaseCompletedExecution();
+            if (slot.PendingStartToken != pendingToken)
+            {
+                return;
+            }
+            slot.PendingStartContext = null;
+            slot.PendingStartToken = 0;
+
+            if (slot.IsUninstalling
+                || !ReferenceEquals(slot.ActiveContext, context)
+                || context.State != RunnerState.Running
+                || slot.RunningTask is not null)
+            {
+                return;
+            }
+
+            StartExecutionLocked(slot, context);
+        }
+    }
+
+
+    private async Task ExecuteContextAsync(GameLifecycleSlot slot, GameInstallContext context, CancellationHandle runCancel)
+    {
         using IDisposable? scope = _logger.BeginScope(new Dictionary<string, object?> { ["ExtraContext"] = $"[GameBiz={context.GameId.GameBiz}, Operation={context.Operation}]" });
         try
         {
-            context.State = RunnerState.Running;
-            context.Step = RunnerStep.Pending;
-            context.CurrentStep = 0;
-            _logger.LogInformation("GameInstallTask started.");
-            CancellationToken cancellation = context.CancellationToken;
-            await PrepareContextStepsAsync(context, cancellation).ConfigureAwait(false);
-
-            foreach (StepBase step in context.StepList)
+            CancellationToken cancellation = runCancel.Token;
+            lock (slot.Sync)
             {
+                cancellation.ThrowIfCancellationRequested();
+                context.Step = RunnerStep.Pending;
+                context.CurrentStep = 0;
+                context.ExternalPackageCommitted = false;
+            }
+
+            _logger.LogInformation("GameInstallTask started.");
+            if (context.ExternalProvider is HypergryphGameId provider)
+            {
+                await PrepareExternalPackageAsync(context, provider, cancellation).ConfigureAwait(false);
+                context.StepList = null;
+            }
+            await PrepareContextStepsAsync(context, cancellation).ConfigureAwait(false);
+            List<StepBase> steps = context.StepList ?? throw new InvalidOperationException("Installation steps were not prepared.");
+
+            foreach (StepBase step in steps)
+            {
+                cancellation.ThrowIfCancellationRequested();
                 context.CurrentStep++;
                 await step.ExecuteAsync(cancellation).ConfigureAwait(false);
             }
 
-            context.State = RunnerState.Finish;
-            _logger.LogInformation("GameInstallTask finished.");
-        }
-        catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException te)
-        {
-            _logger.LogError(ex, "GameInstallTask timed out.");
-            context.State = RunnerState.Error;
-            context.ErrorMessage = te.Message;
-        }
-        catch (OperationCanceledException) when (context.IsCancellationRequested)
-        {
-            _logger.LogInformation("GameInstallTask canceled, CancelState: {state}", context.CancelState);
-            if (context.State is RunnerState.Running)
+            lock (slot.Sync)
             {
-                context.State = context.CancelState;
+                if (!cancellation.IsCancellationRequested || (context.ExternalPackageCommitted && context.State is not RunnerState.Stop))
+                {
+                    slot.PendingStartContext = null;
+                    slot.PendingStartToken = 0;
+                    context.State = RunnerState.Finish;
+                    ArchiveTerminalContextLocked(slot, context);
+                    _logger.LogInformation("GameInstallTask finished.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (runCancel.Token.IsCancellationRequested)
+        {
+            bool preservedFinish = false;
+            lock (slot.Sync)
+            {
+                if (context.ExternalPackageCommitted && context.State is not RunnerState.Stop)
+                {
+                    slot.PendingStartContext = null;
+                    slot.PendingStartToken = 0;
+                    context.State = RunnerState.Finish;
+                    ArchiveTerminalContextLocked(slot, context);
+                    preservedFinish = true;
+                }
+            }
+            if (preservedFinish)
+            {
+                _logger.LogWarning("GameInstallTask was canceled during post-commit cleanup; preserving committed Finish state.");
+            }
+            else
+            {
+                _logger.LogInformation("GameInstallTask canceled.");
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "GameInstallTask failed.");
-            context.State = RunnerState.Error;
-            context.ErrorMessage = ex.Message;
+            bool preservedFinish = false;
+            lock (slot.Sync)
+            {
+                if (context.ExternalPackageCommitted && context.State is not RunnerState.Stop)
+                {
+                    slot.PendingStartContext = null;
+                    slot.PendingStartToken = 0;
+                    context.State = RunnerState.Finish;
+                    ArchiveTerminalContextLocked(slot, context);
+                    preservedFinish = true;
+                }
+                else if (!runCancel.Token.IsCancellationRequested)
+                {
+                    context.State = RunnerState.Error;
+                    string message = ex is TaskCanceledException { InnerException: TimeoutException timeout } ? timeout.Message : ex.Message;
+                    context.ErrorMessage = context.ExternalProvider is not null ? Helper.SanitizeText(message) : message;
+                }
+            }
+            if (preservedFinish)
+            {
+                _logger.LogWarning("External package cleanup failed after version commit; preserving Finish state. Error: {error}", Helper.FormatSafeExceptionSummary(ex));
+            }
+            else if (context.ExternalProvider is not null)
+            {
+                _logger.LogError("GameInstallTask failed. Error: {error}", Helper.FormatSafeExceptionSummary(ex));
+            }
+            else
+            {
+                _logger.LogError(ex, "GameInstallTask failed.");
+            }
         }
         finally
         {
-            context.ExecuteLock.Release();
+            try
+            {
+                await runCancel.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (slot.Sync)
+                {
+                    if (!ReferenceEquals(slot.ActiveContext, context))
+                    {
+                        context.DisposeServiceScope();
+                    }
+                    else if (context.State is RunnerState.Finish or RunnerState.Stop)
+                    {
+                        ArchiveTerminalContextLocked(slot, context);
+                        slot.ActiveContext = null;
+                        if (ReferenceEquals(slot.PendingStartContext, context))
+                        {
+                            slot.PendingStartContext = null;
+                            slot.PendingStartToken = 0;
+                        }
+                        context.DisposeServiceScope();
+                    }
+                }
+            }
         }
+    }
+
+
+    private static async Task PrepareExternalPackageAsync(GameInstallContext context, HypergryphGameId provider, CancellationToken cancellation)
+    {
+        GameConfigIni diskConfig = await GameConfigService.GetGameConfigIniAsync(context.InstallPath, cancellation).ConfigureAwait(false) ?? new();
+        diskConfig.GameBiz = context.GameId.GameBiz;
+        diskConfig.Channel = provider.Channel;
+        diskConfig.SubChannel = provider.SubChannel;
+        context.ConfigIni = diskConfig;
+
+        string? localVersion = context.Operation is GameInstallOperation.Update ? diskConfig.GameVersion?.ToString() : null;
+        var client = context.ServiceScope.ServiceProvider.GetRequiredService<HypergryphClient>();
+        var metadata = await client.GetLatestGameAsync(provider, localVersion, cancellation).ConfigureAwait(false);
+        if (!Version.TryParse(metadata.Version, out Version? latestVersion))
+        {
+            throw new InvalidDataException($"Invalid latest game version for {provider.GameBiz}.");
+        }
+        var package = HypergryphGamePackageConverter.ToGamePackage(metadata, context.GameId, localVersion);
+        var selected = localVersion is null ? package.Main.Major! : package.Main.Patches.FirstOrDefault() ?? package.Main.Major!;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in selected.GamePackages)
+        {
+            string name = UrlFileName.GetFromUrlPath(file.Url);
+            string tempName = PackageStepBase.GetExternalTempPackageFileName(name, file.Size, file.MD5);
+            if (string.IsNullOrWhiteSpace(name) || name.EndsWith('.') || name.EndsWith(' ')
+                || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || !names.Add(name) || !names.Add(name + ".tmp") || !names.Add(tempName))
+            {
+                throw new InvalidDataException($"Invalid or duplicate fragment file name for {provider.GameBiz}.");
+            }
+        }
+        context.ExternalPackage = selected;
+        context.ExternalTargetVersion = latestVersion;
     }
 
 
@@ -257,77 +692,84 @@ public class GameInstallRunner
             return;
         }
         List<StepBase> steps = new();
-        bool chunkMode = context.GameConfig.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_CHUNK;
-
-        steps.Add(new PrepareStep(context, context.ServiceScope.ServiceProvider));
-        if (context.GameId.GameBiz.Game is GameBiz.hk4e && context.Operation is GameInstallOperation.HotUpdate)
+        if (context.ExternalPackage is not null)
         {
-            steps.Add(new GenshinHotUpdateStep(context, context.ServiceScope.ServiceProvider));
-        }
-        else if (context.GameId.GameBiz.Game is GameBiz.hk4e && context.Operation is GameInstallOperation.UpdateCutscene)
-        {
-            steps.Add(new CutsceneManageStep(context, context.ServiceScope.ServiceProvider));
+            steps.Add(new PackageInstallStep(context, context.ServiceScope.ServiceProvider));
         }
         else
         {
-            if (context.Operation is GameInstallOperation.Install)
+            bool chunkMode = context.GameConfig.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_CHUNK;
+
+            steps.Add(new PrepareStep(context, context.ServiceScope.ServiceProvider));
+            if (context.GameId.GameBiz.Game is GameBiz.hk4e && context.Operation is GameInstallOperation.HotUpdate)
             {
-                if (chunkMode)
-                {
-                    steps.Add(new ChunkInstallStep(context, context.ServiceScope.ServiceProvider));
-                }
-                else
-                {
-                    steps.Add(new PackageInstallStep(context, context.ServiceScope.ServiceProvider));
-                }
+                steps.Add(new GenshinHotUpdateStep(context, context.ServiceScope.ServiceProvider));
             }
-            else if (context.Operation is GameInstallOperation.Predownload)
+            else if (context.GameId.GameBiz.Game is GameBiz.hk4e && context.Operation is GameInstallOperation.UpdateCutscene)
             {
-                if (chunkMode)
-                {
-                    steps.Add(new ChunkPredownloadStep(context, context.ServiceScope.ServiceProvider));
-                }
-                else
-                {
-                    steps.Add(new PackagePredownloadStep(context, context.ServiceScope.ServiceProvider));
-                }
-            }
-            else if (context.Operation is GameInstallOperation.Update)
-            {
-                if (chunkMode)
-                {
-                    steps.Add(new ChunkUpdateStep(context, context.ServiceScope.ServiceProvider));
-                    steps.Add(new ChunkRepairStep(context, context.ServiceScope.ServiceProvider));
-                }
-                else
-                {
-                    steps.Add(new PackageUpdateStep(context, context.ServiceScope.ServiceProvider));
-                    steps.Add(new PackageRepairStep(context, context.ServiceScope.ServiceProvider));
-                }
-            }
-            else if (context.Operation is GameInstallOperation.Repair)
-            {
-                if (chunkMode)
-                {
-                    steps.Add(new ChunkRepairStep(context, context.ServiceScope.ServiceProvider));
-                }
-                else
-                {
-                    steps.Add(new PackageRepairStep(context, context.ServiceScope.ServiceProvider));
-                }
+                steps.Add(new CutsceneManageStep(context, context.ServiceScope.ServiceProvider));
             }
             else
             {
-                _logger.LogWarning("Unsupported game install operation.");
+                if (context.Operation is GameInstallOperation.Install)
+                {
+                    if (chunkMode)
+                    {
+                        steps.Add(new ChunkInstallStep(context, context.ServiceScope.ServiceProvider));
+                    }
+                    else
+                    {
+                        steps.Add(new PackageInstallStep(context, context.ServiceScope.ServiceProvider));
+                    }
+                }
+                else if (context.Operation is GameInstallOperation.Predownload)
+                {
+                    if (chunkMode)
+                    {
+                        steps.Add(new ChunkPredownloadStep(context, context.ServiceScope.ServiceProvider));
+                    }
+                    else
+                    {
+                        steps.Add(new PackagePredownloadStep(context, context.ServiceScope.ServiceProvider));
+                    }
+                }
+                else if (context.Operation is GameInstallOperation.Update)
+                {
+                    if (chunkMode)
+                    {
+                        steps.Add(new ChunkUpdateStep(context, context.ServiceScope.ServiceProvider));
+                        steps.Add(new ChunkRepairStep(context, context.ServiceScope.ServiceProvider));
+                    }
+                    else
+                    {
+                        steps.Add(new PackageUpdateStep(context, context.ServiceScope.ServiceProvider));
+                        steps.Add(new PackageRepairStep(context, context.ServiceScope.ServiceProvider));
+                    }
+                }
+                else if (context.Operation is GameInstallOperation.Repair)
+                {
+                    if (chunkMode)
+                    {
+                        steps.Add(new ChunkRepairStep(context, context.ServiceScope.ServiceProvider));
+                    }
+                    else
+                    {
+                        steps.Add(new PackageRepairStep(context, context.ServiceScope.ServiceProvider));
+                    }
+                }
+                else
+                {
+                    _logger.LogWarning("Unsupported game install operation.");
+                }
+                if (context.Operation is not GameInstallOperation.Predownload)
+                {
+                    steps.Add(new WpfPackageStep(context, context.ServiceScope.ServiceProvider));
+                    steps.Add(new GameChannelSdkStep(context, context.ServiceScope.ServiceProvider));
+                    steps.Add(new PluginStep(context, context.ServiceScope.ServiceProvider));
+                    steps.Add(new DeprecatedFileStep(context, context.ServiceScope.ServiceProvider));
+                }
+                steps.Add(new ConfigIniStep(context, context.ServiceScope.ServiceProvider));
             }
-            if (context.Operation is not GameInstallOperation.Predownload)
-            {
-                steps.Add(new WpfPackageStep(context, context.ServiceScope.ServiceProvider));
-                steps.Add(new GameChannelSdkStep(context, context.ServiceScope.ServiceProvider));
-                steps.Add(new PluginStep(context, context.ServiceScope.ServiceProvider));
-                steps.Add(new DeprecatedFileStep(context, context.ServiceScope.ServiceProvider));
-            }
-            steps.Add(new ConfigIniStep(context, context.ServiceScope.ServiceProvider));
         }
 
         await Parallel.ForEachAsync(steps, cancellation, async (step, token) =>
@@ -343,52 +785,183 @@ public class GameInstallRunner
     public List<GameInstallProgressDTO> GetAllProgress()
     {
         List<GameInstallProgressDTO> list = new();
-        foreach (GameInstallContext context in _tasks.Values)
+        foreach (GameLifecycleSlot slot in _slots.Values)
         {
-            context.RefreshSpeed();
-            list.Add(GameInstallProgress.FromContext(context).ToDTO());
-            if (context.State is RunnerState.Stop or RunnerState.Finish)
+            GameInstallProgressDTO? dto = null;
+
+            lock (slot.Sync)
             {
-                context.ServiceScope.Dispose();
-                _tasks.TryRemove(context.GameId, out _);
+                slot.ReleaseCompletedExecution();
+                if (slot.ActiveContext is GameInstallContext context)
+                {
+                    context.RefreshSpeed();
+                    GameInstallProgress snapshot = GameInstallProgress.FromContext(context);
+                    dto = snapshot.ToDTO();
+                    if (context.State is RunnerState.Stop or RunnerState.Finish
+                        && !(ReferenceEquals(slot.RunningContext, context) && slot.RunningTask is not null))
+                    {
+                        if (snapshot.Generation > 0
+                            && (slot.LastTerminalProgress is null || snapshot.Generation >= slot.LastTerminalProgress.Generation))
+                        {
+                            slot.LastTerminalProgress = snapshot;
+                        }
+                        slot.ActiveContext = null;
+                        if (ReferenceEquals(slot.PendingStartContext, context))
+                        {
+                            slot.PendingStartContext = null;
+                            slot.PendingStartToken = 0;
+                        }
+                        context.DisposeServiceScope();
+                    }
+                }
+                else if (!slot.IsUninstalling && slot.LastTerminalProgress is GameInstallProgress terminal)
+                {
+                    dto = terminal.ToDTO();
+                }
+            }
+
+            if (dto is not null)
+            {
+                list.Add(dto);
             }
         }
         return list;
     }
 
 
+    private static void ArchiveTerminalContextLocked(GameLifecycleSlot slot, GameInstallContext context)
+    {
+        if (context.Generation > 0 && context.State is RunnerState.Finish or RunnerState.Stop)
+        {
+            context.RefreshSpeed();
+            GameInstallProgress snapshot = GameInstallProgress.FromContext(context);
+            if (slot.LastTerminalProgress is null || snapshot.Generation >= slot.LastTerminalProgress.Generation)
+            {
+                slot.LastTerminalProgress = snapshot;
+            }
+        }
+    }
+
+
     public async Task<UninstallGameResponse> UninstallGameAsync(UninstallGameRequest request, CancellationToken cancellation = default)
     {
+        GameLifecycleSlot slot = GetSlot(request.GameId);
+        bool uninstallRegistered = false;
+        bool stoppedActiveTask = false;
+        Task? prepareTask = null;
+        Task? runningTask = null;
         try
         {
-            string installPath = request.InstallPath;
-            if (!Directory.Exists(installPath))
-            {
-                _logger.LogWarning("Game folder does not exist: {installPath}", installPath);
-            }
-            if (Path.GetPathRoot(installPath) == installPath)
+            _ = GetExternalPackageIdentity(request.GameId);
+            string installPath = Path.GetFullPath(request.InstallPath);
+            string? pathRoot = Path.GetPathRoot(installPath);
+            if (!string.IsNullOrEmpty(pathRoot)
+                && string.Equals(Path.TrimEndingDirectorySeparator(installPath), Path.TrimEndingDirectorySeparator(pathRoot), StringComparison.OrdinalIgnoreCase))
             {
                 _logger.LogError("Game folder is the root of drive.");
                 throw new InvalidOperationException("Game folder is the root of drive.");
             }
             _logger.LogInformation("Start to uninstall game ({GameId}): {installPath}", request.GameId, installPath);
-            if (_tasks.TryGetValue(request.GameId, out GameInstallContext? context))
+
+            cancellation.ThrowIfCancellationRequested();
+
+            lock (slot.Sync)
             {
-                context.Cancel(RunnerState.Stop);
+                if (slot.IsUninstalling)
+                {
+                    throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
+                }
+
+                slot.ReleaseCompletedExecution();
+                slot.IsUninstalling = true;
+                uninstallRegistered = true;
+
+                slot.PrepareCancel?.Cancel();
+                prepareTask = slot.PrepareTask;
+                slot.RunningCancel?.Cancel();
+                runningTask = slot.RunningTask;
+
+                slot.PendingStartContext = null;
+                slot.PendingStartToken = 0;
+
+                if (slot.ActiveContext is GameInstallContext activeContext)
+                {
+                    if (activeContext.State is not RunnerState.Finish)
+                    {
+                        activeContext.State = RunnerState.Stop;
+                    }
+                    ArchiveTerminalContextLocked(slot, activeContext);
+                    stoppedActiveTask = true;
+                    slot.ActiveContext = null;
+
+                    if (!(ReferenceEquals(slot.RunningContext, activeContext) && runningTask is not null))
+                    {
+                        activeContext.DisposeServiceScope();
+                    }
+                }
+
+                if (slot.RunningContext is GameInstallContext runningContext)
+                {
+                    if (runningContext.State is not RunnerState.Finish)
+                    {
+                        runningContext.State = RunnerState.Stop;
+                    }
+                    ArchiveTerminalContextLocked(slot, runningContext);
+                    stoppedActiveTask = true;
+                }
             }
-            // todo 更多防御措施
-            string[] files = Directory.GetFiles(installPath, "*", SearchOption.AllDirectories);
-            foreach (string file in files)
+
+            if (prepareTask is not null)
             {
-                File.SetAttributes(file, FileAttributes.Normal);
+                await AwaitTaskExitAsync(prepareTask).ConfigureAwait(false);
+                prepareTask = null;
             }
+            if (runningTask is not null)
+            {
+                await AwaitTaskExitAsync(runningTask).ConfigureAwait(false);
+                runningTask = null;
+            }
+            lock (slot.Sync)
+            {
+                slot.ReleaseCompletedExecution();
+            }
+
+            cancellation.ThrowIfCancellationRequested();
+
+            if (!Directory.Exists(installPath))
+            {
+                _logger.LogWarning("Game folder does not exist: {installPath}", installPath);
+                HardLinkService.DeleteGameFolder(installPath);
+                if (!stoppedActiveTask)
+                {
+                    lock (slot.Sync)
+                    {
+                        slot.LastTerminalProgress = null;
+                    }
+                }
+                return new UninstallGameResponse { Success = true };
+            }
+
+            if (TryFindBlockingProcessInDirectory(installPath, cancellation) is string blockingProcess)
+            {
+                string message = $"Cannot uninstall game while process '{blockingProcess}' is running inside the install directory.";
+                _logger.LogWarning("Abort uninstall ({GameId}): {message}", request.GameId, message);
+                return new UninstallGameResponse { Success = false, ErrorMessage = message };
+            }
+
             cancellation.ThrowIfCancellationRequested();
             BackupScreenshot(request.ScreenshotPath, request.ScreenshotBackupPath);
             cancellation.ThrowIfCancellationRequested();
-            _logger.LogInformation("Deleting folder {installPath} ({count} files).", installPath, files.Length);
-            Directory.Delete(installPath, true);
-            _logger.LogInformation("Finished uninstall game ({GameId}): {installPath}", request.GameId, installPath);
-            HardLinkService.DeleteGameFileItem(request.GameId);
+            int deletedFiles = DeleteDirectoryCancelable(installPath, cancellation);
+            _logger.LogInformation("Finished uninstall game ({GameId}): {installPath} ({count} files deleted).", request.GameId, installPath, deletedFiles);
+            HardLinkService.DeleteGameFolder(installPath);
+            if (!stoppedActiveTask)
+            {
+                lock (slot.Sync)
+                {
+                    slot.LastTerminalProgress = null;
+                }
+            }
             return new UninstallGameResponse { Success = true };
         }
         catch (Exception ex)
@@ -396,6 +969,165 @@ public class GameInstallRunner
             _logger.LogError(ex, "Uninstall game failed");
             return new UninstallGameResponse { Success = false, ErrorMessage = ex.Message };
         }
+        finally
+        {
+            if (uninstallRegistered)
+            {
+                if (prepareTask is not null)
+                {
+                    await AwaitTaskExitAsync(prepareTask).ConfigureAwait(false);
+                }
+                if (runningTask is not null)
+                {
+                    await AwaitTaskExitAsync(runningTask).ConfigureAwait(false);
+                }
+                lock (slot.Sync)
+                {
+                    slot.ReleaseCompletedExecution();
+                    slot.IsUninstalling = false;
+                }
+            }
+        }
+    }
+
+
+    private static async Task AwaitTaskExitAsync(Task task)
+    {
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch
+        {
+            // Prior task logs its own failure; uninstall only waits for complete exit and scope disposal.
+        }
+    }
+
+
+    private static int DeleteDirectoryCancelable(string rootDirectory, CancellationToken cancellation)
+    {
+        int deletedFiles = 0;
+        foreach (string file in Directory.EnumerateFiles(rootDirectory, "*", SearchOption.AllDirectories))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            File.SetAttributes(file, FileAttributes.Normal);
+            File.Delete(file);
+            deletedFiles++;
+        }
+
+        List<string> subDirectories = Directory.EnumerateDirectories(rootDirectory, "*", SearchOption.AllDirectories)
+            .OrderByDescending(static path => path.Length)
+            .ToList();
+        foreach (string subDir in subDirectories)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            ClearDirectoryReadOnlyAttribute(subDir);
+            Directory.Delete(subDir, false);
+        }
+
+        cancellation.ThrowIfCancellationRequested();
+        ClearDirectoryReadOnlyAttribute(rootDirectory);
+        Directory.Delete(rootDirectory, false);
+        return deletedFiles;
+    }
+
+
+    private static void ClearDirectoryReadOnlyAttribute(string directory)
+    {
+        FileAttributes attributes = File.GetAttributes(directory);
+        if ((attributes & FileAttributes.ReadOnly) != 0)
+        {
+            File.SetAttributes(directory, attributes & ~FileAttributes.ReadOnly);
+        }
+    }
+
+
+    private static string? TryFindBlockingProcessInDirectory(string installPath, CancellationToken cancellation)
+    {
+        const int ERROR_INSUFFICIENT_BUFFER = 122;
+        string normalizedDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installPath));
+        string normalizedRoot = normalizedDirectory + Path.DirectorySeparatorChar;
+        int currentProcessId = Environment.ProcessId;
+        Process[] allProcesses = Process.GetProcesses();
+        try
+        {
+            foreach (Process process in allProcesses)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                if (process.Id == currentProcessId || process.Id <= 4 || TryHasProcessExited(process))
+                {
+                    continue;
+                }
+                string? imagePath = TryGetProcessImagePath(process.Id, ERROR_INSUFFICIENT_BUFFER);
+                if (string.IsNullOrWhiteSpace(imagePath))
+                {
+                    continue;
+                }
+                string fullImagePath;
+                try
+                {
+                    fullImagePath = Path.GetFullPath(imagePath);
+                }
+                catch
+                {
+                    continue;
+                }
+                if (fullImagePath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    return $"{Path.GetFileName(fullImagePath)} (PID {process.Id})";
+                }
+            }
+            return null;
+        }
+        finally
+        {
+            foreach (Process process in allProcesses)
+            {
+                process.Dispose();
+            }
+        }
+    }
+
+
+    private static bool TryHasProcessExited(Process process)
+    {
+        try
+        {
+            return process.HasExited;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+
+    private static string? TryGetProcessImagePath(int processId, int insufficientBufferError)
+    {
+        using Kernel32.SafeHPROCESS handle = Kernel32.OpenProcess(
+            (uint)Kernel32.ProcessAccess.PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            (uint)processId);
+        if (handle.IsInvalid)
+        {
+            return null;
+        }
+        int capacity = 1024;
+        while (capacity <= 32768)
+        {
+            StringBuilder buffer = new(capacity);
+            uint size = (uint)buffer.Capacity;
+            if (Kernel32.QueryFullProcessImageName(handle, Kernel32.PROCESS_NAME.PROCESS_NAME_WIN32, buffer, ref size))
+            {
+                return buffer.ToString();
+            }
+            if (Marshal.GetLastWin32Error() != insufficientBufferError)
+            {
+                return null;
+            }
+            capacity *= 2;
+        }
+        return null;
     }
 
 
@@ -437,6 +1169,88 @@ public class GameInstallRunner
             }
         }
         _logger.LogInformation("Backed up {count} screenshots.", count);
+    }
+
+
+    private sealed class GameLifecycleSlot
+    {
+        public object Sync { get; } = new();
+
+        public bool IsUninstalling { get; set; }
+
+        public long PrepareVersion { get; set; }
+
+        public Task? PrepareTask { get; set; }
+
+        public CancellationHandle? PrepareCancel { get; set; }
+
+        public GameInstallContext? ActiveContext { get; set; }
+
+        public GameInstallProgress? LastTerminalProgress { get; set; }
+
+        public GameInstallContext? RunningContext { get; set; }
+
+        public Task? RunningTask { get; set; }
+
+        public CancellationHandle? RunningCancel { get; set; }
+
+        public long PendingStartSequence { get; set; }
+
+        public long PendingStartToken { get; set; }
+
+        public GameInstallContext? PendingStartContext { get; set; }
+
+        public void ReleaseCompletedExecution()
+        {
+            if (RunningTask is { IsCompleted: true })
+            {
+                RunningTask = null;
+                RunningContext = null;
+                RunningCancel = null;
+            }
+        }
+    }
+
+
+    private sealed class CancellationHandle(CancellationTokenSource source)
+    {
+        private readonly object _sync = new();
+        private Task? _callbacks;
+        private bool _closed;
+
+        public CancellationToken Token { get; } = source.Token;
+
+        public void Cancel()
+        {
+            lock (_sync)
+            {
+                if (!_closed)
+                {
+                    _callbacks ??= source.CancelAsync();
+                }
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Task? callbacks;
+            lock (_sync)
+            {
+                _closed = true;
+                callbacks = _callbacks;
+            }
+            try
+            {
+                if (callbacks is not null)
+                {
+                    await callbacks.ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                source.Dispose();
+            }
+        }
     }
 
 }

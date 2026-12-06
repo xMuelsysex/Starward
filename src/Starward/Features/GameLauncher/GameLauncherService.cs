@@ -13,11 +13,13 @@ using Starward.GameInstall.HotUpdate;
 using Starward.GameInstall.Model;
 using Starward.Helpers;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,6 +32,8 @@ internal partial class GameLauncherService
 
     private readonly HoYoPlayService _hoYoPlayService;
 
+    private readonly HypergryphClient _hypergryphClient;
+
     private readonly GameConfigService _gameConfigService;
 
     private readonly PassportService _passportService;
@@ -41,6 +45,7 @@ internal partial class GameLauncherService
 
     public GameLauncherService(ILogger<GameLauncherService> logger,
                                HoYoPlayService hoYoPlayService,
+                               HypergryphClient hypergryphClient,
                                PassportService passportService,
                                GameConfigService gameConfigService,
                                PlayTimeRecordService playTimeRecorderService,
@@ -48,6 +53,7 @@ internal partial class GameLauncherService
     {
         _logger = logger;
         _hoYoPlayService = hoYoPlayService;
+        _hypergryphClient = hypergryphClient;
         _gameConfigService = gameConfigService;
         _passportService = passportService;
         _playTimeRecorderService = playTimeRecorderService;
@@ -72,7 +78,8 @@ internal partial class GameLauncherService
 
     public static bool CanInstallGamePackage(GameBiz gameBiz)
     {
-        return IsHoYoPlayGame(gameBiz);
+        return IsHoYoPlayGame(gameBiz)
+            || HypergryphGameRegistry.HasCapability(gameBiz, HypergryphGameCapabilityKind.PackageInstall);
     }
 
 
@@ -215,6 +222,34 @@ internal partial class GameLauncherService
     }
 
 
+    public static List<GameInstallDirectory> GetAllGameInstallDirectories(GameId gameId)
+    {
+        return GameEntryService.GetInstallDirectories(gameId)
+            .Select(x => new GameInstallDirectory(GetFullPathIfRelativePath(x.Path), x.Removable))
+            .ToList();
+    }
+
+
+    public static List<string> GetAllGameInstallPaths(GameId gameId)
+    {
+        return GetAllGameInstallDirectories(gameId).Select(x => x.Path).ToList();
+    }
+
+
+    public string? SelectGameInstallPath(GameId gameId, string path)
+    {
+        GameEntryService.SelectInstallDirectory(gameId, path);
+        return GetGameInstallPath(gameId);
+    }
+
+
+    public string? RemoveGameInstallPath(GameId gameId, string path)
+    {
+        GameEntryService.RemoveInstallDirectory(gameId, path);
+        return GetGameInstallPath(gameId);
+    }
+
+
     #endregion
 
 
@@ -246,6 +281,15 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public async Task<(Version? Latest, Version? Predownload)> GetLatestGameVersionAsync(GameId gameId, CancellationToken cancellation)
     {
+        if (HypergryphGameId.FromGameBiz(gameId.GameBiz) is { HasVerifiedPackageContract: true } external)
+        {
+            var metadata = await _hypergryphClient.GetLatestGameAsync(external, cancellationToken: cancellation);
+            if (!Version.TryParse(metadata.Version, out Version? externalLatestVersion))
+            {
+                throw new InvalidDataException($"Invalid latest game version for {external.GameBiz}.");
+            }
+            return (externalLatestVersion, null);
+        }
         if (!GameId.IsSupportedHoYoPlayGameId(gameId))
         {
             return (null, null);
@@ -488,6 +532,241 @@ internal partial class GameLauncherService
     }
 
 
+    private sealed class GameLaunchUninstallGate
+    {
+        public int ActiveLaunches;
+        public bool IsUninstalling;
+    }
+
+    private sealed class ReleaseActionScope(Action onDispose) : IDisposable
+    {
+        private Action? _onDispose = onDispose;
+
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref _onDispose, null)?.Invoke();
+        }
+    }
+
+    private static readonly ConcurrentDictionary<GameId, GameLaunchUninstallGate> _launchUninstallGates = new();
+
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const int ERROR_INSUFFICIENT_BUFFER = 122;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nint OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageName(nint hProcess, uint dwFlags, [Out] char[] lpExeName, ref int lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(nint hObject);
+
+
+    public static bool IsUninstalling(GameId gameId)
+    {
+        if (!_launchUninstallGates.TryGetValue(gameId, out GameLaunchUninstallGate? gate))
+        {
+            return false;
+        }
+        lock (gate)
+        {
+            return gate.IsUninstalling;
+        }
+    }
+
+
+    public static IDisposable AcquireLaunchScope(GameId gameId)
+    {
+        GameLaunchUninstallGate gate = _launchUninstallGates.GetOrAdd(gameId, static _ => new GameLaunchUninstallGate());
+        lock (gate)
+        {
+            if (gate.IsUninstalling)
+            {
+                throw new InvalidOperationException($"Game ({gameId}) is currently uninstalling.");
+            }
+            gate.ActiveLaunches++;
+        }
+        return new ReleaseActionScope(() =>
+        {
+            lock (gate)
+            {
+                if (gate.ActiveLaunches > 0)
+                {
+                    gate.ActiveLaunches--;
+                }
+            }
+        });
+    }
+
+
+    public static bool TryAcquireUninstallScope(GameId gameId, out IDisposable? scope)
+    {
+        GameLaunchUninstallGate gate = _launchUninstallGates.GetOrAdd(gameId, static _ => new GameLaunchUninstallGate());
+        lock (gate)
+        {
+            if (gate.IsUninstalling || gate.ActiveLaunches > 0)
+            {
+                scope = null;
+                return false;
+            }
+            gate.IsUninstalling = true;
+        }
+        scope = new ReleaseActionScope(() =>
+        {
+            lock (gate)
+            {
+                gate.IsUninstalling = false;
+            }
+        });
+        return true;
+    }
+
+
+    /// <summary>
+    /// 检测阻止卸载的游戏或目录占用进程（包含挂起进程）。
+    /// </summary>
+    public async Task<bool> HasBlockingGameProcessAsync(GameId gameId, string? installPath, CancellationToken cancellation)
+    {
+        string? exeName = GetGameExeName(gameId.GameBiz);
+        if (string.IsNullOrWhiteSpace(exeName) && GameId.IsSupportedHoYoPlayGameId(gameId))
+        {
+            try
+            {
+                var config = await _hoYoPlayService.GetGameConfigAsync(gameId, cancellation);
+                exeName = config?.ExeFileName;
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "GetGameConfigAsync failed while checking blocking process for {GameId}.", gameId);
+            }
+        }
+        return await HasBlockingGameProcessCoreAsync(exeName, installPath, cancellation);
+    }
+
+
+    internal static Task<bool> HasBlockingGameProcessCoreAsync(string? exeName, string? installPath, CancellationToken cancellation)
+    {
+        return Task.Run(() =>
+        {
+            cancellation.ThrowIfCancellationRequested();
+            int currentSessionId = Process.GetCurrentProcess().SessionId;
+            if (!string.IsNullOrWhiteSpace(exeName))
+            {
+                string processName = Path.GetFileNameWithoutExtension(exeName);
+                Process[] named = Process.GetProcessesByName(processName);
+                try
+                {
+                    foreach (Process process in named)
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        if (process.SessionId == currentSessionId && !TryHasProcessExited(process))
+                        {
+                            return true;
+                        }
+                    }
+                }
+                finally
+                {
+                    foreach (Process process in named)
+                    {
+                        process.Dispose();
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(installPath))
+            {
+                return false;
+            }
+
+            string normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installPath));
+            string root = Path.EndsInDirectorySeparator(normalizedRoot)
+                ? normalizedRoot
+                : normalizedRoot + Path.DirectorySeparatorChar;
+            int currentProcessId = Environment.ProcessId;
+            Process[] allProcesses = Process.GetProcesses();
+            try
+            {
+                foreach (Process process in allProcesses)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    if (process.Id <= 4 || process.Id == currentProcessId || TryHasProcessExited(process))
+                    {
+                        continue;
+                    }
+                    string? imagePath = TryGetProcessImagePath(process.Id);
+                    if (!string.IsNullOrWhiteSpace(imagePath)
+                        && Path.GetFullPath(imagePath).StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+            finally
+            {
+                foreach (Process process in allProcesses)
+                {
+                    process.Dispose();
+                }
+            }
+            return false;
+        }, cancellation);
+    }
+
+
+    private static bool TryHasProcessExited(Process process)
+    {
+        try
+        {
+            return process.HasExited;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+
+    private static string? TryGetProcessImagePath(int processId)
+    {
+        nint handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (handle == 0)
+        {
+            return null;
+        }
+        try
+        {
+            int capacity = 1024;
+            while (capacity <= 32768)
+            {
+                char[] buffer = new char[capacity];
+                int size = buffer.Length;
+                if (QueryFullProcessImageName(handle, 0, buffer, ref size))
+                {
+                    return new string(buffer, 0, size);
+                }
+                if (Marshal.GetLastWin32Error() != ERROR_INSUFFICIENT_BUFFER)
+                {
+                    return null;
+                }
+                capacity *= 2;
+            }
+            return null;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+
     public Task<Process?> StartGameAsync(GameBiz gameBiz, string? installPath = null, bool shadeConsent = false, CancellationToken cancellation = default)
     {
         GameId gameId = GameId.FromAnyGameBiz(gameBiz) ?? throw new NotSupportedException($"{gameBiz} direct launch is not supported.");
@@ -502,6 +781,7 @@ internal partial class GameLauncherService
     public async Task<Process?> StartGameAsync(GameId gameId, string? installPath = null, bool shadeConsent = false, CancellationToken cancellation = default)
     {
         const int ERROR_CANCELLED = 0x000004C7;
+        using IDisposable launchScope = AcquireLaunchScope(gameId);
         try
         {
             if (await GetGameProcessAsync(gameId, cancellation) is Process existingProcess)

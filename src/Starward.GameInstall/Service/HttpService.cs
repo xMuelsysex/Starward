@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Threading.RateLimiting;
 
@@ -47,11 +48,21 @@ internal class HttpService
         {
             HttpRequestMessage request = new(HttpMethod.Get, url) { VersionPolicy = HttpVersionPolicy.RequestVersionOrHigher };
             request.Headers.Range = range;
-            HttpResponseMessage response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+            HttpResponseMessage response;
+            try
+            {
+                response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex)
+            {
+                throw Helper.CreateSafeHttpRequestException(url, ex);
+            }
             if (!response.IsSuccessStatusCode)
             {
+                HttpStatusCode statusCode = response.StatusCode;
+                string reason = string.IsNullOrWhiteSpace(response.ReasonPhrase) ? statusCode.ToString() : response.ReasonPhrase;
                 response.Dispose();
-                response.EnsureSuccessStatusCode();
+                throw new HttpRequestException($"HTTP {(int)statusCode} ({reason}) for '{Helper.GetSafeUrlDisplay(url)}'.", null, statusCode);
             }
             result?.Dispose();
             result = response;

@@ -43,7 +43,14 @@ internal class StepBase
             BackoffType = DelayBackoffType.Linear,
             OnRetry = args =>
             {
-                _stepLogger.LogWarning(args.Outcome.Exception, "Operation failed, retry attempt {attempt}.", args.AttemptNumber + 1);
+                if (_context.ExternalProvider is not null)
+                {
+                    _stepLogger.LogWarning("Operation failed, retry attempt {attempt}. Error: {error}", args.AttemptNumber + 1, Helper.FormatSafeExceptionSummary(args.Outcome.Exception));
+                }
+                else
+                {
+                    _stepLogger.LogWarning(args.Outcome.Exception, "Operation failed, retry attempt {attempt}.", args.AttemptNumber + 1);
+                }
                 return default;
             }
         }).Build();
@@ -72,7 +79,14 @@ internal class StepBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _stepLogger.LogError(ex, "Step failed.");
+            if (_context.ExternalProvider is not null)
+            {
+                _stepLogger.LogError("Step failed. Error: {error}", Helper.FormatSafeExceptionSummary(ex));
+            }
+            else
+            {
+                _stepLogger.LogError(ex, "Step failed.");
+            }
             throw;
         }
     }

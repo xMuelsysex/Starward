@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Core.Hypergryph;
 using Starward.Features.GameLauncher;
 using Starward.Features.GameSelector;
 using Starward.GameInstall;
@@ -12,6 +13,7 @@ using Starward.Helpers;
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -45,6 +47,8 @@ public sealed partial class InstallGameDialog : ContentDialogBase
     private LauncherConfigModel LauncherConfig;
 
     private GameConfig GameConfig;
+
+    private string GameForInstallPath;
 
     private string LauncherForInstallPath;
 
@@ -109,7 +113,15 @@ public sealed partial class InstallGameDialog : ContentDialogBase
                 ErrorMessage = Lang.InstallGameDialog_GameResourcesDoNotExist;
                 return;
             }
-            LauncherConfig = LauncherConfigModel.FromId(_hoYoPlayService.GetLauncherConfig(CurrentGameId)?.Id)!;
+            var external = HypergryphGameId.FromGameBiz(CurrentGameId.GameBiz);
+            if (CurrentGameId.GameBiz.IsHypergryph() && external is not { HasVerifiedPackageContract: true })
+            {
+                ErrorMessage = Lang.InstallGameDialog_GameResourcesDoNotExist;
+                return;
+            }
+            LauncherConfig = external is null
+                ? LauncherConfigModel.FromId(_hoYoPlayService.GetLauncherConfig(CurrentGameId)?.Id)!
+                : LauncherConfigModel.Hypergryph;
             if (LauncherConfig is null)
             {
                 ErrorMessage = Lang.InstallGameDialog_GameResourcesDoNotExist;
@@ -127,12 +139,30 @@ public sealed partial class InstallGameDialog : ContentDialogBase
                 LauncherForInstallPath = LauncherConfig.Id;
             }
 
+            if (external is not null)
+            {
+                var metadata = await AppConfig.GetService<HypergryphClient>().GetLatestGameAsync(external, cancellationToken: cancellation);
+                if (!Version.TryParse(metadata.Version, out Version? latestVersion))
+                {
+                    throw new InvalidDataException($"Invalid latest game version for {external.GameBiz}.");
+                }
+                LatestGameVersion = latestVersion.ToString();
+                FullGameResourceSizeText = SizeTextFormat.ToGB(metadata.Package.Packs.Sum(x => x.PackageSize));
+                FullCompressedResourceSizeText = FullGameResourceSizeText;
+                FullUncompressedResourceSize = metadata.Package.TotalSize;
+                FullUncompressedResourceSizeText = SizeTextFormat.ToGB(FullUncompressedResourceSize);
+                GameForInstallPath = HypergryphGameRegistry.FromGameBiz(CurrentGameId.GameBiz)?.LocalIdentity?.DefaultInstallFolderName ?? CurrentGameId.GameBiz.Value;
+                SetDefaultInstallationPath();
+                return;
+            }
+
             GameConfig = (await _hoYoPlayService.GetGameConfigAsync(CurrentGameId, cancellation))!;
             if (GameConfig is null)
             {
                 ErrorMessage = Lang.InstallGameDialog_GameResourcesDoNotExist;
                 return;
             }
+            GameForInstallPath = GameConfig.InstallationDir;
             if (!await GetGameResourceAsync(cancellation))
             {
                 ErrorMessage = Lang.InstallGameDialog_GameResourcesDoNotExist;
@@ -253,7 +283,7 @@ public sealed partial class InstallGameDialog : ContentDialogBase
             {
                 baseFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HoYoGame");
             }
-            string target = Path.Combine(baseFolder, LauncherForInstallPath, GameConfig.InstallationDir);
+            string target = Path.Combine(baseFolder, LauncherForInstallPath, GameForInstallPath);
             if (Path.IsPathFullyQualified(target))
             {
                 SetInstallationPath(Path.GetFullPath(target));
@@ -307,7 +337,7 @@ public sealed partial class InstallGameDialog : ContentDialogBase
             {
                 if (AutomaticallyCreateSubfolderForInstall)
                 {
-                    path = Path.Combine(path, LauncherForInstallPath, GameConfig.InstallationDir);
+                    path = Path.Combine(path, LauncherForInstallPath, GameForInstallPath);
                 }
                 SetInstallationPath(path);
             }
@@ -372,14 +402,24 @@ public sealed partial class InstallGameDialog : ContentDialogBase
     {
         try
         {
+            ErrorMessage = null;
             string installPath = InstallationPath;
-            GameInstallProgress? task = await _gameInstallService.StartInstallAsync(CurrentGameId, installPath, SelectedCategoryScenario, GetDefaultAudioLanguage(), UnloadCancellationToken);
-            if (task is not null && task.State is not RunnerState.Stop and not RunnerState.Error)
+            AudioLanguage audio = CurrentGameId.GameBiz.IsHypergryph() ? AudioLanguage.None : GetDefaultAudioLanguage();
+            GameInstallProgress? task = await _gameInstallService.StartInstallAsync(CurrentGameId, installPath, SelectedCategoryScenario, audio, UnloadCancellationToken);
+            if (task is null)
             {
-                _gameLauncherService.ChangeGameInstallPath(CurrentGameId, installPath);
-                WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
-                Close();
+                ErrorMessage = Lang.RPCServiceExitedUnexpectedly;
+                return;
             }
+            if (task.State is RunnerState.Stop or RunnerState.Error)
+            {
+                ErrorMessage = string.IsNullOrWhiteSpace(task.ErrorMessage) ? Lang.DownloadGamePage_UnknownError : task.ErrorMessage;
+                return;
+            }
+            _gameLauncherService.ChangeGameInstallPath(CurrentGameId, installPath);
+            WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
+            WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
+            Close();
         }
         catch (Exception ex)
         {

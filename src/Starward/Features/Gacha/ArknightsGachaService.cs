@@ -142,7 +142,7 @@ internal partial class ArknightsGachaService : GachaLogService
             SELECT *
             FROM {GachaTableName}
             WHERE GameBiz = @GameBiz AND Uid = @uid
-            ORDER BY GachaTs, Position, CharName;
+            ORDER BY GachaTs, Position, COALESCE(CategoryId, ''), CharName;
             """, new { GameBiz = CurrentGameBiz, uid }).ToList();
 
         var icons = ActiveGameBiz.Game is GameBiz.endfield ? [] : GetIcons(records);
@@ -656,7 +656,7 @@ internal partial class ArknightsGachaService : GachaLogService
         foreach (var item in records)
         {
             RepairTimestampPrecision(dapper, t, item, summary, cachedPools);
-            var old = QueryRecordByUniqueKey(dapper, t, item.Record);
+            var old = QueryRecordByUniqueKey(dapper, t, item, cachedPools);
             if (old is null)
             {
                 affect += InsertRecord(dapper, t, item.Record);
@@ -696,6 +696,10 @@ internal partial class ArknightsGachaService : GachaLogService
     private static void RepairTimestampPrecision(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, NormalizedArknightsGachaRecord item, ArknightsGachaImportSummary summary, IReadOnlyCollection<ArknightsGachaPool> pools)
     {
         var record = item.Record;
+        if (!string.IsNullOrWhiteSpace(record.SeqId))
+        {
+            return;
+        }
         long unixSeconds = record.GachaTs / 1000;
         long secondStartUnixMilliseconds = unixSeconds * 1000;
         long secondEndUnixMilliseconds = secondStartUnixMilliseconds + 1000;
@@ -710,7 +714,7 @@ internal partial class ArknightsGachaService : GachaLogService
               AND (SeqId IS NULL OR SeqId = '')
               AND GachaTs >= @SecondStartUnixMilliseconds
               AND GachaTs < @SecondEndUnixMilliseconds
-            ORDER BY GachaTs;
+            ORDER BY GachaTs, COALESCE(CategoryId, '');
             """, new
         {
             record.GameBiz,
@@ -722,12 +726,29 @@ internal partial class ArknightsGachaService : GachaLogService
             SecondEndUnixMilliseconds = secondEndUnixMilliseconds,
         }, transaction).ToList();
 
+        if (existing.Count == 0)
+        {
+            return;
+        }
+
+        string incomingCategory = record.CategoryId ?? "";
+
         if (item.TimestampPrecision is ArknightsGachaTimestampPrecision.SecondsFallback)
         {
-            var millisecondRecord = existing.FirstOrDefault(x => x.GachaTs != secondStartUnixMilliseconds);
-            if (millisecondRecord is not null)
+            var exactMillisecond = existing.FirstOrDefault(x => x.GachaTs != secondStartUnixMilliseconds
+                && string.Equals(x.CategoryId ?? "", incomingCategory, StringComparison.Ordinal));
+            if (exactMillisecond is not null)
             {
-                record.GachaTs = millisecondRecord.GachaTs;
+                record.GachaTs = exactMillisecond.GachaTs;
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(record.CategoryId) || !item.HasExplicitCategoryId)
+            {
+                var millisecondCandidates = existing.Where(x => x.GachaTs != secondStartUnixMilliseconds).ToList();
+                if (millisecondCandidates.Count == 1)
+                {
+                    record.GachaTs = millisecondCandidates[0].GachaTs;
+                }
             }
             return;
         }
@@ -737,28 +758,69 @@ internal partial class ArknightsGachaService : GachaLogService
             return;
         }
 
-        var secondsRecord = existing.FirstOrDefault(x => x.GachaTs == secondStartUnixMilliseconds);
+        var secondsCandidates = existing.Where(x => x.GachaTs == secondStartUnixMilliseconds).ToList();
+        if (secondsCandidates.Count == 0)
+        {
+            return;
+        }
+
+        bool matchedByFallback = false;
+        ArknightsGachaRecord? secondsRecord = secondsCandidates.FirstOrDefault(x => string.Equals(x.CategoryId ?? "", incomingCategory, StringComparison.Ordinal));
+        if (secondsRecord is null && !string.IsNullOrWhiteSpace(record.CategoryId))
+        {
+            string legacyCategoryHash = GetStableCategoryValue(record.CategoryId).ToString(CultureInfo.InvariantCulture);
+            secondsRecord = secondsCandidates.FirstOrDefault(x => string.Equals(x.CategoryId, legacyCategoryHash, StringComparison.Ordinal));
+        }
+        if (secondsRecord is null && secondsCandidates.Count == 1)
+        {
+            ArknightsGachaRecord only = secondsCandidates[0];
+            if (string.IsNullOrWhiteSpace(only.CategoryId)
+                || (item.HasExplicitCategoryId
+                    && IsSameOrMissingPoolName(only.PoolName, record.PoolName)
+                    && TryInferCategory(only, pools, out var inferred)
+                    && string.Equals(only.CategoryId, inferred.Id, StringComparison.Ordinal)))
+            {
+                secondsRecord = only;
+                matchedByFallback = true;
+            }
+        }
         if (secondsRecord is null)
         {
             return;
         }
 
-        var targetMillisecondRecord = existing.FirstOrDefault(x => x.GachaTs == record.GachaTs);
+        var targetMillisecondRecord = existing.FirstOrDefault(x => x.GachaTs == record.GachaTs
+            && (string.Equals(x.CategoryId ?? "", secondsRecord.CategoryId ?? "", StringComparison.Ordinal)
+                || string.Equals(x.CategoryId ?? "", incomingCategory, StringComparison.Ordinal)));
         if (targetMillisecondRecord is null)
         {
-            if (QueryRecordByUniqueKey(dapper, transaction, record) is not null)
+            if (matchedByFallback && existing.Any(x => x.GachaTs == record.GachaTs))
+            {
+                return;
+            }
+            var upgradedProbe = CloneRecord(secondsRecord);
+            upgradedProbe.GachaTs = record.GachaTs;
+            if (QueryRecordByExactKey(dapper, transaction, upgradedProbe) is not null
+                || QueryRecordByExactKey(dapper, transaction, record) is not null)
             {
                 return;
             }
             int updated = dapper.Execute("""
                 UPDATE ArknightsGachaRecord
                 SET GachaTs = @NewGachaTs
-                WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @OldGachaTs AND CharName = @CharName AND (SeqId IS NULL OR SeqId = '');
+                WHERE GameBiz = @GameBiz
+                  AND Uid = @Uid
+                  AND COALESCE(CategoryId, '') = COALESCE(@OldCategoryId, '')
+                  AND Position = @Position
+                  AND GachaTs = @OldGachaTs
+                  AND CharName = @CharName
+                  AND (SeqId IS NULL OR SeqId = '');
                 """, new
             {
                 NewGachaTs = record.GachaTs,
                 secondsRecord.GameBiz,
                 secondsRecord.Uid,
+                OldCategoryId = secondsRecord.CategoryId,
                 secondsRecord.Position,
                 OldGachaTs = secondsRecord.GachaTs,
                 secondsRecord.CharName,
@@ -782,37 +844,129 @@ internal partial class ArknightsGachaService : GachaLogService
         }
         dapper.Execute("""
             DELETE FROM ArknightsGachaRecord
-            WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName AND (SeqId IS NULL OR SeqId = '');
+            WHERE GameBiz = @GameBiz
+              AND Uid = @Uid
+              AND COALESCE(CategoryId, '') = COALESCE(@CategoryId, '')
+              AND Position = @Position
+              AND GachaTs = @GachaTs
+              AND CharName = @CharName
+              AND (SeqId IS NULL OR SeqId = '');
             """, secondsRecord, transaction);
         summary.TimestampUpgradeCount++;
     }
 
 
-    private static ArknightsGachaRecord? QueryRecordByUniqueKey(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, ArknightsGachaRecord record)
+    private static ArknightsGachaRecord? QueryRecordByExactKey(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, ArknightsGachaRecord record)
     {
         if (!string.IsNullOrWhiteSpace(record.SeqId))
         {
-            var bySeqId = dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
+            return dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
                 SELECT *
                 FROM ArknightsGachaRecord
                 WHERE GameBiz = @GameBiz
                   AND Uid = @Uid
-                  AND CategoryId IS @CategoryId
-                  AND GachaPoolId IS @GachaPoolId
+                  AND COALESCE(CategoryId, '') = COALESCE(@CategoryId, '')
+                  AND COALESCE(GachaPoolId, '') = COALESCE(@GachaPoolId, '')
                   AND SeqId = @SeqId
                 LIMIT 1;
                 """, record, transaction);
-            if (bySeqId is not null)
-            {
-                return bySeqId;
-            }
         }
         return dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
             SELECT *
             FROM ArknightsGachaRecord
-            WHERE GameBiz = @GameBiz AND Uid = @Uid AND Position = @Position AND GachaTs = @GachaTs AND CharName = @CharName AND (SeqId IS NULL OR SeqId = '')
+            WHERE GameBiz = @GameBiz
+              AND Uid = @Uid
+              AND COALESCE(CategoryId, '') = COALESCE(@CategoryId, '')
+              AND Position = @Position
+              AND GachaTs = @GachaTs
+              AND CharName = @CharName
+              AND (SeqId IS NULL OR SeqId = '')
             LIMIT 1;
             """, record, transaction);
+    }
+
+
+    private static ArknightsGachaRecord? QueryRecordByUniqueKey(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, NormalizedArknightsGachaRecord item, IReadOnlyCollection<ArknightsGachaPool> pools)
+    {
+        var record = item.Record;
+        var exact = QueryRecordByExactKey(dapper, transaction, record);
+        if (exact is not null || !string.IsNullOrWhiteSpace(record.SeqId))
+        {
+            return exact;
+        }
+
+        if (item.Source is ArknightsGachaImportSource.Official && !string.IsNullOrWhiteSpace(record.CategoryId))
+        {
+            string legacyCategoryHash = GetStableCategoryValue(record.CategoryId).ToString(CultureInfo.InvariantCulture);
+            var byLegacyHash = dapper.QueryFirstOrDefault<ArknightsGachaRecord>("""
+                SELECT *
+                FROM ArknightsGachaRecord
+                WHERE GameBiz = @GameBiz
+                  AND Uid = @Uid
+                  AND CategoryId = @LegacyCategoryId
+                  AND Position = @Position
+                  AND GachaTs = @GachaTs
+                  AND CharName = @CharName
+                  AND (SeqId IS NULL OR SeqId = '')
+                LIMIT 1;
+                """, new
+            {
+                record.GameBiz,
+                record.Uid,
+                LegacyCategoryId = legacyCategoryHash,
+                record.Position,
+                record.GachaTs,
+                record.CharName,
+            }, transaction);
+            if (byLegacyHash is not null)
+            {
+                return byLegacyHash;
+            }
+        }
+
+        var candidates = dapper.Query<ArknightsGachaRecord>("""
+            SELECT *
+            FROM ArknightsGachaRecord
+            WHERE GameBiz = @GameBiz
+              AND Uid = @Uid
+              AND Position = @Position
+              AND GachaTs = @GachaTs
+              AND CharName = @CharName
+              AND (SeqId IS NULL OR SeqId = '')
+            LIMIT 2;
+            """, record, transaction).ToList();
+
+        if (candidates.Count != 1)
+        {
+            return null;
+        }
+
+        var candidate = candidates[0];
+        if (string.IsNullOrWhiteSpace(record.CategoryId) || !item.HasExplicitCategoryId)
+        {
+            return candidate;
+        }
+        if (string.IsNullOrWhiteSpace(candidate.CategoryId))
+        {
+            return candidate;
+        }
+        if (item.Source is ArknightsGachaImportSource.Official
+            && item.HasExplicitCategoryId
+            && IsSameOrMissingPoolName(candidate.PoolName, record.PoolName)
+            && TryInferCategory(candidate, pools, out var inferred)
+            && string.Equals(candidate.CategoryId, inferred.Id, StringComparison.Ordinal))
+        {
+            return candidate;
+        }
+        return null;
+    }
+
+
+    private static bool IsSameOrMissingPoolName(string? left, string? right)
+    {
+        return string.IsNullOrWhiteSpace(left)
+            || string.IsNullOrWhiteSpace(right)
+            || string.Equals(left, right, StringComparison.Ordinal);
     }
 
 
@@ -827,6 +981,45 @@ internal partial class ArknightsGachaService : GachaLogService
 
     private static int UpdateRecord(System.Data.IDbConnection dapper, System.Data.IDbTransaction transaction, ArknightsGachaRecord record, ArknightsGachaRecord oldKey)
     {
+        if (!string.IsNullOrWhiteSpace(oldKey.SeqId))
+        {
+            return dapper.Execute("""
+                UPDATE ArknightsGachaRecord
+                SET CategoryId = @CategoryId,
+                    CategoryName = @CategoryName,
+                    PoolName = @PoolName,
+                    GachaPoolId = @GachaPoolId,
+                    ItemId = @ItemId,
+                    ItemType = @ItemType,
+                    Rarity = @Rarity,
+                    IsNew = @IsNew,
+                    SeqId = @SeqId,
+                    Lang = @Lang
+                WHERE GameBiz = @OldGameBiz
+                  AND Uid = @OldUid
+                  AND COALESCE(CategoryId, '') = COALESCE(@OldCategoryId, '')
+                  AND COALESCE(GachaPoolId, '') = COALESCE(@OldGachaPoolId, '')
+                  AND SeqId = @OldSeqId;
+                """, new
+            {
+                record.CategoryId,
+                record.CategoryName,
+                record.PoolName,
+                record.GachaPoolId,
+                record.ItemId,
+                record.ItemType,
+                record.Rarity,
+                record.IsNew,
+                record.SeqId,
+                record.Lang,
+                OldGameBiz = oldKey.GameBiz,
+                OldUid = oldKey.Uid,
+                OldCategoryId = oldKey.CategoryId,
+                OldGachaPoolId = oldKey.GachaPoolId,
+                OldSeqId = oldKey.SeqId,
+            }, transaction);
+        }
+
         return dapper.Execute("""
             UPDATE ArknightsGachaRecord
             SET CategoryId = @CategoryId,
@@ -839,7 +1032,13 @@ internal partial class ArknightsGachaService : GachaLogService
                 IsNew = @IsNew,
                 SeqId = @SeqId,
                 Lang = @Lang
-            WHERE GameBiz = @OldGameBiz AND Uid = @OldUid AND Position = @OldPosition AND GachaTs = @OldGachaTs AND CharName = @OldCharName;
+            WHERE GameBiz = @OldGameBiz
+              AND Uid = @OldUid
+              AND COALESCE(CategoryId, '') = COALESCE(@OldCategoryId, '')
+              AND Position = @OldPosition
+              AND GachaTs = @OldGachaTs
+              AND CharName = @OldCharName
+              AND (SeqId IS NULL OR SeqId = '');
             """, new
         {
             record.CategoryId,
@@ -854,6 +1053,7 @@ internal partial class ArknightsGachaService : GachaLogService
             record.Lang,
             OldGameBiz = oldKey.GameBiz,
             OldUid = oldKey.Uid,
+            OldCategoryId = oldKey.CategoryId,
             OldPosition = oldKey.Position,
             OldGachaTs = oldKey.GachaTs,
             OldCharName = oldKey.CharName,
@@ -895,6 +1095,13 @@ internal partial class ArknightsGachaService : GachaLogService
         if (string.Equals(oldValue, newValue, StringComparison.Ordinal))
         {
             return oldValue;
+        }
+
+        if (isCategoryId
+            && incoming.Source is ArknightsGachaImportSource.Official
+            && string.Equals(oldValue, GetStableCategoryValue(newValue).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+        {
+            return newValue;
         }
 
         bool explicitCategory = isCategoryId ? incoming.HasExplicitCategoryId : incoming.HasExplicitCategoryName;
@@ -1387,7 +1594,7 @@ internal partial class ArknightsGachaService : GachaLogService
             TryRefreshGachaPoolsIfNeeded();
         }
         using var dapper = DatabaseService.CreateConnection();
-        return dapper.Query<ArknightsGachaRecord>($"SELECT * FROM {GachaTableName} WHERE GameBiz = @GameBiz AND Uid = @uid ORDER BY GachaTs, Position, CharName;", new { GameBiz = CurrentGameBiz, uid }).ToList();
+        return dapper.Query<ArknightsGachaRecord>($"SELECT * FROM {GachaTableName} WHERE GameBiz = @GameBiz AND Uid = @uid ORDER BY GachaTs, Position, COALESCE(CategoryId, ''), CharName;", new { GameBiz = CurrentGameBiz, uid }).ToList();
     }
 
 
@@ -1540,7 +1747,7 @@ internal partial class ArknightsGachaService : GachaLogService
             Count = 1,
             Lang = record.Lang ?? "zh-cn",
             PoolName = record.PoolName,
-            GachaPoolId = match?.GachaPoolId,
+            GachaPoolId = match?.GachaPoolId ?? record.GachaPoolId,
             Position = record.Position,
             GachaTs = record.GachaTs,
             IsNew = record.IsNew ?? false,
@@ -1622,8 +1829,51 @@ internal partial class ArknightsGachaService : GachaLogService
         {
             return type.Value;
         }
+        type = GetGachaTypeFromCategoryId(record.CategoryId);
+        if (type.HasValue)
+        {
+            return type.Value;
+        }
         type = GetGachaTypeFromText(record.PoolName);
         return type ?? ArknightsGachaType.UnknownHeadhunting;
+    }
+
+
+    private static int? GetGachaTypeFromCategoryId(string? categoryId)
+    {
+        if (string.IsNullOrWhiteSpace(categoryId))
+        {
+            return null;
+        }
+        string trimmed = categoryId.Trim();
+        if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int numeric))
+        {
+            if (numeric is ArknightsGachaType.StandardHeadhunting
+                or ArknightsGachaType.LimitedHeadhunting
+                or ArknightsGachaType.KernelHeadhunting
+                or ArknightsGachaType.SpecialHeadhunting)
+            {
+                return numeric;
+            }
+            if (numeric == GetStableCategoryValue("normal")) return ArknightsGachaType.StandardHeadhunting;
+            if (numeric == GetStableCategoryValue("classic")) return ArknightsGachaType.KernelHeadhunting;
+            if (numeric == GetStableCategoryValue("special")) return ArknightsGachaType.SpecialHeadhunting;
+            if (numeric == GetStableCategoryValue("spring_fest")
+                || numeric == GetStableCategoryValue("summer_fest")
+                || numeric == GetStableCategoryValue("anniver_fest"))
+            {
+                return ArknightsGachaType.LimitedHeadhunting;
+            }
+            return null;
+        }
+        return trimmed.ToLowerInvariant() switch
+        {
+            "normal" => ArknightsGachaType.StandardHeadhunting,
+            "classic" => ArknightsGachaType.KernelHeadhunting,
+            "special" => ArknightsGachaType.SpecialHeadhunting,
+            "spring_fest" or "summer_fest" or "anniver_fest" => ArknightsGachaType.LimitedHeadhunting,
+            _ => null,
+        };
     }
 
 
@@ -1761,10 +2011,17 @@ internal partial class ArknightsGachaService : GachaLogService
     {
         unchecked
         {
-            long hash = GetStableItemId(record.CharName);
+            string identityKey = $"{record.CharName}\0{record.CategoryId ?? ""}\0{record.GachaPoolId ?? ""}\0{record.SeqId ?? ""}";
+            long hash = GetStableItemId(identityKey);
             long id = record.GachaTs * 100000 + record.Position * 100 + hash % 100;
             return id == long.MinValue ? long.MaxValue : Math.Abs(id);
         }
+    }
+
+
+    private static int GetStableCategoryValue(string value)
+    {
+        return GetStableItemId(value);
     }
 
 

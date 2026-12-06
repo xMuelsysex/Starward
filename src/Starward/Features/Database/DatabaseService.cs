@@ -1,6 +1,10 @@
 ﻿using Dapper;
 using Microsoft.Data.Sqlite;
 using SharpSevenZip;
+using Starward.Core;
+using Starward.Core.HoYoPlay;
+using Starward.Features.GameLauncher;
+using Starward.Features.GameSelector;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -11,6 +15,7 @@ using System.IO.Hashing;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Text.Json;
 
 namespace Starward.Features.Database;
 
@@ -67,6 +72,9 @@ internal static class DatabaseService
 
 
 
+    private const int TargetDatabaseVersion = 27;
+
+
     private static void InitializeDatabase()
     {
         lock (_lock)
@@ -81,7 +89,509 @@ internal static class DatabaseService
             {
                 con.Execute(sql);
             }
+            if (version < TargetDatabaseVersion)
+            {
+                ConvergeToV27(con);
+            }
         }
+    }
+
+
+    private static void ConvergeToV27(SqliteConnection con)
+    {
+        using var tx = con.BeginTransaction();
+
+        const string zeroInteger = "INTEGER DEFAULT 0 NOT NULL";
+        EnsureColumns(con, tx, "StarRailApocalypticShadowInfo", ("ExtraStarNum", zeroInteger), ("TierceBossIcon", "TEXT"));
+        EnsureColumns(con, tx, "StarRailPureFictionInfo", ("ExtraStarNum", zeroInteger));
+        EnsureColumns(con, tx, "StarRailForgottenHallInfo", ("ExtraStarNum", zeroInteger));
+        EnsureColumns(con, tx, "ZZZDeadlyAssaultInfo", ("HasHard", zeroInteger), ("HardTotalScore", zeroInteger), ("HardTotalStar", zeroInteger));
+
+        con.Execute(Sql_EnsurePlayTimeStats, transaction: tx);
+
+        var settingColumns = GetTableColumns(con, tx, "Setting");
+        if (!settingColumns.Contains("GameId"))
+        {
+            con.Execute(Sql_MigrateSettingToGameId, transaction: tx);
+        }
+
+        con.Execute(Sql_EnsureCacheGamePassportTables, transaction: tx);
+        EnsureColumns(con, tx, "GameEntry", ("InstallDirectories", "TEXT"));
+
+        MigrateLegacySelections(con, tx);
+
+        EnsureColumns(con, tx, "GameRecordRole", ("Aid", zeroInteger));
+        con.Execute(Sql_EnsureArknightsGachaTables, transaction: tx);
+        EnsureArknightsGachaRecordSchemaAndMigrate(con, tx);
+
+        con.Execute($"PRAGMA USER_VERSION = {TargetDatabaseVersion};", transaction: tx);
+        tx.Commit();
+    }
+
+
+    private static void EnsureArknightsGachaRecordSchemaAndMigrate(SqliteConnection con, SqliteTransaction tx)
+    {
+        var gachaColumns = GetTableColumns(con, tx, "ArknightsGachaRecord");
+        bool missingGameBiz = !gachaColumns.Contains("GameBiz");
+        bool hasLegacyTableUnique = con.QueryFirstOrDefault<int>("""
+            SELECT COUNT(*)
+            FROM pragma_index_list('ArknightsGachaRecord')
+            WHERE origin = 'u';
+            """, transaction: tx) > 0;
+
+        if (missingGameBiz || hasLegacyTableUnique)
+        {
+            string gameBizExpr = gachaColumns.Contains("GameBiz") ? "COALESCE(NULLIF(GameBiz, ''), 'arknights_cn')" : "'arknights_cn'";
+            string gachaPoolIdExpr = gachaColumns.Contains("GachaPoolId") ? "GachaPoolId" : "NULL";
+            string itemIdExpr = gachaColumns.Contains("ItemId") ? "ItemId" : "NULL";
+            string itemTypeExpr = gachaColumns.Contains("ItemType") ? "ItemType" : "NULL";
+            string seqIdExpr = gachaColumns.Contains("SeqId") ? "SeqId" : "NULL";
+
+            con.Execute($"""
+                DROP TABLE IF EXISTS ArknightsGachaRecord_dg_tmp;
+                CREATE TABLE ArknightsGachaRecord_dg_tmp
+                (
+                    GameBiz      TEXT    NOT NULL DEFAULT 'arknights_cn',
+                    Uid          INTEGER NOT NULL,
+                    CategoryId   TEXT,
+                    CategoryName TEXT,
+                    PoolName     TEXT,
+                    GachaPoolId  TEXT,
+                    ItemId       TEXT,
+                    ItemType     TEXT,
+                    CharName     TEXT    NOT NULL,
+                    Rarity       INTEGER NOT NULL,
+                    IsNew        INTEGER,
+                    Position     INTEGER NOT NULL,
+                    GachaTs      INTEGER NOT NULL,
+                    SeqId        TEXT,
+                    Lang         TEXT
+                );
+                INSERT INTO ArknightsGachaRecord_dg_tmp
+                    (GameBiz, Uid, CategoryId, CategoryName, PoolName, GachaPoolId, ItemId, ItemType, CharName, Rarity, IsNew, Position, GachaTs, SeqId, Lang)
+                SELECT
+                    {gameBizExpr}, Uid, CategoryId, CategoryName, PoolName, {gachaPoolIdExpr}, {itemIdExpr}, {itemTypeExpr}, CharName, Rarity, IsNew, Position, GachaTs, {seqIdExpr}, Lang
+                FROM ArknightsGachaRecord;
+                DROP TABLE ArknightsGachaRecord;
+                ALTER TABLE ArknightsGachaRecord_dg_tmp RENAME TO ArknightsGachaRecord;
+                """, transaction: tx);
+        }
+        else
+        {
+            EnsureColumns(con, tx, "ArknightsGachaRecord", ("GachaPoolId", "TEXT"), ("ItemId", "TEXT"), ("ItemType", "TEXT"), ("SeqId", "TEXT"));
+        }
+
+        con.Execute("""
+            DROP INDEX IF EXISTS IX_ArknightsGachaRecord_Uid_Cursor;
+            DROP INDEX IF EXISTS IX_ArknightsGachaRecord_GameBiz_Uid_Cursor;
+            """, transaction: tx);
+        con.Execute(Sql_EnsureArknightsGachaRecordIndexes, transaction: tx);
+
+        if (GetTableColumns(con, tx, "ArknightsGachaItem").Count > 0)
+        {
+            bool hasCategory = GetTableColumns(con, tx, "ArknightsGachaCategory").Count > 0;
+            string categoryName = hasCategory ? "(SELECT Name FROM ArknightsGachaCategory WHERE Id = item.GachaType)" : "NULL";
+            con.Execute($"""
+                INSERT OR IGNORE INTO ArknightsGachaRecord
+                    (GameBiz, Uid, CategoryId, CategoryName, PoolName, ItemId, ItemType, CharName, Rarity, IsNew, Position, GachaTs, Lang)
+                SELECT
+                    'arknights_cn',
+                    Uid,
+                    CASE GachaType
+                        WHEN @hNormal THEN 'normal'
+                        WHEN @hClassic THEN 'classic'
+                        WHEN @hSpecial THEN 'special'
+                        WHEN @hSpringFest THEN 'spring_fest'
+                        WHEN @hSummerFest THEN 'summer_fest'
+                        WHEN @hAnniverFest THEN 'anniver_fest'
+                        ELSE CAST(GachaType AS TEXT)
+                    END,
+                    {categoryName},
+                    PoolName,
+                    NULL,
+                    ItemType,
+                    Name,
+                    CASE WHEN RankType > 0 THEN RankType - 1 ELSE 0 END,
+                    IsNew,
+                    Position,
+                    GachaTs,
+                    Lang
+                FROM ArknightsGachaItem AS item;
+                """, new
+            {
+                hNormal = GetStableArknightsCategoryHash("normal"),
+                hClassic = GetStableArknightsCategoryHash("classic"),
+                hSpecial = GetStableArknightsCategoryHash("special"),
+                hSpringFest = GetStableArknightsCategoryHash("spring_fest"),
+                hSummerFest = GetStableArknightsCategoryHash("summer_fest"),
+                hAnniverFest = GetStableArknightsCategoryHash("anniver_fest"),
+            }, transaction: tx);
+        }
+    }
+
+
+    private static int GetStableArknightsCategoryHash(string value)
+    {
+        unchecked
+        {
+            uint hash = 2166136261;
+            foreach (char ch in value)
+            {
+                hash ^= ch;
+                hash *= 16777619;
+            }
+            int result = (int)(hash & 0x7FFFFFFF);
+            return result == 0 ? 1 : result;
+        }
+    }
+
+
+    private sealed class LegacyInstallMergeState(GameId gameId)
+    {
+        public GameId GameId { get; } = gameId;
+
+        public GameEntry? ExistingEntry { get; set; }
+
+        public string? UpperInstallPath { get; set; }
+
+        public bool? UpperRemovable { get; set; }
+
+        public bool HasLegacyDirectoriesRecord { get; set; }
+
+        public string? LegacyDirectoriesSelectedPath { get; set; }
+
+        public bool LegacyDirectoriesSelectedRemovable { get; set; }
+
+        public List<GameInstallDirectory> LegacyDirectories { get; } = [];
+
+        public List<GameInstallDirectory> LegacySingleCandidates { get; } = [];
+    }
+
+
+    private static void MigrateLegacySelections(SqliteConnection con, SqliteTransaction tx)
+    {
+        con.Execute("""
+            INSERT OR IGNORE INTO Setting (Key, GameId, Value)
+            SELECT 'LastSelectGameRecordRole', substr(Key, length('last_select_game_record_role_') + 1), Value
+            FROM Setting WHERE GameId = '' AND Key GLOB 'last_select_game_record_role_*';
+
+            INSERT OR IGNORE INTO Setting (Key, GameId, Value)
+            SELECT 'ArknightsGachaUid', CASE WHEN Key IN ('arknights_gacha_uid', 'arknights_gacha_uid_arknights_cn') THEN ''
+                                            ELSE substr(Key, length('arknights_gacha_uid_') + 1) END, Value
+            FROM Setting WHERE GameId = '' AND (Key = 'arknights_gacha_uid' OR Key GLOB 'arknights_gacha_uid_*')
+            ORDER BY Key;
+
+            INSERT OR IGNORE INTO Setting (Key, GameId, Value)
+            SELECT 'HypergryphServerSwitchPayloadPath', substr(Key, length('hypergryph_server_switch_payload_path_') + 1), Value
+            FROM Setting WHERE GameId = '' AND Key GLOB 'hypergryph_server_switch_payload_path_*';
+            """, transaction: tx);
+
+        var existingEntries = con.Query<GameEntry>("SELECT * FROM GameEntry;", transaction: tx)
+            .ToDictionary(x => x.GameId, StringComparer.Ordinal);
+
+        var settings = con.Query<(string Key, string GameId, string? Value)>("""
+            SELECT Key, GameId, Value FROM Setting
+            WHERE Key IN ('InstallPath', 'InstallPathRemovable')
+               OR (GameId = '' AND (Key GLOB 'install_path_*' OR Key GLOB 'install_directories_*'));
+            """, transaction: tx).ToDictionary(x => (x.Key, x.GameId), x => x.Value);
+
+        var states = new Dictionary<string, LegacyInstallMergeState>(StringComparer.Ordinal);
+
+        LegacyInstallMergeState GetOrAddState(GameId gameId)
+        {
+            if (!states.TryGetValue(gameId.Id, out LegacyInstallMergeState? state))
+            {
+                state = new LegacyInstallMergeState(gameId);
+                if (existingEntries.TryGetValue(gameId.Id, out GameEntry? existing))
+                {
+                    state.ExistingEntry = existing;
+                }
+                states[gameId.Id] = state;
+            }
+            return state;
+        }
+
+        foreach (var (key, identity) in settings.Keys.Where(x => x.Key == "InstallPath").OrderBy(x => x.GameId, StringComparer.Ordinal))
+        {
+            int separator = identity.IndexOf('-');
+            if (separator <= 0 || separator >= identity.Length - 1)
+            {
+                continue;
+            }
+            string? path = NormalizeDirectoryPath(settings[(key, identity)]);
+            if (path is null)
+            {
+                continue;
+            }
+            GameId gameId = new(identity[(separator + 1)..], identity[..separator]);
+            var state = GetOrAddState(gameId);
+            state.UpperInstallPath ??= path;
+            if (settings.TryGetValue(("InstallPathRemovable", identity), out string? rawRemovable) && bool.TryParse(rawRemovable, out bool parsedRemovable))
+            {
+                state.UpperRemovable = parsedRemovable;
+            }
+        }
+
+        const string directoriesPrefix = "install_directories_";
+        const string pathPrefix = "install_path_";
+        const string removablePrefix = "install_path_removable_";
+        var games = settings.Keys.Where(x => x.GameId.Length == 0)
+            .Select(x => x.Key.StartsWith(directoriesPrefix, StringComparison.Ordinal) ? x.Key[directoriesPrefix.Length..]
+                       : x.Key.StartsWith(pathPrefix, StringComparison.Ordinal) && !x.Key.StartsWith(removablePrefix, StringComparison.Ordinal) ? x.Key[pathPrefix.Length..] : null)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal);
+
+        foreach (string game in games)
+        {
+            if (ResolveLegacyGameId(game) is not GameId gameId)
+            {
+                continue;
+            }
+            var state = GetOrAddState(gameId);
+            if (settings.TryGetValue((directoriesPrefix + game, ""), out string? json)
+                && TryDeserializeInstallDirectories(json, out GameInstallDirectories? legacyDirs)
+                && legacyDirs is not null)
+            {
+                state.HasLegacyDirectoriesRecord = true;
+                var normalizedList = new List<GameInstallDirectory>();
+                if (legacyDirs.Directories is not null)
+                {
+                    foreach (GameInstallDirectory? dir in legacyDirs.Directories)
+                    {
+                        if (dir is not null && NormalizeDirectoryPath(dir.Path) is string normalizedPath)
+                        {
+                            UpsertCandidate(normalizedList, normalizedPath, dir.Removable, overwriteExisting: true);
+                            UpsertCandidate(state.LegacyDirectories, normalizedPath, dir.Removable, overwriteExisting: false);
+                        }
+                    }
+                }
+                string? normalizedSelected = NormalizeDirectoryPath(legacyDirs.SelectedPath);
+                if (normalizedSelected is not null && state.LegacyDirectoriesSelectedPath is null)
+                {
+                    GameInstallDirectory? matched = normalizedList.FirstOrDefault(x => string.Equals(x.Path, normalizedSelected, StringComparison.OrdinalIgnoreCase));
+                    state.LegacyDirectoriesSelectedPath = matched?.Path ?? normalizedSelected;
+                    state.LegacyDirectoriesSelectedRemovable = matched?.Removable ?? false;
+                }
+                continue;
+            }
+
+            if (NormalizeDirectoryPath(settings.GetValueOrDefault((pathPrefix + game, ""))) is string singlePath)
+            {
+                bool removable = bool.TryParse(settings.GetValueOrDefault((removablePrefix + game, "")), out bool parsed) && parsed;
+                UpsertCandidate(state.LegacySingleCandidates, singlePath, removable, overwriteExisting: false);
+            }
+        }
+
+        foreach (LegacyInstallMergeState state in states.Values)
+        {
+            var candidates = new List<GameInstallDirectory>();
+            if (state.ExistingEntry is GameEntry existing)
+            {
+                if (TryDeserializeInstallDirectories(existing.InstallDirectories, out GameInstallDirectories? existingDirs)
+                    && existingDirs?.Directories is not null)
+                {
+                    foreach (GameInstallDirectory? dir in existingDirs.Directories)
+                    {
+                        if (dir is not null && NormalizeDirectoryPath(dir.Path) is string normalizedPath)
+                        {
+                            UpsertCandidate(candidates, normalizedPath, dir.Removable, overwriteExisting: false);
+                        }
+                    }
+                }
+                if (NormalizeDirectoryPath(existing.InstallPath) is string existingPath)
+                {
+                    UpsertCandidate(candidates, existingPath, existing.Removable, overwriteExisting: false);
+                }
+            }
+
+            foreach (GameInstallDirectory dir in state.LegacyDirectories)
+            {
+                UpsertCandidate(candidates, dir.Path, dir.Removable, overwriteExisting: false);
+            }
+            if (state.LegacyDirectoriesSelectedPath is not null)
+            {
+                UpsertCandidate(candidates, state.LegacyDirectoriesSelectedPath, state.LegacyDirectoriesSelectedRemovable, overwriteExisting: false);
+            }
+            if (state.UpperInstallPath is not null)
+            {
+                bool upperRemovable = state.UpperRemovable ?? FindCandidateRemovable(candidates, state.UpperInstallPath);
+                UpsertCandidate(candidates, state.UpperInstallPath, upperRemovable, overwriteExisting: state.UpperRemovable.HasValue);
+            }
+            foreach (GameInstallDirectory dir in state.LegacySingleCandidates)
+            {
+                UpsertCandidate(candidates, dir.Path, dir.Removable, overwriteExisting: false);
+            }
+
+            string? selectedPath = null;
+            bool selectedRemovable = false;
+            if (state.ExistingEntry is not null && NormalizeDirectoryPath(state.ExistingEntry.InstallPath) is string currentPath)
+            {
+                selectedPath = currentPath;
+                selectedRemovable = state.ExistingEntry.Removable;
+            }
+            else if (state.UpperInstallPath is not null)
+            {
+                selectedPath = state.UpperInstallPath;
+                selectedRemovable = state.UpperRemovable ?? FindCandidateRemovable(candidates, state.UpperInstallPath);
+            }
+            else if (state.HasLegacyDirectoriesRecord)
+            {
+                if (state.LegacyDirectoriesSelectedPath is not null)
+                {
+                    selectedPath = state.LegacyDirectoriesSelectedPath;
+                    selectedRemovable = state.LegacyDirectoriesSelectedRemovable;
+                }
+                else
+                {
+                    selectedPath = null;
+                    selectedRemovable = false;
+                }
+            }
+            else if (state.LegacySingleCandidates.Count > 0)
+            {
+                selectedPath = state.LegacySingleCandidates[0].Path;
+                selectedRemovable = state.LegacySingleCandidates[0].Removable;
+            }
+
+            string? serializedDirectories = candidates.Count > 0
+                ? JsonSerializer.Serialize(new GameInstallDirectories(candidates, null), GameInstallDirectoriesJsonContext.Default.GameInstallDirectories)
+                : null;
+
+            if (selectedPath is null && serializedDirectories is null)
+            {
+                continue;
+            }
+
+            GameId gameId = state.GameId;
+            string launcherId = gameId.GameBiz.Value switch
+            {
+                GameBiz.hk4e_bilibili => LauncherConfigModel.BiliGI.Id,
+                GameBiz.hkrpg_bilibili => LauncherConfigModel.BiliHSR.Id,
+                GameBiz.nap_bilibili => LauncherConfigModel.BiliZZZ.Id,
+                _ when gameId.GameBiz.IsHypergryph() => LauncherConfigModel.HypergryphLauncherId,
+                _ when gameId.GameBiz.Server == "cn" => LauncherConfigModel.miHoYo.Id,
+                _ => LauncherConfigModel.HoYoverse.Id,
+            };
+
+            con.Execute("""
+                INSERT INTO GameEntry (GameId, GameBiz, LauncherId, InstallPath, InstallDirectories, Removable, IsPinned, PinnedOrder)
+                VALUES (@Id, @GameBiz, @launcherId, @selectedPath, @serializedDirectories, @selectedRemovable, 0, 0)
+                ON CONFLICT (GameId) DO UPDATE SET
+                    InstallPath        = CASE WHEN GameEntry.InstallPath IS NULL THEN excluded.InstallPath ELSE GameEntry.InstallPath END,
+                    Removable          = CASE WHEN GameEntry.InstallPath IS NULL THEN excluded.Removable ELSE GameEntry.Removable END,
+                    InstallDirectories = excluded.InstallDirectories;
+                """, new { gameId.Id, GameBiz = gameId.GameBiz.Value, launcherId, selectedPath, serializedDirectories, selectedRemovable }, tx);
+        }
+    }
+
+
+    private static bool TryDeserializeInstallDirectories(string? json, out GameInstallDirectories? result)
+    {
+        result = null;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+        try
+        {
+            result = JsonSerializer.Deserialize(json, GameInstallDirectoriesJsonContext.Default.GameInstallDirectories);
+            return result is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+
+    private static string? NormalizeDirectoryPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+        return Path.TrimEndingDirectorySeparator(path.Trim());
+    }
+
+
+    private static void UpsertCandidate(List<GameInstallDirectory> list, string normalizedPath, bool removable, bool overwriteExisting)
+    {
+        int index = list.FindIndex(x => string.Equals(x.Path, normalizedPath, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0)
+        {
+            if (overwriteExisting)
+            {
+                list[index] = new GameInstallDirectory(normalizedPath, removable);
+            }
+        }
+        else
+        {
+            list.Add(new GameInstallDirectory(normalizedPath, removable));
+        }
+    }
+
+
+    private static bool FindCandidateRemovable(List<GameInstallDirectory> list, string normalizedPath)
+    {
+        return list.FirstOrDefault(x => string.Equals(x.Path, normalizedPath, StringComparison.OrdinalIgnoreCase))?.Removable ?? false;
+    }
+
+
+    private static GameId? ResolveLegacyGameId(string gameBiz)
+    {
+        return gameBiz switch
+        {
+            "hk4e_cn" => new GameId(GameId.hk4e_cn, GameBiz.hk4e_cn),
+            "hk4e_global" => new GameId(GameId.hk4e_global, GameBiz.hk4e_global),
+            "hk4e_bilibili" => new GameId(GameId.hk4e_bili, GameBiz.hk4e_bilibili),
+            "hkrpg_cn" => new GameId(GameId.hkrpg_cn, GameBiz.hkrpg_cn),
+            "hkrpg_global" => new GameId(GameId.hkrpg_global, GameBiz.hkrpg_global),
+            "hkrpg_bilibili" => new GameId(GameId.hkrpg_bili, GameBiz.hkrpg_bilibili),
+            "nap_cn" => new GameId(GameId.nap_cn, GameBiz.nap_cn),
+            "nap_global" => new GameId(GameId.nap_global, GameBiz.nap_global),
+            "nap_bilibili" => new GameId(GameId.nap_bili, GameBiz.nap_bilibili),
+            "bh3_cn" => new GameId(GameId.bh3_cn, GameBiz.bh3_cn),
+            "bh3_global" => new GameId(GameId.bh3_glb, GameBiz.bh3_global),
+            "bh3_jp" => new GameId(GameId.bh3_jp, GameBiz.bh3_global),
+            "bh3_kr" => new GameId(GameId.bh3_kr, GameBiz.bh3_global),
+            "bh3_os" or "bh3_overseas" => new GameId(GameId.bh3_os, GameBiz.bh3_global),
+            "bh3_asia" or "bh3_tw" => new GameId(GameId.bh3_asia, GameBiz.bh3_global),
+            "hyg_cn" => new GameId(GameId.hyg_cn, GameBiz.hyg_cn),
+            "hyg_global" => new GameId(GameId.hyg_global, GameBiz.hyg_global),
+            "abc_cn" => new GameId(GameId.abc_cn, "abc_cn"),
+            "abc_global" => new GameId(GameId.abc_global, "abc_global"),
+            "arknights_cn" => new GameId(GameId.arknights_cn, GameBiz.arknights_cn),
+            "arknights_global" => new GameId(GameId.arknights_global, GameBiz.arknights_global),
+            "arknights_bilibili" => new GameId(GameId.arknights_bilibili, GameBiz.arknights_bilibili),
+            "endfield_cn" => new GameId(GameId.endfield_cn, GameBiz.endfield_cn),
+            "endfield_global" => new GameId(GameId.endfield_global, GameBiz.endfield_global),
+            "endfield_bilibili" => new GameId(GameId.endfield_bilibili, GameBiz.endfield_bilibili),
+            _ => GameId.FromAnyGameBiz(gameBiz),
+        };
+    }
+
+
+    private static void EnsureColumns(SqliteConnection con, SqliteTransaction tx, string table, params (string Name, string Definition)[] required)
+    {
+        var existing = GetTableColumns(con, tx, table);
+        foreach (var (name, definition) in required)
+        {
+            if (!existing.Contains(name))
+            {
+                con.Execute($"ALTER TABLE {table} ADD COLUMN {name} {definition};", transaction: tx);
+            }
+        }
+    }
+
+
+    private static HashSet<string> GetTableColumns(SqliteConnection con, SqliteTransaction tx, string tableName)
+    {
+        var columns = con.Query<string>(
+            "SELECT name FROM pragma_table_info(@tableName);",
+            new { tableName },
+            transaction: tx);
+        return new HashSet<string>(columns, StringComparer.OrdinalIgnoreCase);
     }
 
 
@@ -274,13 +784,6 @@ internal static class DatabaseService
         Sql_v16,
         Sql_v17,
         Sql_v18,
-        Sql_v19,
-        Sql_v20,
-        Sql_v21,
-        Sql_v22,
-        Sql_v23,
-        Sql_v24,
-        Sql_v25,
     ];
 
 
@@ -1036,32 +1539,9 @@ internal static class DatabaseService
         COMMIT TRANSACTION;
         """;
 
-    private const string Sql_v19 = """
-        BEGIN TRANSACTION;
+    // Post-v18 schema convergence (unified to USER_VERSION = 27 by actual layout)
 
-        ALTER TABLE StarRailApocalypticShadowInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
-        ALTER TABLE StarRailApocalypticShadowInfo ADD COLUMN TierceBossIcon TEXT;
-        ALTER TABLE StarRailPureFictionInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
-        ALTER TABLE StarRailForgottenHallInfo ADD COLUMN ExtraStarNum INTEGER DEFAULT 0 NOT NULL;
-
-        PRAGMA USER_VERSION = 19;
-        COMMIT TRANSACTION;
-        """;
-
-    private const string Sql_v20 = """
-        BEGIN TRANSACTION;
-
-        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HasHard INTEGER DEFAULT 0 NOT NULL;
-        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HardTotalScore INTEGER DEFAULT 0 NOT NULL;
-        ALTER TABLE ZZZDeadlyAssaultInfo ADD COLUMN HardTotalStar INTEGER DEFAULT 0 NOT NULL;
-
-        PRAGMA USER_VERSION = 20;
-        COMMIT TRANSACTION;
-        """;
-
-    private const string Sql_v21 = """
-        BEGIN TRANSACTION;
-
+    private const string Sql_EnsurePlayTimeStats = """
         UPDATE PlayTimeItem SET GameBiz = REPLACE(GameBiz, '_bilibili', '_cn') WHERE GameBiz IN ('hk4e_bilibili', 'hkrpg_bilibili', 'nap_bilibili');
 
         CREATE TABLE IF NOT EXISTS PlayTimeStats
@@ -1075,14 +1555,9 @@ internal static class DatabaseService
             Type         INTEGER NOT NULL DEFAULT 0
         );
         CREATE UNIQUE INDEX IF NOT EXISTS IX_PlayTimeStats_GameBiz_StartTime_Pid ON PlayTimeStats (GameBiz, StartTime, Pid);
-
-        PRAGMA USER_VERSION = 21;
-        COMMIT TRANSACTION;
         """;
 
-    private const string Sql_v22 = """
-        BEGIN TRANSACTION;
-
+    private const string Sql_MigrateSettingToGameId = """
         DROP TABLE IF EXISTS Setting_dg_tmp;
         CREATE TABLE Setting_dg_tmp
         (
@@ -1092,6 +1567,7 @@ internal static class DatabaseService
             PRIMARY KEY (Key, GameId)
         );
 
+        DROP TABLE IF EXISTS temp.GameBizSplit_tmp;
         CREATE TEMP TABLE GameBizSplit_tmp
         (
             Suffix TEXT NOT NULL PRIMARY KEY,
@@ -1119,11 +1595,20 @@ internal static class DatabaseService
             ('_hyg_global',    'hyg_global-viiywh5G2H'),
             ('_abc_cn',        'abc_cn-m8TGERqknS'),
             ('_abc_global',    'abc_global-yneO4yGc4x'),
+            ('_arknights_cn',       'arknights_cn-hypergryph_arknights_cn'),
+            ('_arknights_global',   'arknights_global-hypergryph_arknights_global'),
+            ('_arknights_bilibili', 'arknights_bilibili-hypergryph_arknights_bilibili'),
+            ('_endfield_cn',        'endfield_cn-hypergryph_endfield_cn'),
+            ('_endfield_global',    'endfield_global-hypergryph_endfield_global'),
+            ('_endfield_bilibili',  'endfield_bilibili-hypergryph_endfield_bilibili'),
             ('_hk4e',          'hk4e'),
             ('_hkrpg',         'hkrpg'),
             ('_nap',           'nap'),
-            ('_bh3',           'bh3');
+            ('_bh3',           'bh3'),
+            ('_arknights',     'arknights'),
+            ('_endfield',      'endfield');
 
+        DROP TABLE IF EXISTS temp.KeyRename_tmp;
         CREATE TEMP TABLE KeyRename_tmp
         (
             Old TEXT NOT NULL PRIMARY KEY,
@@ -1161,17 +1646,22 @@ internal static class DatabaseService
         FROM Setting
         WHERE Key GLOB '[A-Z]*';
 
-        DROP TABLE GameBizSplit_tmp;
-        DROP TABLE KeyRename_tmp;
+        INSERT OR IGNORE INTO Setting_dg_tmp (Key, GameId, Value)
+        SELECT s.Key, '', s.Value
+        FROM Setting AS s
+        LEFT JOIN GameBizSplit_tmp AS sp
+               ON substr(s.Key, -length(sp.Suffix)) = sp.Suffix
+              AND substr(s.Key, 1, length(s.Key) - length(sp.Suffix)) IN (SELECT Old FROM KeyRename_tmp)
+        WHERE sp.Suffix IS NULL
+          AND s.Key NOT IN (SELECT Old FROM KeyRename_tmp);
+
+        DROP TABLE temp.GameBizSplit_tmp;
+        DROP TABLE temp.KeyRename_tmp;
         DROP TABLE IF EXISTS Setting;
         ALTER TABLE Setting_dg_tmp RENAME TO Setting;
-
-        PRAGMA USER_VERSION = 22;
-        COMMIT TRANSACTION;
         """;
-    private const string Sql_v23 = """
-        BEGIN TRANSACTION;
 
+    private const string Sql_EnsureCacheGamePassportTables = """
         CREATE TABLE IF NOT EXISTS CacheEntry
         (
             Key        TEXT    NOT NULL PRIMARY KEY,
@@ -1182,13 +1672,14 @@ internal static class DatabaseService
 
         CREATE TABLE IF NOT EXISTS GameEntry
         (
-            GameId      TEXT    NOT NULL PRIMARY KEY,
-            GameBiz     TEXT    NOT NULL,
-            LauncherId  TEXT    NOT NULL,
-            InstallPath TEXT    NULL,
-            Removable   INTEGER NOT NULL,
-            IsPinned    INTEGER NOT NULL,
-            PinnedOrder INTEGER NOT NULL
+            GameId             TEXT    NOT NULL PRIMARY KEY,
+            GameBiz            TEXT    NOT NULL,
+            LauncherId         TEXT    NOT NULL,
+            InstallPath        TEXT    NULL,
+            InstallDirectories TEXT    NULL,
+            Removable          INTEGER NOT NULL,
+            IsPinned           INTEGER NOT NULL,
+            PinnedOrder        INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS IX_GameEntry_LauncherId ON GameEntry (LauncherId);
         CREATE INDEX IF NOT EXISTS IX_GameEntry_IsPinned ON GameEntry (IsPinned);
@@ -1205,24 +1696,9 @@ internal static class DatabaseService
             Pendant    TEXT    NULL,
             PRIMARY KEY (Region, Aid)
         );
-
-        PRAGMA USER_VERSION = 23;
-        COMMIT TRANSACTION;
-        """;
-    private const string Sql_v24 = """
-        BEGIN TRANSACTION;
-
-        DELETE FROM GameRecordUser WHERE TRUE;
-        DELETE FROM GameRecordRole WHERE TRUE;
-        ALTER TABLE GameRecordRole ADD COLUMN Aid INTEGER NOT NULL DEFAULT 0;
-
-        PRAGMA USER_VERSION = 24;
-        COMMIT TRANSACTION;
         """;
 
-    private const string Sql_v25 = """
-        BEGIN TRANSACTION;
-
+    private const string Sql_EnsureArknightsGachaTables = """
         CREATE TABLE IF NOT EXISTS ArknightsGachaInfo
         (
             CharId   TEXT    NOT NULL PRIMARY KEY,
@@ -1250,13 +1726,8 @@ internal static class DatabaseService
             Position     INTEGER NOT NULL,
             GachaTs      INTEGER NOT NULL,
             SeqId        TEXT,
-            Lang         TEXT,
-            UNIQUE (GameBiz, Uid, Position, GachaTs, CharName)
+            Lang         TEXT
         );
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_GameBiz_Uid_Cursor ON ArknightsGachaRecord (GameBiz, Uid, GachaTs, Position, CharName);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_CharName ON ArknightsGachaRecord (CharName);
-        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_PoolName_GachaTs ON ArknightsGachaRecord (PoolName, GachaTs);
-        CREATE UNIQUE INDEX IF NOT EXISTS UX_ArknightsGachaRecord_GameBiz_Uid_Category_Pool_SeqId ON ArknightsGachaRecord (GameBiz, Uid, COALESCE(CategoryId, ''), COALESCE(GachaPoolId, ''), SeqId) WHERE SeqId IS NOT NULL AND SeqId <> '';
 
         CREATE TABLE IF NOT EXISTS ArknightsGachaPool
         (
@@ -1269,9 +1740,14 @@ internal static class DatabaseService
         );
         CREATE INDEX IF NOT EXISTS IX_ArknightsGachaPool_Name_Time ON ArknightsGachaPool (GachaPoolName, OpenTime, EndTime);
         CREATE INDEX IF NOT EXISTS IX_ArknightsGachaPool_RuleType ON ArknightsGachaPool (GachaRuleType);
+        """;
 
-        PRAGMA USER_VERSION = 25;
-        COMMIT TRANSACTION;
+    private const string Sql_EnsureArknightsGachaRecordIndexes = """
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_GameBiz_Uid_Cursor ON ArknightsGachaRecord (GameBiz, Uid, GachaTs, Position, COALESCE(CategoryId, ''), CharName);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_CharName ON ArknightsGachaRecord (CharName);
+        CREATE INDEX IF NOT EXISTS IX_ArknightsGachaRecord_PoolName_GachaTs ON ArknightsGachaRecord (PoolName, GachaTs);
+        CREATE UNIQUE INDEX IF NOT EXISTS UX_ArknightsGachaRecord_GameBiz_Uid_Category_Pool_SeqId ON ArknightsGachaRecord (GameBiz, Uid, COALESCE(CategoryId, ''), COALESCE(GachaPoolId, ''), SeqId) WHERE SeqId IS NOT NULL AND SeqId <> '';
+        CREATE UNIQUE INDEX IF NOT EXISTS UX_ArknightsGachaRecord_NaturalKey ON ArknightsGachaRecord (GameBiz, Uid, COALESCE(CategoryId, ''), Position, GachaTs, CharName) WHERE SeqId IS NULL OR SeqId = '';
         """;
 
     #endregion

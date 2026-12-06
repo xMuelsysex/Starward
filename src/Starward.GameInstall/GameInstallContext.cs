@@ -1,6 +1,7 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Core.Hypergryph;
 using Starward.GameInstall.Model;
 using Starward.GameInstall.Step;
 using System.Diagnostics;
@@ -26,6 +27,8 @@ internal class GameInstallContext
 
     public long Timestamp { get; set; }
 
+    public long Generation { get; set; }
+
     public int CurrentStep { get; set; }
 
     public int TotalStep { get; set; }
@@ -48,6 +51,14 @@ internal class GameInstallContext
     internal string CategoryScenario { get; set; }
 
     internal GameConfig GameConfig { get; set; }
+
+    internal HypergryphGameId? ExternalProvider { get; set; }
+
+    internal GamePackageResource? ExternalPackage { get; set; }
+
+    internal Version? ExternalTargetVersion { get; set; }
+
+    internal bool ExternalPackageCommitted { get; set; }
 
     internal GameConfigIni ConfigIni { get; set; }
 
@@ -205,36 +216,17 @@ internal class GameInstallContext
 
 
 
-    #region Cancel
+    #region Lifecycle
 
 
-    private CancellationTokenSource? _cancellationTokenSource;
+    private int _scopeDisposed;
 
-    internal CancellationToken CancellationToken => GetCancellation();
-
-    internal bool IsCancellationRequested => _cancellationTokenSource?.IsCancellationRequested ?? false;
-
-
-    private CancellationToken GetCancellation()
+    internal void DisposeServiceScope()
     {
-        if (_cancellationTokenSource is null or { IsCancellationRequested: true })
+        if (Interlocked.Exchange(ref _scopeDisposed, 1) == 0)
         {
-            _cancellationTokenSource = new CancellationTokenSource();
+            ServiceScope?.Dispose();
         }
-        return _cancellationTokenSource.Token;
-    }
-
-
-    public SemaphoreSlim ExecuteLock { get; set; } = new(1, 1);
-
-
-    internal RunnerState CancelState { get; set; }
-
-
-    internal void Cancel(RunnerState state)
-    {
-        CancelState = state;
-        _cancellationTokenSource?.Cancel();
     }
 
 

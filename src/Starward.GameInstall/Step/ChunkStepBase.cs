@@ -53,7 +53,7 @@ internal class ChunkStepBase : StepBase
         }
         if (await CheckFileMD5Async(item, fullPath, networkSize, storageSize, item.ChunkFile.Md5, true, cancellation).ConfigureAwait(false))
         {
-            HardLinkService.InsertGameFileItem(_context.GameId, fullPath, storageSize, item.ChunkFile.Md5);
+            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, item.ChunkFile.Md5).ConfigureAwait(false);
             return;
         }
 
@@ -97,7 +97,7 @@ internal class ChunkStepBase : StepBase
         if (await CheckFileMD5Async(item, path_tmp, networkSize, storageSize, item.ChunkFile.Md5, false, cancellation).ConfigureAwait(false))
         {
             File.Move(path_tmp, fullPath, true);
-            HardLinkService.InsertGameFileItem(_context.GameId, fullPath, storageSize, item.ChunkFile.Md5);
+            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, item.ChunkFile.Md5).ConfigureAwait(false);
             return;
         }
         else
@@ -134,7 +134,7 @@ internal class ChunkStepBase : StepBase
 
         if (await CheckFileMD5Async(item, fullPath, size, size, md5, true, cancellation).ConfigureAwait(false))
         {
-            HardLinkService.InsertGameFileItem(_context.GameId, fullPath, size, md5);
+            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, size, md5).ConfigureAwait(false);
             return;
         }
 
@@ -149,7 +149,7 @@ internal class ChunkStepBase : StepBase
         if (await CheckFileMD5Async(item, path_tmp, size, size, md5, false, cancellation).ConfigureAwait(false))
         {
             File.Move(path_tmp, fullPath, true);
-            HardLinkService.InsertGameFileItem(_context.GameId, fullPath, size, md5);
+            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, size, md5).ConfigureAwait(false);
             return;
         }
         else
@@ -184,7 +184,7 @@ internal class ChunkStepBase : StepBase
 
         if (await CheckFileMD5Async(item, fullPath, size, size, item.DiffFile.DiffFileMd5, true, cancellation).ConfigureAwait(false))
         {
-            HardLinkService.InsertGameFileItem(_context.GameId, fullPath, size, item.DiffFile.DiffFileMd5);
+            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, size, item.DiffFile.DiffFileMd5).ConfigureAwait(false);
             return;
         }
 
@@ -199,7 +199,7 @@ internal class ChunkStepBase : StepBase
         if (await CheckFileMD5Async(item, path_tmp, size, size, item.DiffFile.DiffFileMd5, false, cancellation).ConfigureAwait(false))
         {
             File.Move(path_tmp, fullPath, true);
-            HardLinkService.InsertGameFileItem(_context.GameId, fullPath, size, item.DiffFile.DiffFileMd5);
+            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, size, item.DiffFile.DiffFileMd5).ConfigureAwait(false);
             return;
         }
         else

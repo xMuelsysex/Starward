@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Starward.Core.HoYoPlay;
 
@@ -28,6 +28,13 @@ internal class PackageInstallStep : PackageStepBase
 
     public override async Task PrepareAsync(CancellationToken cancellation = default)
     {
+        if (_context.ExternalPackage is GamePackageResource external)
+        {
+            _gamePackages = external.GamePackages;
+            _audioPackages = [];
+            _packageFiles = _gamePackages;
+            return;
+        }
         if (_context.GameConfig.DefaultDownloadMode is not DownloadMode.DOWNLOAD_MODE_FILE)
         {
             _logger.LogWarning("Not support download mode DOWNLOAD_MODE_FILE.");
@@ -56,7 +63,7 @@ internal class PackageInstallStep : PackageStepBase
 
         await _polly.ForEachAsync(_packageFiles, cancellation, async (item, token) =>
         {
-            string path = Path.Combine(_context.InstallPath, Helper.GetUrlFileName(item.Url));
+            string path = GetPackagePath(item.Url);
             await DownloadFileAndVerifyAsync(path, item.Url, item.Size, item.MD5, token).ConfigureAwait(false);
         }).ConfigureAwait(false);
 
@@ -75,13 +82,23 @@ internal class PackageInstallStep : PackageStepBase
         _context.ClearProgress();
         _context.Step = RunnerStep.Cleaning;
         _context.ProgressDisplay = ProgressDisplay.None;
-        DeletePackageFiles(_packageFiles);
+        if (_context.ExternalTargetVersion is Version externalVersion)
+        {
+            _context.ConfigIni.GameVersion = externalVersion;
+            await GameConfigService.SetGameConfigIniAsync(_context.InstallPath, _context.ConfigIni, cancellation, atomic: true, logger: _logger).ConfigureAwait(false);
+            _context.ExternalPackageCommitted = true;
+            DeleteExternalPackageFilesSafely(_packageFiles);
+        }
+        else
+        {
+            DeletePackageFiles(_packageFiles);
+        }
     }
 
 
     protected override Task PostAsync(CancellationToken cancellation = default)
     {
-        if (_package.Main.Major is not null && Version.TryParse(_package.Main.Major.Version, out Version? version))
+        if (_context.ExternalProvider is null && Version.TryParse(_package.Main.Major?.Version, out Version? version))
         {
             _context.ConfigIni.GameVersion = version;
             _logger.LogInformation("Set game version to {version}.", version);

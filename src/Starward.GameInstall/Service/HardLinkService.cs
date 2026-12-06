@@ -41,7 +41,7 @@ public static class HardLinkService
                 {
                     if (TryHardLink(path, item.Path))
                     {
-                        InsertGameFileItem(gameId, path, size, md5);
+                        await InsertGameFileItemAsync(gameId, path, size, md5).ConfigureAwait(false);
                         return true;
                     }
                 }
@@ -91,7 +91,7 @@ public static class HardLinkService
     }
 
 
-    public static async void InsertGameFileItem(GameId gameId, string path, long size, string md5)
+    public static async Task InsertGameFileItemAsync(GameId gameId, string path, long size, string md5)
     {
         await Task.Run(() =>
         {
@@ -120,7 +120,7 @@ public static class HardLinkService
                 InsertGameFileItem(item);
             }
             catch { }
-        });
+        }).ConfigureAwait(false);
     }
 
 
@@ -160,7 +160,7 @@ public static class HardLinkService
         {
             string prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
             using var con = GameFileDatabase.CreateConnection();
-            var list = con.Query<string>("SELECT Path FROM GameFile WHERE Path LIKE @prefix || '%';", new { prefix });
+            var list = con.Query<string>("SELECT Path FROM GameFile WHERE substr(Path, 1, length(@prefix)) = @prefix COLLATE NOCASE;", new { prefix });
             using var t = con.BeginTransaction();
             foreach (string item in list)
             {

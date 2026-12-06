@@ -64,6 +64,11 @@ internal class DownloadService
                     context?.AddStorageBytes(fs.Position);
                     progressBytes += fs.Position;
                 }
+                else if (fs.Length > 0)
+                {
+                    fs.SetLength(0);
+                    fs.Position = 0;
+                }
                 byte[] buffer = ArrayPool<byte>.Shared.Rent(BUFFER_SIZE);
                 try
                 {
@@ -83,6 +88,20 @@ internal class DownloadService
                 {
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
+                if (fs.Length != size)
+                {
+                    throw new EndOfStreamException($"Downloaded file length ({fs.Length}) does not match expected size ({size}).");
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                context?.AddNetworkBytes(-progressBytes);
+                context?.AddStorageBytes(-progressBytes);
+                if (context?.ExternalProvider is not null)
+                {
+                    throw Helper.CreateSafeHttpRequestException(url, ex);
+                }
+                throw;
             }
             catch
             {
@@ -146,6 +165,16 @@ internal class DownloadService
                 {
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
+            }
+            catch (HttpRequestException ex)
+            {
+                context?.AddNetworkBytes(-progressBytes);
+                context?.AddStorageBytes(-progressBytes);
+                if (context?.ExternalProvider is not null)
+                {
+                    throw Helper.CreateSafeHttpRequestException(url, ex);
+                }
+                throw;
             }
             catch
             {

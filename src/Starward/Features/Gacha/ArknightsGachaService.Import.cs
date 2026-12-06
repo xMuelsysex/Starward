@@ -163,8 +163,8 @@ internal partial class ArknightsGachaService
             return 0;
         }
 
-        DeduplicateImportRecords(records, summary);
         InferMissingCategories(records, summary);
+        DeduplicateImportRecords(records, summary);
         summary.NormalizedRecords = records.Count;
         summary.Uid = records.First().Record.Uid;
         InsertGachaRecords(records, summary);
@@ -559,7 +559,16 @@ internal partial class ArknightsGachaService
 
     private void DeduplicateImportRecords(List<NormalizedArknightsGachaRecord> records, ArknightsGachaImportSummary summary)
     {
-        var deduped = records.GroupBy(x => new ImportIdentity(x.Record.GameBiz, x.Record.Uid, x.Record.GachaTs / 1000, x.Record.Position, x.Record.CharName, x.Record.Rarity))
+        var deduped = records.GroupBy(x => new ImportIdentity(
+                                 x.Record.GameBiz,
+                                 x.Record.Uid,
+                                 EmptyToNull(x.Record.CategoryId) ?? "",
+                                 EmptyToNull(x.Record.GachaPoolId) ?? "",
+                                 EmptyToNull(x.Record.SeqId) ?? "",
+                                 x.Record.GachaTs / 1000,
+                                 x.Record.Position,
+                                 x.Record.CharName.Trim(),
+                                 x.Record.Rarity))
                              .Select(group => MergeFileDuplicates(group.ToList(), summary))
                              .ToList();
         summary.FileDuplicateCount += records.Count - deduped.Count;
@@ -1140,5 +1149,14 @@ internal partial class ArknightsGachaService
     }
 
 
-    private readonly record struct ImportIdentity(GameBiz GameBiz, long Uid, long UnixSeconds, long Position, string CharName, int Rarity);
+    private readonly record struct ImportIdentity(
+        GameBiz GameBiz,
+        long Uid,
+        string CategoryId,
+        string GachaPoolId,
+        string SeqId,
+        long UnixSeconds,
+        long Position,
+        string CharName,
+        int Rarity);
 }

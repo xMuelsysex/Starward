@@ -69,7 +69,7 @@ internal class ChunkRepairStep : ChunkStepBase
                 {
                     if (await CheckFileMD5Async(item, path, networkSize, storageSize, md5, true, token).ConfigureAwait(false))
                     {
-                        HardLinkService.InsertGameFileItem(_context.GameId, path, storageSize, md5);
+                        await HardLinkService.InsertGameFileItemAsync(_context.GameId, path, storageSize, md5).ConfigureAwait(false);
                     }
                     else
                     {

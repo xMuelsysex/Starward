@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
+using Starward.Core.Hypergryph;
 using Starward.GameInstall.HotUpdate;
 using Starward.GameInstall.Service;
 
@@ -13,6 +14,7 @@ public static class GameInstallServiceCollectionExtensions
         services.AddScoped<GameResourceService>();
         services.AddScoped<GenshinDispatchClient>();
         services.AddScoped<GenshinHotUpdateService>();
+        services.AddSingleton<HypergryphClient>();
         services.AddSingleton<HttpService>();
         services.AddSingleton<DownloadService>();
         services.AddSingleton<GameInstallRunner>();

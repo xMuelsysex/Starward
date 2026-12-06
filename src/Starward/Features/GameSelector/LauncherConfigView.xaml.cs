@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using CommunityToolkit.WinUI;
@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 using Starward.Core.HoYoPlay;
+using Starward.Features.GameInstall;
 using Starward.Features.GameLauncher;
 using Starward.Features.Setting;
 using Starward.Features.ViewHost;
@@ -46,6 +47,8 @@ public sealed partial class LauncherConfigView : UserControl
         this.Loaded += LauncherConfigView_Loaded;
         WeakReferenceMessenger.Default.Register<LanguageChangedMessage>(this, HandleLanguageChangedMessage);
         WeakReferenceMessenger.Default.Register<GameInstallPathChangedMessage>(this, HandleGameInstallPathChangedMessage);
+        WeakReferenceMessenger.Default.Register<GameInstallCompletedMessage>(this, (_, _) =>
+            DispatcherQueue?.TryEnqueue(() => _ = UpdateInstalledGamesAsync()));
     }
 
 
@@ -234,6 +237,7 @@ public sealed partial class LauncherConfigView : UserControl
     private async Task<List<InstalledGameModel>> GetInstalledGameModelsAsync(CancellationToken cancellation)
     {
         const double GB = 1 << 30;
+        List<LauncherConfigModel> launchers = LauncherConfigs?.ToList() ?? LauncherConfigModel.GetEnabled();
         List<GameEntry> entries = GameEntryService.GetInstalledEntries();
         List<InstalledGameModel> models = new();
         await Task.Run(async () =>
@@ -241,10 +245,15 @@ public sealed partial class LauncherConfigView : UserControl
             foreach (var item in entries)
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (Directory.Exists(item.InstallPath))
+                if (string.IsNullOrWhiteSpace(item.InstallPath))
+                {
+                    continue;
+                }
+                string installPath = GameLauncherService.GetFullPathIfRelativePath(item.InstallPath);
+                if (Directory.Exists(installPath))
                 {
                     GameId gameId = new(item.GameId, item.GameBiz);
-                    LauncherConfigModel? launcher = LauncherConfigs.FirstOrDefault(x => x.Id == item.LauncherId);
+                    LauncherConfigModel? launcher = launchers.FirstOrDefault(x => x.Id == item.LauncherId);
                     if (launcher is null)
                     {
                         continue;
@@ -252,12 +261,12 @@ public sealed partial class LauncherConfigView : UserControl
                     GameInfo? gameInfo = LauncherConfigModel.IsHypergryph(item.LauncherId) || gameId.GameBiz.IsHypergryph()
                         ? HypergryphGameCatalog.GetGameInfo(gameId)
                         : await _hoYoPlayService.GetGameInfoAsync(gameId, cancellation);
-                    long size = new DirectoryInfo(item.InstallPath).EnumerateFiles("*", SearchOption.AllDirectories).Sum(x => x.Length);
+                    long size = new DirectoryInfo(installPath).EnumerateFiles("*", SearchOption.AllDirectories).Sum(x => x.Length);
                     InstalledGameModel model = new()
                     {
                         GameId = gameId,
                         LauncherId = item.LauncherId,
-                        InstallPath = item.InstallPath,
+                        InstallPath = installPath,
                         Removable = item.Removable,
                         IsPinned = item.IsPinned,
                         GameName = gameInfo?.Display.Name!,
@@ -516,6 +525,11 @@ public sealed partial class LauncherConfigView : UserControl
 
     private void HandleGameInstallPathChangedMessage(object sender, GameInstallPathChangedMessage m)
     {
+        if (DispatcherQueue is not null && !DispatcherQueue.HasThreadAccess)
+        {
+            DispatcherQueue.TryEnqueue(() => HandleGameInstallPathChangedMessage(sender, m));
+            return;
+        }
         try
         {
             this.Bindings.Update();

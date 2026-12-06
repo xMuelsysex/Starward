@@ -234,7 +234,7 @@ internal class PackageUpdateStep : PackageStepBase
         File.Move(tmp, target, true);
         if (await HashService.GetFileMD5Async(target, cancellation).ConfigureAwait(false) is string md5)
         {
-            HardLinkService.InsertGameFileItem(_context.GameId, target, new FileInfo(target).Length, md5);
+            await HardLinkService.InsertGameFileItemAsync(_context.GameId, target, new FileInfo(target).Length, md5).ConfigureAwait(false);
         }
     }
 

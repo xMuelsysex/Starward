@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
 using Starward.Core.HoYoPlay;
+using Starward.Features.GameLauncher;
 using Starward.GameInstall;
 using Starward.GameInstall.Model;
 using Starward.GameInstall.Service;
@@ -422,8 +423,9 @@ public sealed partial class FindGamesDialog : ContentDialogBase
 
             foreach (FindGameModel? item in FindGames.Where(x => x.IsSelected))
             {
-                string path = item.Paths[item.SelectIndex].InstallPath;
-                GameEntryService.SetInstallPath(item.GameInfo, item.LauncherConfig.Id, path, false);
+                string path = Path.GetFullPath(item.Paths[item.SelectIndex].InstallPath);
+                string relativePath = GameLauncherService.GetRelativePathIfInRemovableStorage(path, out bool removable);
+                GameEntryService.SetInstallPath(item.GameInfo, item.LauncherConfig.Id, relativePath, removable);
                 WeakReferenceMessenger.Default.Send(new PinGameIconMessage(item.GameInfo, item.LauncherConfig, true));
             }
             GameInstallPathChanged = true;

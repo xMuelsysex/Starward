@@ -1,4 +1,4 @@
-﻿using Starward.Core;
+using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Core.Passport;
 
@@ -14,6 +14,8 @@ public class GameInstallRequest
     public string InstallPath { get; set; }
 
     public GameInstallOperation Operation { get; set; }
+
+    public long Generation { get; set; }
 
     public string CategoryScenario { get; set; }
 
@@ -32,6 +34,7 @@ public class GameInstallRequest
             GameId = GameId,
             InstallPath = Path.GetFullPath(InstallPath),
             Operation = Operation,
+            Generation = Generation,
             CategoryScenario = CategoryScenario ?? Core.HoYoPlay.CategoryScenario.CATEGORY_SCENARIO_FULL,
             AudioLanguage = AudioLanguage,
             CutsceneBlockList = CutsceneBlockList
@@ -49,6 +52,7 @@ public class GameInstallRequest
             GameId = new GameId { Id = dto.GameId.GameId, GameBiz = dto.GameId.GameBiz },
             InstallPath = dto.InstallPath,
             Operation = (GameInstallOperation)dto.Operation,
+            Generation = dto.Generation,
             CategoryScenario = dto.CategoryScenario,
             AudioLanguage = (AudioLanguage)dto.AudioLanguage,
             PassportUserInfo = dto.Passport is null ? null : new PassportUserInfo
@@ -79,6 +83,7 @@ public class GameInstallRequest
             },
             InstallPath = InstallPath,
             Operation = (int)Operation,
+            Generation = Generation,
             AudioLanguage = (int)AudioLanguage,
             CategoryScenario = CategoryScenario,
             Passport = PassportUserInfo is null ? null : new PassportUserInfoDTO

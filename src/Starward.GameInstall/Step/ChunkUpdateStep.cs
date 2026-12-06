@@ -136,7 +136,7 @@ internal class ChunkUpdateStep : ChunkStepBase
             }
             if (await CheckFileMD5Async(item, path_target, networkSize, storageSize, md5, true, cancellation).ConfigureAwait(false))
             {
-                HardLinkService.InsertGameFileItem(_context.GameId, path_target, storageSize, md5);
+                await HardLinkService.InsertGameFileItemAsync(_context.GameId, path_target, storageSize, md5).ConfigureAwait(false);
                 return;
             }
 
@@ -216,7 +216,7 @@ internal class ChunkUpdateStep : ChunkStepBase
             if (await HashService.CheckFileMD5Async(path_target_temp, item.PatchFile.Size, item.PatchFile.Md5, cancellation).ConfigureAwait(false))
             {
                 File.Move(path_target_temp, path_target, true);
-                HardLinkService.InsertGameFileItem(_context.GameId, path_target, item.PatchFile.Size, item.PatchFile.Md5);
+                await HardLinkService.InsertGameFileItemAsync(_context.GameId, path_target, item.PatchFile.Size, item.PatchFile.Md5).ConfigureAwait(false);
             }
             else
             {
@@ -287,7 +287,7 @@ internal class ChunkUpdateStep : ChunkStepBase
 
             if (await CheckFileMD5Async(item, fullPath, networkSize, storageSize, md5, true, token).ConfigureAwait(false))
             {
-                HardLinkService.InsertGameFileItem(_context.GameId, fullPath, storageSize, md5);
+                await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, md5).ConfigureAwait(false);
                 return;
             }
 
@@ -358,7 +358,7 @@ internal class ChunkUpdateStep : ChunkStepBase
             if (await CheckFileMD5Async(item, path_tmp, networkSize, storageSize, md5, false, token).ConfigureAwait(false))
             {
                 File.Move(path_tmp, fullPath, true);
-                HardLinkService.InsertGameFileItem(_context.GameId, fullPath, storageSize, md5);
+                await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, md5).ConfigureAwait(false);
             }
             else
             {

@@ -1,4 +1,4 @@
-﻿using Starward.Core;
+using Starward.Core;
 using Starward.Core.HoYoPlay;
 
 namespace Starward.GameInstall;
@@ -18,6 +18,8 @@ public class GameInstallProgress
     public string CategoryScenario { get; set; }
 
     public long Timestamp { get; set; }
+
+    public long Generation { get; init; }
 
     public int CurrentStep { get; set; }
 
@@ -88,6 +90,7 @@ public class GameInstallProgress
             Operation = ctx.Operation,
             AudioLanguage = ctx.AudioLanguage,
             Timestamp = ctx.Timestamp,
+            Generation = ctx.Generation,
             CurrentStep = ctx.CurrentStep,
             TotalStep = ctx.TotalStep,
             Step = ctx.Step,
@@ -120,6 +123,7 @@ public class GameInstallProgress
             AudioLanguage = (AudioLanguage)dto.AudioLanguage,
             CategoryScenario = dto.CategoryScenario,
             Timestamp = dto.Timestamp,
+            Generation = dto.Generation,
             CurrentStep = dto.CurrentStep,
             TotalStep = dto.TotalStep,
             Step = (RunnerStep)dto.Step,
@@ -157,6 +161,7 @@ public class GameInstallProgress
             AudioLanguage = (int)AudioLanguage,
             CategoryScenario = CategoryScenario,
             Timestamp = Timestamp,
+            Generation = Generation,
             CurrentStep = CurrentStep,
             TotalStep = TotalStep,
             Step = (int)Step,

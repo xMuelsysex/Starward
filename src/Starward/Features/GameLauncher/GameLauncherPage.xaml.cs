@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
@@ -291,6 +291,10 @@ public sealed partial class GameLauncherPage : PageBase
             IsInstallPathRemovableTipEnabled = storageRemoved;
             if (CurrentGameBiz.IsHypergryph())
             {
+                IsPredownloadButtonEnabled = false;
+                IsPredownloadFinished = false;
+                localGameVersion = null;
+                latestGameVersion = null;
                 if (GameInstallPath is null || storageRemoved)
                 {
                     if (AppConfig.GetEnableThirdPartyTool(CurrentGameId) && File.Exists(GameLauncherService.GetThirdPartyToolPath(CurrentGameId)))
@@ -303,15 +307,25 @@ public sealed partial class GameLauncherPage : PageBase
                     }
                     return;
                 }
-                bool isHypergryphExeExists = await _gameLauncherService.IsGameExeExistsAsync(CurrentGameId, cancellation: cancellation);
+                bool isHypergryphExeExists = GameLauncherService.CanDirectLaunchGame(CurrentGameBiz)
+                    && await _gameLauncherService.IsGameExeExistsAsync(CurrentGameId, cancellation: cancellation);
                 if (isHypergryphExeExists || (AppConfig.GetEnableThirdPartyTool(CurrentGameId) && File.Exists(GameLauncherService.GetThirdPartyToolPath(CurrentGameId))))
                 {
                     GameState = GameState.StartGame;
-                    await CheckGameRunningAsync(cancellation);
+                    bool running = await CheckGameRunningAsync(cancellation);
+                    if (isHypergryphExeExists && !running && GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
+                    {
+                        localGameVersion = await _gameLauncherService.GetLocalGameVersionAsync(CurrentGameId, cancellation: cancellation);
+                        (latestGameVersion, _) = await _gameLauncherService.GetLatestGameVersionAsync(CurrentGameId, cancellation);
+                        if (latestGameVersion is not null && (localGameVersion is null || latestGameVersion > localGameVersion))
+                        {
+                            GameState = GameState.UpdateGame;
+                        }
+                    }
                 }
                 else
                 {
-                    GameState = GameState.InstallGame;
+                    GameState = GameLauncherService.CanInstallGamePackage(CurrentGameBiz) ? GameState.ResumeDownload : GameState.InstallGame;
                 }
                 return;
             }
@@ -516,6 +530,11 @@ public sealed partial class GameLauncherPage : PageBase
 
     private void OnGameInstallPathChanged(object _, GameInstallPathChangedMessage message)
     {
+        if (DispatcherQueue is not null && !DispatcherQueue.HasThreadAccess)
+        {
+            DispatcherQueue.TryEnqueue(() => OnGameInstallPathChanged(_, message));
+            return;
+        }
         CheckGameVersion();
         UpdateGameInstallTask();
     }
@@ -918,6 +937,10 @@ public sealed partial class GameLauncherPage : PageBase
                 _gameInstallTask = task;
                 _dispatchTimer.Start();
             }
+            else
+            {
+                InAppToast.MainWindow?.Error(Lang.RPCServiceExitedUnexpectedly);
+            }
         }
         catch (Exception ex)
         {
@@ -940,12 +963,12 @@ public sealed partial class GameLauncherPage : PageBase
             {
                 if (_gameInstallTask.State is RunnerState.Stop or RunnerState.Paused or RunnerState.Error or RunnerState.Queue)
                 {
-                    await _gameInstallService.ContinueTaskAsync(_gameInstallTask);
+                    _gameInstallTask = await _gameInstallService.ContinueTaskAsync(_gameInstallTask);
                     _dispatchTimer.Start();
                 }
                 else if (_gameInstallTask.State is RunnerState.Running)
                 {
-                    await _gameInstallService.PauseTaskAsync(_gameInstallTask);
+                    _gameInstallTask = await _gameInstallService.PauseTaskAsync(_gameInstallTask);
                     _dispatchTimer.Start();
                 }
                 else
@@ -975,13 +998,19 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            if (localGameVersion is not null && latestGameVersion > localGameVersion)
+            if (Directory.Exists(GameInstallPath)
+                && latestGameVersion is not null
+                && (latestGameVersion > localGameVersion || (localGameVersion is null && CurrentGameBiz.IsHypergryph() && GameLauncherService.CanInstallGamePackage(CurrentGameBiz))))
             {
-                GameInstallProgress? task = await _gameInstallService.StartUpdateAsync(CurrentGameId, GameInstallPath!, UnloadCancellationToken);
+                GameInstallProgress? task = await _gameInstallService.StartUpdateAsync(CurrentGameId, GameInstallPath, UnloadCancellationToken);
                 if (task is not null)
                 {
                     _gameInstallTask = task;
                     _dispatchTimer.Start();
+                }
+                else
+                {
+                    InAppToast.MainWindow?.Error(Lang.RPCServiceExitedUnexpectedly);
                 }
             }
             else
@@ -1071,12 +1100,12 @@ public sealed partial class GameLauncherPage : PageBase
             {
                 if (_gameInstallTask.State is RunnerState.Stop or RunnerState.Paused or RunnerState.Error or RunnerState.Queue)
                 {
-                    await _gameInstallService.ContinueTaskAsync(_gameInstallTask);
+                    _gameInstallTask = await _gameInstallService.ContinueTaskAsync(_gameInstallTask);
                     _dispatchTimer.Start();
                 }
                 else if (_gameInstallTask.State is RunnerState.Running)
                 {
-                    await _gameInstallService.PauseTaskAsync(_gameInstallTask);
+                    _gameInstallTask = await _gameInstallService.PauseTaskAsync(_gameInstallTask);
                     _dispatchTimer.Start();
                 }
                 else
@@ -1089,6 +1118,7 @@ public sealed partial class GameLauncherPage : PageBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Change game install task state {GameBiz}", CurrentGameBiz);
+            InAppToast.MainWindow?.Error(ex);
         }
     }
 

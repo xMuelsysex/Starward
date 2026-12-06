@@ -10,6 +10,8 @@ public class GameEntry
 
     public string? InstallPath { get; set; }
 
+    public string? InstallDirectories { get; set; }
+
     public bool Removable { get; set; }
 
     public bool IsPinned { get; set; }

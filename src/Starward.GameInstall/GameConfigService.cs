@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.GameInstall.Model;
@@ -72,7 +72,7 @@ public partial class GameConfigService
 
 
 
-    public static async Task SetGameConfigIniAsync(string installPath, GameConfigIni configIni, CancellationToken cancellation)
+    public static async Task SetGameConfigIniAsync(string installPath, GameConfigIni configIni, CancellationToken cancellation, bool atomic = false, ILogger? logger = null)
     {
         StringBuilder sb = new();
         sb.AppendLine("[General]");
@@ -94,7 +94,33 @@ public partial class GameConfigService
         AppendIfNotEmpty(sb, "downloading_mode", configIni.DownloadingMode);
 
         string path = Path.Join(installPath, "config.ini");
-        await File.WriteAllTextAsync(path, sb.ToString(), cancellation).ConfigureAwait(false);
+        if (!atomic)
+        {
+            await File.WriteAllTextAsync(path, sb.ToString(), cancellation).ConfigureAwait(false);
+            return;
+        }
+
+        string temporaryPath = Path.Join(installPath, $".config-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await File.WriteAllTextAsync(temporaryPath, sb.ToString(), cancellation).ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "Failed to delete temporary config file {file}.", Path.GetFileName(temporaryPath));
+                }
+            }
+        }
     }
 
 
