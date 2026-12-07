@@ -1,5 +1,6 @@
 ﻿global using Starward.Language;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Windows.AppLifecycle;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
@@ -12,6 +13,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using Vanara.PInvoke;
 
 namespace Starward;
 
@@ -75,10 +77,15 @@ public static class Program
         if (firstArg is "startgame")
         {
             GameBiz biz = (GameBiz)config.GetValue<string>("biz");
-            GameId? gameId = GameId.FromGameBiz(biz);
-            if (gameId is not null)
+            try
             {
-                await AppConfig.GetService<GameLauncherService>().StartGameAsync(gameId);
+                await AppConfig.GetService<GameLauncherService>().StartGameAsync(biz);
+            }
+            catch (Exception ex)
+            {
+                AppConfig.GetService<ILoggerFactory>().CreateLogger(typeof(Program).FullName!).LogError(ex, "Start game from command line: {GameBiz}.", biz);
+                User32.MessageBox(HWND.NULL, ex.Message, "Starward");
+                Environment.Exit(1);
             }
             Environment.Exit(0);
         }

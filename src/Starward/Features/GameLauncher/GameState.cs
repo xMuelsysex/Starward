@@ -23,4 +23,8 @@ public enum GameState
     Reservation = 9,
 
     HotUpdate = 10,
+
+    LocateGame = 11,
+
+    Unsupported = 12,
 }

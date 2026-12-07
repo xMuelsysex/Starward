@@ -234,7 +234,7 @@ public sealed partial class PreMergeWindow : WindowBase
         Games.Clear();
         try
         {
-            foreach (LauncherConfigModel launcher in LauncherConfigModel.GetEnabled())
+            foreach (LauncherConfigModel launcher in LauncherConfigModel.GetEnabled().Where(x => !LauncherConfigModel.IsHypergryph(x.Id)))
             {
                 try
                 {

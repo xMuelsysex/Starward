@@ -496,6 +496,10 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public async Task<Process?> GetGameProcessAsync(GameId gameId, CancellationToken cancellation)
     {
+        if (gameId.GameBiz.IsHypergryph() && !CanDirectLaunchGame(gameId.GameBiz))
+        {
+            return null;
+        }
         int currentSessionId = Process.GetCurrentProcess().SessionId;
         var name = (await GetGameExeNameAsync(gameId, cancellation)).Replace(".exe", "");
         return Process.GetProcessesByName(name).Where(x => x.SessionId == currentSessionId && !IsProcessPending(x)).FirstOrDefault();
@@ -798,7 +802,7 @@ internal partial class GameLauncherService
                 return standalone.Process;
             }
             string? exe = null, verb = null;
-            if (Directory.Exists(installPath))
+            if (Directory.Exists(installPath) && (!gameId.GameBiz.IsHypergryph() || CanDirectLaunchGame(gameId.GameBiz)))
             {
                 var e = Path.Join(installPath, await GetGameExeNameAsync(gameId, cancellation));
                 if (File.Exists(e))
@@ -824,6 +828,10 @@ internal partial class GameLauncherService
             }
             if (string.IsNullOrWhiteSpace(exe))
             {
+                if (gameId.GameBiz.IsHypergryph() && !CanDirectLaunchGame(gameId.GameBiz))
+                {
+                    throw new NotSupportedException($"The executable for {gameId.GameBiz} is not verified. Configure a third-party launcher in game settings.");
+                }
                 var folder = GetGameInstallPath(gameId);
                 var name = await GetGameExeNameAsync(gameId, cancellation);
                 exe = Path.Join(folder, name);
@@ -877,6 +885,11 @@ internal partial class GameLauncherService
                 Process? gameProcess;
                 if (gameId.GameBiz.IsHypergryph())
                 {
+                    if (!CanDirectLaunchGame(gameId.GameBiz))
+                    {
+                        _logger.LogInformation("Started third-party launcher for {GameBiz}; game process identity and play-time tracking are unavailable.", gameId.GameBiz);
+                        return null;
+                    }
                     if (thirdPartyTool || AppConfig.StartGameWithCMD)
                     {
                         gameProcess = await _playTimeRecorderService.StartProcessToLogAsync(gameId.GameBiz);

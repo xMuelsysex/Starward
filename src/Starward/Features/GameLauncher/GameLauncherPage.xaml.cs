@@ -128,6 +128,9 @@ public sealed partial class GameLauncherPage : PageBase
             case GameState.InstallGame:
                 await InstallGameAsync();
                 break;
+            case GameState.LocateGame:
+                await LocateGameAsync();
+                break;
             case GameState.Installing:
                 await ChangeGameInstallTaskStateAsync();
                 break;
@@ -295,6 +298,8 @@ public sealed partial class GameLauncherPage : PageBase
                 IsPredownloadFinished = false;
                 localGameVersion = null;
                 latestGameVersion = null;
+                GameState uninstalledState = GameLauncherService.CanInstallGamePackage(CurrentGameBiz) ? GameState.InstallGame
+                    : GameLauncherService.CanDirectLaunchGame(CurrentGameBiz) ? GameState.LocateGame : GameState.Unsupported;
                 if (GameInstallPath is null || storageRemoved)
                 {
                     if (AppConfig.GetEnableThirdPartyTool(CurrentGameId) && File.Exists(GameLauncherService.GetThirdPartyToolPath(CurrentGameId)))
@@ -303,7 +308,7 @@ public sealed partial class GameLauncherPage : PageBase
                     }
                     else
                     {
-                        GameState = GameState.InstallGame;
+                        GameState = uninstalledState;
                     }
                     return;
                 }
@@ -325,7 +330,7 @@ public sealed partial class GameLauncherPage : PageBase
                 }
                 else
                 {
-                    GameState = GameLauncherService.CanInstallGamePackage(CurrentGameBiz) ? GameState.ResumeDownload : GameState.InstallGame;
+                    GameState = GameLauncherService.CanInstallGamePackage(CurrentGameBiz) ? GameState.ResumeDownload : uninstalledState;
                 }
                 return;
             }

@@ -56,7 +56,7 @@ public sealed partial class StartGameButton : UserControl
     public bool IsAccentColorBackgroundVisible => Button_GameAction.IsEnabled && GameState is not GameState.Installing;
 
 
-    public bool IsGameActionCommandRunning => !Button_GameAction.IsEnabled && GameState is not GameState.GameIsRunning;
+    public bool IsGameActionCommandRunning => !Button_GameAction.IsEnabled && GameState is not GameState.GameIsRunning and not GameState.Unsupported;
 
 
     public string StartGameButtonText => GameState switch
@@ -71,6 +71,8 @@ public sealed partial class StartGameButton : UserControl
         GameState.ComingSoon => Lang.StartGameButton_ComingSoon,
         GameState.Reservation => Lang.GameReservationView_PreRegister,
         GameState.HotUpdate => Lang.StartGameButton_HotUpdate,
+        GameState.LocateGame => Lang.InstallGameDialog_LocateGame,
+        GameState.Unsupported => Lang.GameSettingPage_FeatureNotSupported,
         _ => "",
     };
 
@@ -121,7 +123,7 @@ public sealed partial class StartGameButton : UserControl
 
     private void UpdateActionButtonState()
     {
-        Button_GameAction.IsEnabled = GameState is not GameState.GameIsRunning and not GameState.ComingSoon;
+        Button_GameAction.IsEnabled = GameState is not GameState.GameIsRunning and not GameState.ComingSoon and not GameState.Unsupported;
         OnPropertyChanged(nameof(GameStateIsInstalling));
         if (GameStateIsInstalling)
         {

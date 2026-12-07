@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
 using Starward.Core.HoYoPlay;
+using Starward.Core.Hypergryph;
 using Starward.Features.GameLauncher;
 using Starward.GameInstall;
 using Starward.GameInstall.Model;
@@ -167,7 +168,7 @@ public sealed partial class FindGamesDialog : ContentDialogBase
             StackPanel_Searching.Visibility = Visibility.Visible;
 
             List<FindGameModel> models = await GetFindGameModelsAsync(cancellation);
-            HashSet<string> exes = [];
+            HashSet<string> exes = new(StringComparer.OrdinalIgnoreCase);
             foreach (FindGameModel item in models)
             {
                 exes.Add(item.GameConfig.ExeFileName);
@@ -181,7 +182,7 @@ public sealed partial class FindGamesDialog : ContentDialogBase
                 TextBlock_NoGameResource.Text = Lang.FindGamesDialog_NoGameFilesWereFound;
                 return;
             }
-            result.ForEach(x => x.IsSelected = true);
+            result.ForEach(x => x.IsSelected = !x.RequiresServerConfirmation);
             FindGames = result;
         }
         catch (OperationCanceledException)
@@ -210,6 +211,27 @@ public sealed partial class FindGamesDialog : ContentDialogBase
 
         foreach (LauncherConfigModel launcher in launchers)
         {
+            if (LauncherConfigModel.IsHypergryph(launcher.Id))
+            {
+                foreach (GameInfo gameInfo in HypergryphGameCatalog.GetGameInfos())
+                {
+                    if (HypergryphGameRegistry.FromGameBiz(gameInfo.GameBiz)?.LocalIdentity is { } identity)
+                    {
+                        models.Add(new FindGameModel
+                        {
+                            LauncherConfig = launcher,
+                            GameInfo = gameInfo,
+                            GameConfig = new GameConfig
+                            {
+                                GameId = gameInfo,
+                                ExeFileName = identity.ExecutableName,
+                                InstallationDir = identity.DefaultInstallFolderName,
+                            },
+                        });
+                    }
+                }
+                continue;
+            }
             var gameInfos = await _hoYoPlayService.GetGameInfosAsync(launcher.ToLauncherConfig(), cancellation);
             foreach (GameInfo gameInfo in gameInfos)
             {
@@ -340,6 +362,11 @@ public sealed partial class FindGamesDialog : ContentDialogBase
                         string dir = Path.GetDirectoryName(file)!;
                         GameConfigIni? configIni = await GameConfigService.GetGameConfigIniAsync(dir, cancellation);
                         var list = GetMatchesModel(models, name, md5);
+                        if (configIni is not null && list.Any(x => x.GameInfo.GameBiz.IsHypergryph())
+                            && HypergryphGameRegistry.IsKnown(configIni.GameBiz))
+                        {
+                            list = list.Where(x => x.GameInfo.GameBiz == configIni.GameBiz).ToList();
+                        }
                         if (list.Count == 0 && configIni is not null && !string.IsNullOrWhiteSpace(configIni.GameBiz))
                         {
                             list = GetFallbackMatches(models, name, configIni.GameBiz);
@@ -360,7 +387,8 @@ public sealed partial class FindGamesDialog : ContentDialogBase
                         }
                         else if (list.Count > 0)
                         {
-                            if (configIni is not null && list.FirstOrDefault(x => x.LauncherConfig.Channel == configIni.Channel && x.LauncherConfig.SubChannel == configIni.SubChannel) is FindGameModel item)
+                            if (configIni is not null && list.FirstOrDefault(x => !x.GameInfo.GameBiz.IsHypergryph()
+                                && x.LauncherConfig.Channel == configIni.Channel && x.LauncherConfig.SubChannel == configIni.SubChannel) is FindGameModel item)
                             {
                                 item.Paths.Add(new FindGameModelPath
                                 {
@@ -377,6 +405,7 @@ public sealed partial class FindGamesDialog : ContentDialogBase
                             {
                                 foreach (FindGameModel item1 in list)
                                 {
+                                    item1.RequiresServerConfirmation |= item1.GameInfo.GameBiz.IsHypergryph();
                                     item1.Paths.Add(new FindGameModelPath
                                     {
                                         InstallPath = dir,
@@ -451,6 +480,8 @@ public class FindGameModel : ObservableObject
     public GameScanInfo? ScanInfo { get; set; }
 
     public bool IsSelected { get; set; }
+
+    public bool RequiresServerConfirmation { get; set; }
 
     public int SelectIndex { get; set; }
 
