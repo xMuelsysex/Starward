@@ -12,6 +12,7 @@ using Starward.Core.Hypergryph;
 using Starward.Features.Background;
 using Starward.Features.CloudGame;
 using Starward.Features.GameInstall;
+using Starward.Features.Mods;
 using Starward.Features.Overlay;
 using Starward.Features.Shade;
 using Starward.Features.ViewHost;
@@ -23,6 +24,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
@@ -91,6 +93,25 @@ public sealed partial class GameLauncherPage : PageBase
 
     public bool IsHypergryphServerSwitchVisible => HypergryphServerSwitchService.IsSupported(CurrentGameBiz);
 
+    public bool IsModWorkspaceVisible { get; private set; }
+
+    private ModWorkspaceWindow? _modWorkspace;
+
+    [RelayCommand]
+    private void OpenModWorkspace()
+    {
+        if (_modWorkspace is not null)
+        {
+            _modWorkspace.Show();
+            return;
+        }
+        var window = new ModWorkspaceWindow(CurrentGameId, GameInstallPath);
+        _modWorkspace = window;
+        window.Closed += (_, _) => _modWorkspace = null;
+        window.CenterInScreen(980, 740);
+        window.Activate();
+    }
+
 
     private void InitializeGameFeature()
     {
@@ -103,6 +124,16 @@ public sealed partial class GameLauncherPage : PageBase
         OnPropertyChanged(nameof(IsStandaloneHypergryphAnnouncementVisible));
         OnPropertyChanged(nameof(IsSklandCommunityVisible));
         OnPropertyChanged(nameof(IsHypergryphServerSwitchVisible));
+        try
+        {
+            IsModWorkspaceVisible = CurrentGameId is not null && ModSettings.Current.FindAdapter(CurrentGameBiz) is not null;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
+        {
+            _logger.LogError(ex, "Read Mod workspace configuration");
+            InAppToast.MainWindow?.Error(ex, "读取 Mod 工作区配置失败");
+        }
+        OnPropertyChanged(nameof(IsModWorkspaceVisible));
     }
 
 

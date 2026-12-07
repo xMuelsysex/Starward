@@ -19,6 +19,7 @@ Backend in Starward means non-XAML application services, persistence, configurat
 | [arknights-gacha-account-center.md](./arknights-gacha-account-center.md) | Hypergryph Account Center gacha credential, pagination, storage, and display contracts | Changing Arknights gacha sync/capture/import/export/statistics |
 | [skland-arknights-profile.md](./skland-arknights-profile.md) | Skland scan/OAuth credential, signed request, Arknights profile, Endfield card detail, and token-safety contracts | Changing Skland page, scan login, signed Skland APIs, Arknights profile/training display, or Endfield Skland profile display |
 | [hoyoshade-integration.md](./hoyoshade-integration.md) | Native dual-framework installation/update, components/presets, launch/plugins, diagnostics/networking and recovery | Changing HoYoShade storage, downloads, READY/process lifecycle, tools or backup boundaries |
+| [mod-integration.md](./mod-integration.md) | Five-game Mod workspace, market sources, directory-scoped imports and launch handoff | Changing Mod listings, downloads, imports, local management or launch integration |
 | [quality.md](./quality.md) | Build and review checks | Before finishing work |
 
 ## Quick Navigation

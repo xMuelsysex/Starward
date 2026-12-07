@@ -257,6 +257,17 @@
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                           Glyph="&#xE8B7;" />
             </Button>
+            <Button Width="40"
+                    Height="40"
+                    Command="{x:Bind OpenModWorkspaceCommand}"
+                    Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
+                    AutomationProperties.Name="Mod 工作区"
+                    ToolTipService.ToolTip="Mod 工作区"
+                    Visibility="{x:Bind IsModWorkspaceVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                <FontIcon FontSize="18"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                          Glyph="&#xE7B8;" />
+            </Button>
             <!--  每日便笺  -->
             <sfgd:DailyNoteButton Width="40"
                                   Height="40"

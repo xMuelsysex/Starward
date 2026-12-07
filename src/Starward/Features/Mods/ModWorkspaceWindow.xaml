@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<sf:WindowBase x:Class="Starward.Features.Mods.ModWorkspaceWindow"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:sf="using:Starward.Features"
+               xmlns:mods="using:Starward.Features.Mods">
+    <Grid x:Name="RootGrid" Padding="16" RowSpacing="8" Loaded="RootGrid_Loaded">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="InstallDirectories" Header="目标安装目录" PlaceholderText="请选择安装目录"
+                      HorizontalAlignment="Stretch" SelectionChanged="InstallDirectories_SelectionChanged" />
+            <Button x:Name="CancelMarketOperation" Grid.Column="1" Content="取消市场操作" Visibility="Collapsed"
+                    VerticalAlignment="Bottom" Click="Cancel_Click" />
+        </Grid>
+        <InfoBar x:Name="Status" Grid.Row="1" IsClosable="True" />
+        <ProgressBar x:Name="Waiting" Grid.Row="2" Visibility="Collapsed" IsIndeterminate="True" />
+        <Pivot x:Name="WorkspaceTabs" Grid.Row="3" SelectionChanged="WorkspaceTabs_SelectionChanged">
+            <PivotItem x:Name="MarketTab" Header="市场">
+                <Grid RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="2*" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="Sources" SelectionChanged="Sources_SelectionChanged" />
+                        <AutoSuggestBox Grid.Column="1" x:Name="SearchBox" PlaceholderText="搜索 Mod 名称" QueryIcon="Find"
+                                        QuerySubmitted="SearchBox_QuerySubmitted" />
+                        <Button Grid.Column="2" x:Name="PreviousPage" Content="上一页" IsEnabled="False" Click="PreviousPage_Click" />
+                        <Button Grid.Column="3" x:Name="NextPage" Content="下一页" IsEnabled="False" Click="NextPage_Click" />
+                    </Grid>
+                    <Grid Grid.Row="1" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="3*" />
+                        </Grid.ColumnDefinitions>
+                        <ListView x:Name="Results" SelectionChanged="Results_SelectionChanged">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="mods:ModMarketItem">
+                                    <TextBlock Text="{x:Bind Name}" />
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <Grid Grid.Column="1" RowSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="DetailTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <ScrollViewer Grid.Row="1">
+                                <TextBlock x:Name="Description" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            </ScrollViewer>
+                            <TextBlock Grid.Row="2" x:Name="DownloadNote" TextWrapping="Wrap" />
+                            <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="OpenSite" IsEnabled="False" Content="打开原站" Click="OpenSite_Click" />
+                                <Button x:Name="Download" IsEnabled="False" Content="下载附件" Click="Download_Click" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                    <Grid Grid.Row="2" RowSpacing="4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="已下载" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button x:Name="Import" Content="导入所选附件" IsEnabled="False" Click="Import_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="ImportHint" Grid.Row="1" TextWrapping="Wrap" />
+                        <ListView Grid.Row="2" x:Name="Downloads" SelectionChanged="Downloads_SelectionChanged">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="mods:ModMarketDownload">
+                                    <TextBlock Text="{x:Bind DisplayName}" />
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Grid>
+                </Grid>
+            </PivotItem>
+            <PivotItem x:Name="LocalTab" Header="本地管理">
+                <ContentControl x:Name="LocalContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </PivotItem>
+        </Pivot>
+    </Grid>
+</sf:WindowBase>

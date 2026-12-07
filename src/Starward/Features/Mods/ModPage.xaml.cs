@@ -25,7 +25,7 @@ public sealed partial class ModPage : PageBase
     public bool CanManage => IsIdle && HasEnvironment;
     public bool CanToggleSelection => CanManage && SelectedMod is { CanToggle: true };
     public bool HasStatus => StatusText.Length > 0;
-    public string StatusText { get; set => SetProperty(ref field, value); } = "独立模块已准备；应用导航与启动入口等待交接。";
+    public string StatusText { get; set => SetProperty(ref field, value); } = "";
     public InfoBarSeverity StatusSeverity { get; set => SetProperty(ref field, value); } = InfoBarSeverity.Informational;
     public string InstallationText { get; set => SetProperty(ref field, value); } = "尚未选择游戏安装目录。";
     public string AdapterNote { get; set => SetProperty(ref field, value); } = "";
@@ -43,8 +43,7 @@ public sealed partial class ModPage : PageBase
 
     public ModPage() => InitializeComponent();
 
-    // 独立阶段由交接方显式提供服务与活动安装目录；保持现有导航和 DI 原样。
-    public Task InitializeAsync(ModManagementService service, GameBiz biz, string installPath)
+    public Task<bool> InitializeAsync(ModManagementService service, GameBiz biz, string installPath)
     {
         if (IsBusy) throw new InvalidOperationException("请等待当前 Mod 操作完成后切换安装目录。");
         return RunAsync(async token =>
@@ -92,7 +91,7 @@ public sealed partial class ModPage : PageBase
         OnPropertyChanged(nameof(CanManage));
     }
 
-    private async Task RunAsync(Func<CancellationToken, Task> action, string success)
+    private async Task<bool> RunAsync(Func<CancellationToken, Task> action, string success)
     {
         if (IsBusy) throw new InvalidOperationException("当前 Mod 操作尚未结束。");
         IsBusy = true;
@@ -104,6 +103,7 @@ public sealed partial class ModPage : PageBase
             await action(_operation.Token);
             StatusSeverity = InfoBarSeverity.Success;
             StatusText = success;
+            return true;
         }
         catch (OperationCanceledException)
         {
@@ -126,6 +126,7 @@ public sealed partial class ModPage : PageBase
             NotifyAvailability();
             OnPropertyChanged(nameof(HasStatus));
         }
+        return false;
     }
 
     private void NotifyAvailability()
@@ -259,7 +260,7 @@ public sealed partial class ModPage : PageBase
     }, "已请求浏览器打开 XXMI 官方发布页；完成配置后绑定本地环境。");
 
     [RelayCommand]
-    private void Cancel() => _operation?.Cancel();
+    internal void Cancel() => _operation?.Cancel();
 
-    protected override void OnUnloaded() => _operation?.Cancel();
+    protected override void OnUnloaded() => Cancel();
 }

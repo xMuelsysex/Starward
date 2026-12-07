@@ -112,15 +112,22 @@ public sealed partial class ModManagementService
         }, token);
 
     public Task ImportModAsync(ModInstallation installation, string source, IProgress<string> progress, CancellationToken token) =>
+        ImportModAsync(installation, source, enabled: true, progress, token);
+
+    internal Task ImportMarketModAsync(ModInstallation installation, string source, IProgress<string> progress, CancellationToken token) =>
+        ImportModAsync(installation, source, enabled: false, progress, token);
+
+    private Task ImportModAsync(ModInstallation installation, string source, bool enabled, IProgress<string> progress, CancellationToken token) =>
         MutateAsync(installation, async () =>
         {
             var environment = GetBoundEnvironment(installation);
             string name = Directory.Exists(source) ? Path.GetFileName(NormalizePath(source)) : Path.GetFileNameWithoutExtension(source);
             if (name.Length == 0 || IsExcluded(name)) throw new ArgumentException("导入名称需为启用状态的独立 Mod 目录名。", nameof(source));
-            string destination = Path.Join(environment.ModsPath, name);
+            string destination = GetModPath(environment.ModsPath, name, enabled);
             if (GetMods(installation).Any(mod => string.Equals(mod.Id, name, StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("已有同名 Mod，原目录保持原样：" + name);
             EnsureDestinationAvailable(destination);
+            if (!enabled) EnsureDestinationAvailable(GetModPath(environment.ModsPath, name, enabled: true));
             // 在实际 Mods 的同盘外侧暂存，发布前保持加载器扫描目录原样。
             string staging = Path.Join(Path.GetDirectoryName(environment.ModsPath)!, _settings.ImportStagingDirectory, Guid.NewGuid().ToString("N"), name);
             progress.Report("导入暂存目录（失败或取消时保留）：" + staging);
@@ -178,7 +185,8 @@ public sealed partial class ModManagementService
         Directory.Move(mod.FullPath, destination);
     }
 
-    private string GetTogglePath(ModEntry mod, bool enabled) => Path.Join(Path.GetDirectoryName(mod.FullPath)!, enabled ? mod.Id : _settings.DisabledPrefix + mod.Id);
+    private string GetTogglePath(ModEntry mod, bool enabled) => GetModPath(Path.GetDirectoryName(mod.FullPath)!, mod.Id, enabled);
+    private string GetModPath(string directory, string name, bool enabled) => Path.Join(directory, enabled ? name : _settings.DisabledPrefix + name);
     private bool IsExcluded(string name) => name.StartsWith(_settings.ExcludedPrefix, StringComparison.OrdinalIgnoreCase);
     private string GetModId(string name) => name.StartsWith(_settings.DisabledPrefix, StringComparison.OrdinalIgnoreCase)
         ? name[_settings.DisabledPrefix.Length..]

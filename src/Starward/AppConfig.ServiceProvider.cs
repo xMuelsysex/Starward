@@ -31,6 +31,7 @@ using Starward.Features.GameRecord.Genshin;
 using Starward.Features.GameRecord.Planet;
 using Starward.Features.GameRecord.StarRail;
 using Starward.Features.GameRecord.ZZZ;
+using Starward.Features.Mods;
 using Starward.Features.Passport;
 using Starward.Features.PlayTime;
 using Starward.Features.Screenshot;
@@ -107,6 +108,15 @@ public static partial class AppConfig
         sc.AddSingleton<GameNoticeClient>();
         sc.AddSingleton<BackgroundService>();
         sc.AddSingleton<GameLauncherService>();
+        sc.AddSingleton(sp => new ModManagementService(Path.Join(UserDataFolder!, "Mods"), ModSettings.Current,
+            async (installation, token) =>
+            {
+                var game = GameId.FromAnyGameBiz(new(installation.GameBiz))
+                    ?? throw new NotSupportedException($"无法识别 Mod 安装目录对应的游戏：{installation.GameBiz}。");
+                using var process = await sp.GetRequiredService<GameLauncherService>().GetGameProcessAsync(game, token).ConfigureAwait(false);
+                return process is not null;
+            }));
+        sc.AddHttpClient<ModMarketService>();
         sc.AddSingleton<ShadeService>();
         sc.AddSingleton<ShadeNetworkService>();
         sc.AddSingleton<ShadeInstallService>();

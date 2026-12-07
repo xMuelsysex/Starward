@@ -11,6 +11,15 @@
   "RequiredLauncherFiles": [ "Resources/Packages/XXMI/3dmloader.dll" ],
   "RequiredImporterFiles": [ "d3dx.ini", "d3d11.dll", "d3dcompiler_47.dll" ],
   "ArchiveExtensions": [ ".zip", ".7z" ],
+  "Market": {
+    "GameBananaApi": "https://gamebanana.com/apiv11/",
+    "GameBananaPageSize": 24,
+    "GameBananaGames": { "hk4e": 8552, "hkrpg": 18366, "nap": 19567, "bh3": 10349, "endfield": 21842 },
+    "GitHubApi": "https://api.github.com/",
+    "GitHubRepositories": [
+      { "Game": "hk4e", "Repository": "SinsOfSeven/TexFx", "Name": "TexFx", "License": "CC BY-SA 4.0", "Asset": "TexFx-main.zip" }
+    ]
+  },
   "Games": [
     { "Game": "hk4e", "Importer": "GIMI", "Servers": [ "cn", "global" ], "Note": "原神正式 Windows 客户端；实际 Mod 效果与账号风险待独立验证。" },
     { "Game": "hkrpg", "Importer": "SRMI", "Servers": [ "cn", "global" ], "Note": "星穹铁道正式 Windows 客户端；上游包标记为开发中。" },

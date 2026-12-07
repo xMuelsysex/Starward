@@ -31,6 +31,7 @@ public sealed class ModSettings
     public required string[] RequiredImporterFiles { get; set; }
     public required string[] ArchiveExtensions { get; set; }
     public required ModGameAdapter[] Games { get; set; }
+    public required ModMarketSettings Market { get; set; }
 
     public void Validate()
     {
@@ -39,7 +40,9 @@ public sealed class ModSettings
             throw new InvalidDataException("Mod 停用前缀需符合 importer 的排除规则。");
     }
 
-    public ModGameAdapter GetAdapter(GameBiz biz) => Games.SingleOrDefault(game => game.Game == biz.Game && game.Servers.Contains(biz.Server))
+    public ModGameAdapter? FindAdapter(GameBiz biz) => Games.SingleOrDefault(game => game.Game == biz.Game && game.Servers.Contains(biz.Server));
+
+    public ModGameAdapter GetAdapter(GameBiz biz) => FindAdapter(biz)
         ?? throw new NotSupportedException($"当前 Mod 模块尚未适配 {biz.Value}。");
 }
 
