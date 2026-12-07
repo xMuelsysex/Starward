@@ -25,8 +25,9 @@ When the user explicitly asks to **build**, **构建**, **打包**, **publish**,
 
 - 桌面验证按主人的具体授权范围执行；先保存含前置条件、操作、期望、状态和证据的清单，再逐项执行。账号扫码、安装更新、启动游戏、覆盖区服文件和真实记录写入分别确认。
 - 候选记录源码提交、实际二进制路径、Debug/Release、SDK、显示版本、数据目录及缓存共享范围。优先使用 `local-data/` 内独立空数据库；私有截图、窗口树和日志保存在该忽略目录，项目记录只引用脱敏结论与相对证据文件名。
-- Orca 使用当前可执行文件的 `skills get computer-use --json` 指南；先枚举窗口，再取新鲜控件树和截图，动作后复读状态。控件索引具有时效性；坐标使用窗口本地坐标，截图像素须按 `screenshot.scale` 换算。
-- 工具动作响应与产品结果分别核对：页面文本、控件启用状态和截图是断言依据；工具异常、部分覆盖和暂缓项分别记录。UI Automation 可辅助读取边界及启用状态。
+- 桌面工具按各自当前指南操作：Orca 使用 `skills get computer-use --json`，agent-desktop 使用 `skills get platform`。先枚举窗口，再取新鲜控件树和截图，动作后复读状态。Orca 坐标使用窗口本地坐标并按 `screenshot.scale` 换算；agent-desktop `mouse-click --xy` 使用绝对屏幕坐标，结合窗口 bounds 与 DPI 定位。
+- agent-desktop 的 ref 随 snapshot 更新；语义操作遇到同名控件歧义时保留原始错误。重试或替代动作按 `disposition.retry` 判断；unknown/unsafe 后先观察实际状态。物理输入须获得针对验证窗口的明确授权，再使用 `--headed`。2026-12-07 案例中，菜单选择使用 SelectionItemPattern；覆盖层无名按钮与单选控件经授权后使用物理输入并复读状态，证据见 [整合候选桌面报告](../../../tasks/2026-12-07-integration-upstream-desktop/desktop-report.md)。
+- 工具动作响应与产品结果分别核对：页面文本、控件启用状态和截图是断言依据；工具异常、部分覆盖和暂缓项分别记录。UI Automation 可以读取被覆盖的底层页面，布局可见性需同时核对截图；设置持久化、临时游戏导航与固定游戏恢复各自断言。UI Automation 可辅助读取边界及启用状态。
 - 布局覆盖记录物理尺寸与 DPI。游戏卡片在有限宽纵向 `ScrollViewer` 中使用 `cc:WrapPanel` 换行，卡片保持 192×108 DIP、横纵间距 16 DIP；外层禁用横滚，卡片、内测开关与统计按纵向排列，统计区独立横滚。顶部已选图标栏保持用户固定顺序。2026-10-29 的网格需求替代此前横排和竖轮转横滚方案；历史1800×1014/144 DPI裁切证据见 [测试报告](../../tasks/2026-10-28-orca-desktop-validation/report.md)。源码静态检查与编译、桌面交互结果分别记录。
 - 收尾按测试 PID 检查日志；公共资源错误与主页面可用性分别报告。完整打包、已登录数据及真实安装态保持各自的验收边界。
 
