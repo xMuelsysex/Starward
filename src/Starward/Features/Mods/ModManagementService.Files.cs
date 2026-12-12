@@ -84,11 +84,11 @@ public sealed partial class ModManagementService
     {
         var directory = new DirectoryInfo(NormalizePath(path));
         if (!directory.Exists) throw new DirectoryNotFoundException("目录不存在：" + directory.FullName);
+        // Windows 盘根不是可供 ResolveLinkTarget 查询的目录项。
+        if (directory.Parent is not { } parent) return directory.FullName;
         if (directory.ResolveLinkTarget(returnFinalTarget: true) is { } target)
             return ResolveDirectoryPath(target.FullName);
-        return directory.Parent is { } parent
-            ? NormalizePath(Path.Combine(ResolveDirectoryPath(parent.FullName), directory.Name))
-            : directory.FullName;
+        return NormalizePath(Path.Combine(ResolveDirectoryPath(parent.FullName), directory.Name));
     }
 
     private static bool IsWithin(string path, string root) =>
