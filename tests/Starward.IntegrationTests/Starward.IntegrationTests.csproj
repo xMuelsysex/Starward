@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <FeaturesRoot>../../src/Starward/Features</FeaturesRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Starward.Core/Starward.Core.csproj" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Dapper" Version="2.1.100" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+    <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
+    <PackageReference Include="Starward.SharpSevenZip" Version="2.0.130" />
+    <Compile Include="../Starward.UnitTests/Program.cs;../Starward.UnitTests/TestHost.cs" />
+    <Compile Include="$(FeaturesRoot)/GameSelector/LauncherConfigModel.cs;$(FeaturesRoot)/GameSelector/GameEntry.cs;$(FeaturesRoot)/GameLauncher/GameInstallDirectories.cs" />
+    <Compile Include="$(FeaturesRoot)/Database/DatabaseService.cs;$(FeaturesRoot)/Database/DapperSqlMapper.cs" />
+    <Compile Include="$(FeaturesRoot)/Mods/ModManagementService*.cs;$(FeaturesRoot)/Mods/ModModels.cs;$(FeaturesRoot)/Mods/ModMarket*.cs" />
+    <Content Include="../../mod.config.json" Link="mod.config.json" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+</Project>

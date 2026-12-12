@@ -13,3 +13,5 @@ internal static class Lang
     public const string LauncherConfigSettingDialog_BetaServer = "Beta";
     public const string LauncherConfigSettingDialog_AuthLogin = "Login";
 }
+
+internal sealed class AssertionFailure(string message) : Exception(message);

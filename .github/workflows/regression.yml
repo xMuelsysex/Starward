@@ -1,0 +1,54 @@
+name: Starward regression
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      package:
+        type: boolean
+        description: Build and verify x64 portable archive
+        default: false
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Prepare dependencies
+        shell: pwsh
+        run: |
+          dotnet restore 'tests/Starward.UnitTests'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet restore 'tests/Starward.IntegrationTests'
+      - name: Quick
+        run: ./test.ps1 -Suite Quick
+        shell: pwsh
+      - name: Integration
+        run: ./test.ps1 -Suite Integration
+        shell: pwsh
+      - uses: microsoft/setup-msbuild@v3
+        if: inputs.package
+      - name: Package
+        if: inputs.package
+        shell: pwsh
+        run: |
+          dotnet restore 'src/Starward' -r win-x64 -p:Platform=x64 -p:Configuration=Release -p:PublishReadyToRun=true
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./test.ps1 -Suite Package
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: regression-reports
+          path: |
+            local-data/test-runs/*/summary.json
+            local-data/test-runs/*/cases.json
+            local-data/test-runs/*/report.html
+            local-data/test-runs/*/results.trx

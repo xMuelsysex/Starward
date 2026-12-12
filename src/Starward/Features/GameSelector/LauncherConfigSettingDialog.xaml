@@ -96,7 +96,7 @@
                                 <ToggleSwitch Margin="0,0,-104,0"
                                               HorizontalAlignment="Right"
                                               VerticalAlignment="Top"
-                                              IsOn="{x:Bind IsSelected, Mode=TwoWay}"
+                                              AutomationProperties.AutomationId="{x:Bind Id}" IsOn="{x:Bind IsSelected, Mode=TwoWay}"
                                               OffContent=""
                                               OnContent=""
                                               Visibility="{x:Bind IsAddButton, Converter={StaticResource BoolToVisibilityReversedConverter}}" />
@@ -320,7 +320,7 @@
                     Height="32"
                     Padding="0"
                     BorderThickness="0"
-                    Command="{x:Bind SaveEnabledLauncherCommand}"
+                    AutomationProperties.AutomationId="Channels.Save" Command="{x:Bind SaveEnabledLauncherCommand}"
                     CornerRadius="8"
                     Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
                     Visibility="{x:Bind EditingConfig, Converter={StaticResource ObjectToVisibilityReversedConverter}}">

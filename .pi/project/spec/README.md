@@ -2,7 +2,7 @@
 
 Project-specific guidelines for Starward. These files document the codebase as it exists today, not an idealized template.
 
-[Offline regression: Quick, evidence and scope](../../../tests/README.md)
+[Regression suites, desktop isolation and evidence](../../../tests/README.md)
 
 ## Actual Tech Stack
 

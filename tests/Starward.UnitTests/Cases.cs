@@ -8,8 +8,6 @@ using Cap = Starward.Core.Hypergryph.HypergryphGameCapabilityKind;
 
 namespace Starward;
 
-internal sealed class AssertionFailure(string message) : Exception(message);
-
 internal static class Cases
 {
     private static void Equal<T>(T expected, T actual)
@@ -18,7 +16,7 @@ internal static class Cases
             throw new AssertionFailure($"Expected [{expected}], got [{actual}]");
     }
 
-    public static IEnumerable<(string Name, Action Test)> All()
+    public static IEnumerable<(string Name, Action Test)> All(string run, string suite)
     {
         const string cn = "jGHBHlcOq1", os = "VYTpXlbWo8", hg = "hypergryph";
         const string defaults = $"{cn},{os},{hg}";
