@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using System;
@@ -124,57 +124,41 @@ public partial class LauncherConfigModel : ObservableObject
 
 
 
-    public static List<LauncherConfigModel> GetEnabled()
+    public static List<LauncherConfigModel> GetEnabled() => ResolveEnabled(GetAll());
+
+
+    private static List<LauncherConfigModel> ResolveEnabled(List<LauncherConfigModel> all)
     {
-        List<LauncherConfigModel> list = new();
-        try
-        {
-            string? enabled = AppConfig.EnabledLauncherIds;
-            var all = GetAll();
-            if (!string.IsNullOrWhiteSpace(enabled))
-            {
-                string[] splits = enabled.Split(',');
-                foreach (var item in splits)
-                {
-                    if (all.FirstOrDefault(x => x.Id == item) is LauncherConfigModel model)
-                    {
-                        list.Add(model);
-                    }
-                }
-            }
-        }
-        catch { }
-        if (list.Count > 0)
-        {
-            return list;
-        }
-        else
+        string? enabled = AppConfig.EnabledLauncherIds;
+        // 未配置时使用默认渠道，保存全部关闭时写入空串。
+        if (enabled is null)
         {
             return GetDefault();
         }
+        if (enabled.Length == 0)
+        {
+            return [];
+        }
+
+        List<LauncherConfigModel> selected = [];
+        foreach (string id in enabled.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (all.FirstOrDefault(x => x.Id == id) is LauncherConfigModel model)
+            {
+                selected.Add(model);
+            }
+        }
+        return selected.Count > 0 ? selected : GetDefault();
     }
 
 
     public static List<LauncherConfigModel> GetEditable()
     {
         List<LauncherConfigModel> all = GetAll();
-        string? enabled = AppConfig.EnabledLauncherIds;
-        if (!string.IsNullOrWhiteSpace(enabled))
+        var enabledIds = ResolveEnabled(all).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in all)
         {
-            foreach (var item in all)
-            {
-                if (enabled.Contains(item.Id))
-                {
-                    item.IsSelected = true;
-                }
-            }
-        }
-        if (all.Count(x => x.IsSelected) is 0)
-        {
-            for (int i = 0; i < Math.Min(3, all.Count); i++)
-            {
-                all[i].IsSelected = true;
-            }
+            item.IsSelected = enabledIds.Contains(item.Id);
         }
         return all;
     }

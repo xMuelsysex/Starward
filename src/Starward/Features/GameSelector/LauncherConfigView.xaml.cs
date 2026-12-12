@@ -113,7 +113,7 @@ public sealed partial class LauncherConfigView : UserControl
     {
         try
         {
-            if (CurrentGameId is null || InstalledGames?.Count is 0)
+            if (LauncherConfigs is not { Count: 0 } && (CurrentGameId is null || InstalledGames?.Count is 0))
             {
                 if (_selectedLauncherConfig is not null)
                 {
