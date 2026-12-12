@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using NuGet.Versioning;
@@ -94,6 +95,12 @@ public sealed partial class MainView : UserControl
     private void InitializeMainView()
     {
         this.Loaded += MainView_Loaded;
+        WeakReferenceMessenger.Default.Register<LanguageChangedMessage>(this, (_, _) =>
+        {
+            Bindings.Update();
+            UpdateSettingsText();
+            UpdateNavigationText();
+        });
         WeakReferenceMessenger.Default.Register<MainViewNavigateMessage>(this, OnMainViewNavigateMessageReceived);
         WeakReferenceMessenger.Default.Register<BH3GlobalGameServerChangedMessage>(this, OnBH3GlobalGameServerChanged);
         WeakReferenceMessenger.Default.Register<MainWindowStateChangedMessage>(this, (_, _) => _ = CheckUpdateOrShowRecentUpdateContentAsync());
@@ -122,6 +129,7 @@ public sealed partial class MainView : UserControl
 
     private async void MainView_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
+        UpdateSettingsText();
         TryOpenWelcomeShadeSetup();
         CheckSystemProxy();
         HotkeyManager.InitializeHotkey(this.XamlRoot.GetWindowHandle());
@@ -305,6 +313,21 @@ public sealed partial class MainView : UserControl
         NavigationViewItem_SelfQuery.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(SelfQueryPage)).ToVisibility();
         NavigationViewItem_GenshinBeyondGacha.Visibility = CurrentGameFeatureConfig.SupportedPages.Contains(nameof(GenshinBeyondGachaPage)).ToVisibility();
 
+        UpdateNavigationText();
+
+        if (CurrentGameId is null)
+        {
+            NavigateTo(typeof(BlankPage));
+        }
+        else if (MainView_Frame.SourcePageType?.Name is not nameof(SettingPage))
+        {
+            NavigateTo(MainView_Frame.SourcePageType);
+        }
+    }
+
+
+    private void UpdateNavigationText()
+    {
         // 抽卡记录名称
         string gachalogText = GachaLogService.GetGachaLogText(CurrentGameBiz);
         ToolTipService.SetToolTip(NavigationViewItem_GachaLog, gachalogText);
@@ -320,17 +343,18 @@ public sealed partial class MainView : UserControl
             ToolTipService.SetToolTip(NavigationViewItem_HoyolabToolbox, Lang.HoYoLABToolbox);
             TextBlock_HoyolabToolbox.Text = Lang.HoYoLABToolbox;
         }
-
-        if (CurrentGameId is null)
-        {
-            NavigateTo(typeof(BlankPage));
-        }
-        else if (MainView_Frame.SourcePageType?.Name is not nameof(SettingPage))
-        {
-            NavigateTo(MainView_Frame.SourcePageType);
-        }
     }
 
+
+    private void UpdateSettingsText()
+    {
+        if (MainView_NavigationView.SettingsItem is NavigationViewItem settings)
+        {
+            settings.Content = Lang.Common_Setting;
+            ToolTipService.SetToolTip(settings, Lang.Common_Setting);
+            AutomationProperties.SetName(settings, Lang.Common_Setting);
+        }
+    }
 
 
     private void NavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)

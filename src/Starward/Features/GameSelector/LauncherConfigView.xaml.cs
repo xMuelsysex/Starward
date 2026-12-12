@@ -145,11 +145,8 @@ public sealed partial class LauncherConfigView : UserControl
 
     private void HandleLanguageChangedMessage(object sender, LanguageChangedMessage m)
     {
-        try
-        {
-            _ = UpdateInstalledGamesAsync();
-        }
-        catch { }
+        Bindings.Update();
+        _ = UpdateInstalledGamesAsync();
     }
 
 
