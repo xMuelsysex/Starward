@@ -44,11 +44,28 @@ public static partial class AppConfig
 
 
 
-    public static void CheckEnviroment()
+    public static bool IsDesktopTest { get; private set; }
+
+    public static string CrashLogFolder => IsDesktopTest ? Path.Combine(CacheFolder, "log")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Starward", "log");
+
+    public static void CheckEnviroment(bool desktopTest)
     {
         try
         {
             AppVersion = typeof(AppConfig).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
+            IsDesktopTest = desktopTest;
+            if (desktopTest)
+            {
+                CacheFolder = Path.Combine(AppContext.BaseDirectory, "DesktopTest");
+                GameInstallEnv.CacheFolder = CacheFolder;
+                ConfigPath = Path.Combine(CacheFolder, "config.ini");
+                UserDataFolder = Directory.CreateDirectory(Path.Combine(CacheFolder, "UserData")).FullName;
+                DatabaseService.SetDatabase(UserDataFolder);
+                GameFileDatabase.SetDatabase(UserDataFolder);
+                LoadConfiguration();
+                return;
+            }
             IsAppInRemovableStorage = DriveHelper.IsDeviceRemovableOrOnUSB(AppContext.BaseDirectory);
 
             string? parentFolder = new DirectoryInfo(AppContext.BaseDirectory).Parent?.FullName;
@@ -125,6 +142,7 @@ public static partial class AppConfig
         }
         catch (Exception ex)
         {
+            if (desktopTest) throw;
             User32.MessageBox(HWND.NULL, $"{Lang.AppConfig_AnUnknownIssueOccurredDuringInitialization}\n{ex.Message}", "Starward", User32.MB_FLAGS.MB_OK);
             ClipboardHelper.SetText(ex.ToString());
             Environment.Exit(0);
@@ -213,7 +231,10 @@ public static partial class AppConfig
         try
         {
             Directory.CreateDirectory(CacheFolder);
-            FileCache.Initialize(Path.Combine(CacheFolder, "cache"));
+            if (!FileCache.Initialize(Path.Combine(CacheFolder, "cache")) && IsDesktopTest)
+            {
+                throw new IOException("Desktop test cache initialization failed.");
+            }
             var webviewFolder = Path.Combine(CacheFolder, "webview");
             Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", webviewFolder, EnvironmentVariableTarget.Process);
 
@@ -230,7 +251,7 @@ public static partial class AppConfig
                 LoadConfigurationFromConfigFile(ConfigPath);
             }
         }
-        catch { }
+        catch when (!IsDesktopTest) { }
     }
 
 

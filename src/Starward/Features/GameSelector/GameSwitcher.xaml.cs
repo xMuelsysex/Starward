@@ -74,7 +74,7 @@ public sealed partial class GameSwitcher : UserControl
             {
                 CurrentGameIcon.IsSelected = true;
             }
-            _ = UpdatePinnedGameIconsAsync(entries);
+            if (!AppConfig.IsDesktopTest) _ = UpdatePinnedGameIconsAsync(entries);
         }
         catch (Exception ex)
         {

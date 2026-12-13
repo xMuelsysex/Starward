@@ -111,6 +111,7 @@ public sealed partial class LauncherConfigView : UserControl
 
     public async void ShowGameInfosIfNoGames()
     {
+        if (AppConfig.IsDesktopTest) return;
         try
         {
             if (LauncherConfigs is not { Count: 0 } && (CurrentGameId is null || InstalledGames?.Count is 0))
@@ -166,7 +167,7 @@ public sealed partial class LauncherConfigView : UserControl
                 CloseGameInfoGrid();
                 await LoadContentAsync();
                 WeakReferenceMessenger.Default.Send(new EnabledLauncherConfigChangedMessage());
-                await _hoYoPlayService.UpdateLauncherClientMapAsync(LauncherConfigs.Select(x => x.ToLauncherConfig()));
+                if (!AppConfig.IsDesktopTest) await _hoYoPlayService.UpdateLauncherClientMapAsync(LauncherConfigs.Select(x => x.ToLauncherConfig()));
             }
         }
         catch { }

@@ -23,7 +23,11 @@
 
 ## 桌面隔离
 
-只在专用离线交互式 Windows 环境、无现存 Starward 进程时运行 `./test.ps1 -Suite UI -IsolatedDesktop`。开关表示操作者确认隔离，不会断网或创建沙箱。独立 UserData 不能隔离当前 Windows 用户的缓存、WebView2 和日志；客户端可能自动请求网络。不要在日常账号下运行。失败时检查 `remainingClient`，脚本不强杀进程。控件树和屏幕截图可能含敏感信息，限本地使用。
+在空闲、已解锁的 Windows 交互桌面运行 `./test.ps1 -Suite UI -IsolatedDesktop`。`Smoke` 和 `Full` 也需要该开关；已有 Starward 进程时跳过桌面并报告 BLOCKED。脚本会激活窗口，只对匹配候选路径、PID 和测试标题的窗口操作。
+
+运行器只给解包后的版本目录客户端传入单一参数 `--desktop-test`。每次解包新建 `app-<版本>/DesktopTest/`，同轮重启复用其中的 `UserData/`、`config.ini`、`cache/` 和 `log/`，进程内 WebView2 数据目录指向 `webview/`。测试实例使用 `Starward.DesktopTest`，跳过托盘、热键、手柄、退出备份、自动更新、日志上传和渠道资源预取。默认 HTTP 客户端和文件缓存拒绝网络请求。
+
+这是应用级回归隔离，不创建系统沙箱，不保证任意页面断网。勿在测试实例中登录、安装游戏或操作系统设置。失败时检查 `summary.json` 的 `remainingClient` 和 `profile`；脚本不强杀进程。控件树和窗口区域截图可能含其他窗口内容，限本地使用。
 
 ## 证据
 

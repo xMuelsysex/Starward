@@ -130,6 +130,7 @@ public sealed partial class MainView : UserControl
     private async void MainView_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
         UpdateSettingsText();
+        if (AppConfig.IsDesktopTest) return;
         TryOpenWelcomeShadeSetup();
         CheckSystemProxy();
         HotkeyManager.InitializeHotkey(this.XamlRoot.GetWindowHandle());
@@ -495,6 +496,7 @@ public sealed partial class MainView : UserControl
 
     private async Task CheckUpdateOrShowRecentUpdateContentAsync()
     {
+        if (AppConfig.IsDesktopTest) return;
 #if DEBUG || DONOT_CHECK_UPDATE
         return;
 #endif
@@ -578,7 +580,7 @@ public sealed partial class MainView : UserControl
             CurrentPassportUser = null;
             PassportUsers = null;
             UpdateHypFlyoutLayout();
-            if (CurrentLauncherConfig?.CanLogin ?? false)
+            if (!AppConfig.IsDesktopTest && CurrentLauncherConfig?.CanLogin == true)
             {
                 _ = _windowsDeviceFpService.InitializeDeviceFpAsync(CurrentLauncherConfig.Region);
                 PassportUsers = new(PassportService.GetPassportUserInfos(CurrentLauncherConfig.Region));

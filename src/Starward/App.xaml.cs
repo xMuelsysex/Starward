@@ -45,7 +45,7 @@ public partial class App : Application
         string logFile = AppConfig.LogFile;
         if (string.IsNullOrWhiteSpace(logFile))
         {
-            string logFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Starward", "log");
+            string logFolder = AppConfig.CrashLogFolder;
             Directory.CreateDirectory(logFolder);
             logFile = Path.Combine(logFolder, $"Starward_{DateTime.Now:yyMMdd}.log");
         }
@@ -92,7 +92,7 @@ public partial class App : Application
             }
         }
 
-        instance = AppInstance.FindOrRegisterForKey("Starward.Main");
+        instance = AppInstance.FindOrRegisterForKey(AppConfig.IsDesktopTest ? "Starward.DesktopTest" : "Starward.Main");
         if (!instance.IsCurrent)
         {
             await instance.RedirectActivationToAsync(instance.GetActivatedEventArgs());
@@ -179,7 +179,7 @@ public partial class App : Application
     {
         m_MainWindow?.Close();
         m_SystemTrayWindow?.Close();
-        GamepadController.RestoreGamepadGuideButtonForGameBar();
+        if (!AppConfig.IsDesktopTest) GamepadController.RestoreGamepadGuideButtonForGameBar();
         if (!quickExit)
         {
             try
@@ -188,7 +188,7 @@ public partial class App : Application
                 timer.Elapsed += (_, _) => Environment.Exit(0);
                 timer.Start();
                 AppInstance.GetCurrent().UnregisterKey();
-                DatabaseService.AutoBackupToAppDataLocal();
+                if (!AppConfig.IsDesktopTest) DatabaseService.AutoBackupToAppDataLocal();
             }
             catch { }
         }

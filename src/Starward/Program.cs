@@ -37,7 +37,7 @@ public static class Program
         AppConfig.IsWidgetProviderProcess = args.Length > 0 && args[0] is "-WidgetComServer";
 
         global::WinRT.ComWrappersSupport.InitializeComWrappers();
-        AppConfig.CheckEnviroment();
+        AppConfig.CheckEnviroment(args is ["--desktop-test"]);
         HandleStartupAsync(args).GetAwaiter().GetResult();
 
         global::Microsoft.UI.Xaml.Application.Start((p) =>
@@ -51,7 +51,7 @@ public static class Program
 
     private static async Task HandleStartupAsync(string[] args)
     {
-        if (args.Length is 0 || AppConfig.UserDataFolder is null)
+        if (AppConfig.IsDesktopTest || args.Length is 0 || AppConfig.UserDataFolder is null)
         {
             return;
         }
@@ -123,7 +123,7 @@ public static class Program
         string logFile = AppConfig.LogFile;
         if (string.IsNullOrWhiteSpace(logFile))
         {
-            string logFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Starward", "log");
+            string logFolder = AppConfig.CrashLogFolder;
             Directory.CreateDirectory(logFolder);
             logFile = Path.Combine(logFolder, $"Starward_{DateTime.Now:yyMMdd}.log");
         }

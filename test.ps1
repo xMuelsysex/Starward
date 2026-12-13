@@ -68,7 +68,7 @@ try {
             if ($Suite -in 'Package','Smoke','UI','Full') { Build-Candidate }
             if ($Suite -in 'Smoke','UI','Full') {
                 if (!$IsolatedDesktop -or ![Environment]::UserInteractive -or (Get-Process -Name Starward -ErrorAction SilentlyContinue)) {
-                    Add-Case 'Desktop' 'BLOCKED' 'Requires a dedicated offline interactive desktop, -IsolatedDesktop and no existing Starward process.'
+                    Add-Case 'Desktop' 'BLOCKED' 'Requires an idle interactive desktop, -IsolatedDesktop and no existing Starward process.'
                 } else {
                     . "$PSScriptRoot/tests/Desktop.ps1"
                     Invoke-Desktop

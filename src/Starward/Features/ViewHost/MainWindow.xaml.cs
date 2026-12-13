@@ -30,7 +30,7 @@ public sealed partial class MainWindow : WindowBase
         MainWindowId = AppWindow.Id;
         this.InitializeComponent();
         InitializeMainWindow();
-        App.Current.EnsureSystemTray();
+        if (!AppConfig.IsDesktopTest) App.Current.EnsureSystemTray();
         WeakReferenceMessenger.Default.Register<AccentColorChangedMessage>(this, OnAccentColorChanged);
         WeakReferenceMessenger.Default.Register<GameStartedMessage>(this, OnGameStarted);
     }
@@ -39,7 +39,7 @@ public sealed partial class MainWindow : WindowBase
 
     private void InitializeMainWindow()
     {
-        Title = "Starward";
+        Title = AppConfig.IsDesktopTest ? "Starward Desktop Test" : "Starward";
         AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.IconShowOptions = IconShowOptions.ShowIconAndSystemMenu;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;

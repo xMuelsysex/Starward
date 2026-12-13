@@ -206,9 +206,20 @@ public static partial class AppConfig
     }
 
 
+    internal sealed class DesktopTestHandler : HttpMessageHandler
+    {
+        protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, System.Threading.CancellationToken token)
+            => throw new HttpRequestException("Network disabled for desktop tests.");
+    }
+
     private static void ConfigDefaultHttpClient(this IHttpClientBuilder builder)
     {
         builder.RemoveAllLoggers();
+        if (IsDesktopTest)
+        {
+            builder.ConfigurePrimaryHttpMessageHandler(() => new DesktopTestHandler());
+            return;
+        }
         builder.ConfigureHttpClient(client =>
         {
             client.DefaultRequestHeaders.Clear();
@@ -231,6 +242,7 @@ public static partial class AppConfig
 
     private static void ConfigStarwardHttpClient(this IHttpClientBuilder builder)
     {
+        if (IsDesktopTest) return;
         builder.RemoveAllLoggers();
         builder.ConfigureHttpClient(client =>
         {

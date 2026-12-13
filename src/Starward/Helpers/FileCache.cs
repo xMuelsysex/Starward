@@ -37,7 +37,7 @@ internal static class FileCache
                 AllowTimedOutFactoryBackgroundCompletion = false,
             },
         });
-        _httpClient = new HttpClient(new SocketsHttpHandler
+        _httpClient = new HttpClient(AppConfig.IsDesktopTest ? new AppConfig.DesktopTestHandler() : new SocketsHttpHandler
         {
             EnableMultipleHttp2Connections = true,
             EnableMultipleHttp3Connections = true,
