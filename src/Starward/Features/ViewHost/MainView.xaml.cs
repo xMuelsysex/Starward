@@ -315,13 +315,10 @@ public sealed partial class MainView : UserControl
 
         UpdateNavigationText();
 
-        if (CurrentGameId is null)
+        // 渠道刷新可能晚于用户打开设置，空游戏列表也要保留设置页。
+        if (MainView_Frame.SourcePageType != typeof(SettingPage))
         {
-            NavigateTo(typeof(BlankPage));
-        }
-        else if (MainView_Frame.SourcePageType?.Name is not nameof(SettingPage))
-        {
-            NavigateTo(MainView_Frame.SourcePageType);
+            NavigateTo(CurrentGameId is null ? typeof(BlankPage) : MainView_Frame.SourcePageType);
         }
     }
 
