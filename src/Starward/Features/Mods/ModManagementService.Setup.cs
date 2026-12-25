@@ -1,9 +1,6 @@
 using System;
-using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,23 +19,15 @@ public sealed partial class ModManagementService
         await EnsureStoppedAsync(target, token);
         checkTarget();
         CheckBinding();
-        using var setup = Process.Start(new ProcessStartInfo(launcher)
-        {
-            WorkingDirectory = Path.GetDirectoryName(launcher)!,
-            UseShellExecute = true,
-        }) ?? throw new InvalidOperationException("无法打开 XXMI 安装窗口：" + launcher);
-        // 上游退出时保存配置；等待期间不占用其他游戏的管理锁。
-        status("请在 XXMI 安装后关闭窗口");
-        await setup.WaitForExitAsync(token);
+        var adapter = _settings.GetAdapter(target.GameBiz);
+        status($"正在安装 {adapter.Importer}…");
+        await Task.Run(() => DeployPackagesAsync(root, target, adapter, downloads, token), token);
         status("正在绑定环境…");
         checkTarget();
-        if (setup.ExitCode != 0) throw new InvalidOperationException($"XXMI 退出码 {setup.ExitCode}，请检查 VC++ x64 运行库和日志：{root}");
         ModEnvironment? ready = null;
         await MutateAsync(target, async () =>
         {
             CheckBinding();
-            if (!File.Exists(Path.Join(root, _settings.GetAdapter(target.GameBiz).Importer, "d3dx.ini")))
-                throw new InvalidDataException("未完成安装，原绑定不变。可重新配置，或打开此启动器完成安装后在工作区绑定：" + launcher);
             var current = InspectEnvironment(target, launcher);
             if (!IsWithin(current.ImporterPath, root) || !IsWithin(current.ModsPath, current.ImporterPath))
                 throw new InvalidDataException("首次配置不能引用外部目录：" + root);
@@ -53,7 +42,7 @@ public sealed partial class ModManagementService
             }
             await EnsureStoppedAsync(target, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            Bind(target, current);
+            Bind(target, current, launchConfirmed: true);
             ready = current;
         }, token);
         return ready!;
@@ -68,7 +57,6 @@ public sealed partial class ModManagementService
     private async Task<string> PreparePortableAsync(ModInstallation target, ModMarketService downloads, CancellationToken token)
     {
         await EnsureStoppedAsync(target, token).ConfigureAwait(false);
-        string importer = _settings.GetAdapter(target.GameBiz).Importer;
         if (string.IsNullOrWhiteSpace(_settings.PortableBin) || _settings.PortableSha256?.Length != 64)
             throw new InvalidDataException("缺少 XXMI 便携版路径或发布摘要，请更新 Mod 参数文件。");
         if (Overlaps(Root, target.InstallPath)) throw new IOException("Mod 存储不能与游戏目录重叠。");
@@ -86,29 +74,19 @@ public sealed partial class ModManagementService
         await using var file = new FileStream(Path.Join(destination, "portable.partial"), FileMode.CreateNew,
             FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
         await downloads.DownloadPortableAsync(file, token).ConfigureAwait(false);
-        file.Position = 0;
-        byte[] digest = await SHA256.HashDataAsync(file, token).ConfigureAwait(false);
-        if (!Convert.ToHexString(digest).Equals(_settings.PortableSha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("XXMI 便携包与官方发布摘要不符，已停止安装。");
-        file.Position = 0;
-        using var zip = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
-        foreach (var entry in zip.Entries)
-        {
-            token.ThrowIfCancellationRequested();
-            string path = ChildPath(destination, entry.FullName);
-            if (entry.Name.Length == 0) Directory.CreateDirectory(path);
-            else
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                entry.ExtractToFile(path);
-            }
-        }
+        await VerifyDigestAsync(file, _settings.PortableSha256, "XXMI Launcher", token);
+        ExtractRelease(file, destination, token);
         var launchers = Directory.EnumerateFiles(destination, _settings.LauncherExecutable, SearchOption.AllDirectories).Take(2).ToArray();
         if (launchers.Length != 1) throw new InvalidDataException("便携包需要唯一的启动器：" + destination);
         string launcher = launchers[0];
         string root = LauncherRoot(launcher);
         if (!IsWithin(root, destination) || root == Path.GetDirectoryName(launcher))
             throw new InvalidDataException("官方便携包目录布局已改变：" + destination);
+        return launcher;
+    }
+
+    private void WriteLauncherConfig(string root, ModInstallation target, string importer, JsonObject signatures)
+    {
         var seed = new JsonObject
         {
             ["Launcher"] = new JsonObject { ["active_importer"] = importer, ["enabled_importers"] = new JsonArray(JsonValue.Create(importer)) },
@@ -116,13 +94,18 @@ public sealed partial class ModManagementService
             {
                 [importer] = new JsonObject
                 {
-                    ["Importer"] = new JsonObject { ["game_folder"] = target.InstallPath, ["importer_folder"] = importer + "/" },
+                    ["Importer"] = new JsonObject
+                    {
+                        ["game_folder"] = target.InstallPath,
+                        ["importer_folder"] = importer + "/",
+                        ["deployed_migoto_signatures"] = signatures,
+                        ["shortcut_deployed"] = true,
+                    },
                 },
             },
         };
         using var config = new FileStream(ChildPath(root, _settings.LauncherConfigFile), FileMode.CreateNew, FileAccess.Write);
         using var writer = new System.Text.Json.Utf8JsonWriter(config);
         seed.WriteTo(writer);
-        return launcher;
     }
 }

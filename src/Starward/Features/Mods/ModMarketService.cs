@@ -110,6 +110,11 @@ internal sealed class ModMarketService(HttpClient http, ModManagementService mod
         if (!Version.TryParse(version, out var parsed) || parsed.Build < 0 || parsed.ToString(3) != version)
             throw new InvalidDataException("XXMI 便携版版本号无效。");
         var url = new Uri($"{mods.Settings.OfficialDownloadUrl}/download/v{version}/XXMI-Launcher-Portable-v{version}.zip");
+        await DownloadReleaseAsync(url, destination, token).ConfigureAwait(false);
+    }
+
+    internal async Task DownloadReleaseAsync(Uri url, Stream destination, CancellationToken token)
+    {
         if (url.Scheme != Uri.UriSchemeHttps || url.Host != "github.com")
             throw new InvalidDataException("需要 GitHub 官方发布地址。");
         using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);

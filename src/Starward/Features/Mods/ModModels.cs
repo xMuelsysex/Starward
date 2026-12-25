@@ -58,7 +58,9 @@ public sealed class ModSettings
 
 public sealed record ModGameAdapter(string Game, string Importer, string[] Servers, string Note, ModPackageSource Package);
 
-public sealed record ModPackageSource(string Repository, string AssetPrefix);
+public sealed record ModPackageSource(string Repository, string AssetPrefix, ModPackageRelease? Release = null);
+
+public sealed record ModPackageRelease(string Version, string Sha256, string PublicKey, string Signature, string? ManifestSha256 = null);
 
 public sealed record ModInstallation(string GameBiz, string InstallPath);
 
@@ -66,6 +68,7 @@ public sealed class ModProfile
 {
     public required ModInstallation Installation { get; set; }
     public ModEnvironment? Environment { get; set; }
+    public bool LaunchConfirmed { get; set; }
     public string? BoundVersion { get; set; }
     public ModHistoryItem[] History { get; set; } = [];
     public ModPreset[] Presets { get; set; } = [];

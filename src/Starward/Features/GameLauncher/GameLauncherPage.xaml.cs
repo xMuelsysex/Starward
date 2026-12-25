@@ -907,41 +907,44 @@ public sealed partial class GameLauncherPage : PageBase
         try
         {
             var mods = AppConfig.GetService<ModManagementService>();
-            var (target, environment) = await Task.Run(() =>
+            var (target, environment, launchConfirmed) = await Task.Run(() =>
             {
                 var installation = mods.GetInstallation(game.GameBiz, path);
                 var profile = mods.GetProfile(installation);
                 if (profile.Environment?.LauncherPath is not null) _ = mods.GetLaunchStartInfo(installation);
-                return (installation, profile.Environment);
+                return (installation, profile.Environment, profile.LaunchConfirmed);
             }, token);
             token.ThrowIfCancellationRequested();
             bool setup = environment?.LauncherPath is null;
             string importer = mods.Settings.GetAdapter(game.GameBiz).Importer;
-            string details = setup
-                ? $"将从 GitHub 下载并运行官方 XXMI 便携版 {mods.Settings.PortableVersion}，自动填写游戏目录。请在 XXMI 中点击安装，完成后关闭窗口，Starward 将继续启动。\n"
-                    + (environment is null ? "" : $"将复制当前 Mods 到新环境，原目录保留，可从历史切回。\n来源：{environment.ModsPath}\n")
-                : $"启动器：{environment!.LauncherPath}\nMods：{environment.ModsPath}\n";
-            var result = await new ContentDialog
+            if (setup || !launchConfirmed)
             {
-                XamlRoot = XamlRoot,
-                Title = setup ? $"配置 {importer} 并启动？" : $"使用 {importer} 启动游戏？",
-                Content = $"游戏：{target.InstallPath}\n{details}\n仅运行可信环境。XXMI 可能联网更新或弹出提示，请自行确认游戏条款与账号风险。本次不使用 Starward 着色器联动。",
-                PrimaryButtonText = setup ? "配置并启动" : "Mod 启动",
-                SecondaryButtonText = setup ? "管理已有环境" : "",
-                CloseButtonText = "取消",
-                DefaultButton = ContentDialogButton.Close,
-            }.ShowAsync();
-            if (result == ContentDialogResult.Secondary)
-            {
-                CheckTarget();
-                OpenModWorkspace();
-                return;
+                string details = setup
+                    ? $"将从 GitHub 下载并运行官方 XXMI 便携版 {mods.Settings.PortableVersion}，自动校验并安装 {importer} 和运行库。此绑定以后点击 Mod 启动将直接启动游戏。\n"
+                        + (environment is null ? "" : $"将复制当前 Mods 到新环境，原目录保留，可从历史切回。\n来源：{environment.ModsPath}\n")
+                    : $"启动器：{environment!.LauncherPath}\nMods：{environment.ModsPath}\n";
+                var result = await new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    Title = setup ? $"配置 {importer} 并启动？" : $"使用 {importer} 启动游戏？",
+                    Content = $"游戏：{target.InstallPath}\n{details}\n仅运行可信环境。XXMI 可能联网更新或弹出提示，请自行确认游戏条款与账号风险。本次不使用 Starward 着色器联动。",
+                    PrimaryButtonText = setup ? "配置并启动" : "Mod 启动",
+                    SecondaryButtonText = setup ? "管理已有环境" : "",
+                    CloseButtonText = "取消",
+                    DefaultButton = ContentDialogButton.Close,
+                }.ShowAsync();
+                if (result == ContentDialogResult.Secondary)
+                {
+                    CheckTarget();
+                    OpenModWorkspace();
+                    return;
+                }
+                if (result != ContentDialogResult.Primary) return;
             }
-            if (result != ContentDialogResult.Primary) return;
             CheckTarget();
             if (setup)
             {
-                InAppToast.MainWindow?.Information($"正在准备 {importer}。请在 XXMI 中安装完成后关闭窗口，无需手动启动游戏。");
+                InAppToast.MainWindow?.Information($"正在准备 {importer}，安装完成后将自动启动游戏。");
                 environment = await mods.SetupLauncherAsync(target, environment, AppConfig.GetService<ModMarketService>(), CheckTarget, SetModLaunchLabel, token);
                 SetModLaunchLabel("等待游戏…");
                 CheckTarget();
@@ -967,7 +970,7 @@ public sealed partial class GameLauncherPage : PageBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Mod launch for {Game}", game);
-            InAppToast.MainWindow?.Error(ex, "Mod 启动失败");
+            InAppToast.MainWindow?.Error(ex, "Mod 启动失败，请重试或在 Mod 工作区绑定完整环境");
         }
         finally { SetModLaunching(false); }
     }

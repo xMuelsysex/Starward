@@ -73,7 +73,7 @@ public sealed partial class ModManagementService
     public Task BindImporterAsync(ModInstallation installation, string folder, CancellationToken token) =>
         MutateAsync(installation, () => Bind(installation, InspectImporter(installation, folder, out var version), version), token);
 
-    private void Bind(ModInstallation installation, ModEnvironment environment, string? version = null)
+    private void Bind(ModInstallation installation, ModEnvironment environment, string? version = null, bool launchConfirmed = false)
     {
         EnsureIndependentEnvironment(installation, environment);
         var profile = GetProfile(installation);
@@ -85,6 +85,7 @@ public sealed partial class ModManagementService
         }
         profile.BoundVersion = version;
         profile.Environment = environment;
+        profile.LaunchConfirmed = launchConfirmed;
         SaveProfile(profile);
     }
 

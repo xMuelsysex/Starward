@@ -25,12 +25,112 @@
       { "Game": "hk4e", "Repository": "SinsOfSeven/TexFx", "Name": "TexFx", "License": "CC BY-SA 4.0", "Asset": "TexFx-main.zip" }
     ]
   },
-  "Libraries": { "Repository": "SpectrumQT/XXMI-Libs-Package", "AssetPrefix": "XXMI-PACKAGE-" },
+  "Libraries": {
+    "Repository": "SpectrumQT/XXMI-Libs-Package",
+    "AssetPrefix": "XXMI-PACKAGE-",
+    "Release": {
+      "Version": "1.4.6",
+      "Sha256": "fccb47a158094b1653e912ac8f198cacdbf99525bdf393e67aab6cd1f129bd99",
+      "PublicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEYac352uRGKZh6LOwK0fVDW/TpyECEfnRtUp+bP2PJPP63SWOkJ3a/d9pAnPfYezRVJ1hWjZtpRTT8HEAN/b4mWpJvqO43SAEV/1Q6vz9Rk/VvRV3jZ6B/tmqVnIeHKEb",
+      "Signature": "MGYCMQDIPMLGX1jLVxCHDYQcXem00eQtUZ8YF3OS0EfdxTBnsr1Yyh6xp38GyHjWqaMTcUwCMQDu7gaLXpr/Igv4NK/iP3pPAqO+bZdN4DrQnotORH6aBlS0EARRutmBctB67vGMe3Q=",
+      "ManifestSha256": "480fd0a39863cdb749f252b7ff6cf507dda5590b09c80290a50d70b9a83174ce"
+    }
+  },
   "Games": [
-    { "Game": "hk4e", "Importer": "GIMI", "Package": { "Repository": "SilentNightSound/GIMI-Package", "AssetPrefix": "GIMI-PACKAGE-" }, "Servers": [ "cn", "global" ], "Note": "原神正式 Windows 客户端；实际 Mod 效果与账号风险待独立验证。" },
-    { "Game": "hkrpg", "Importer": "SRMI", "Package": { "Repository": "SpectrumQT/SRMI-Package", "AssetPrefix": "SRMI-TEST-PACKAGE-" }, "Servers": [ "cn", "global" ], "Note": "星穹铁道正式 Windows 客户端；上游包标记为开发中。" },
-    { "Game": "nap", "Importer": "ZZMI", "Package": { "Repository": "leotorrez/ZZMI-Package", "AssetPrefix": "ZZMI-PACKAGE-" }, "Servers": [ "cn", "global" ], "Note": "绝区零正式 Windows 客户端；测试服单独适配。" },
-    { "Game": "bh3", "Importer": "HIMI", "Package": { "Repository": "leotorrez/HIMI-Package", "AssetPrefix": "HIMI-PACKAGE-" }, "Servers": [ "cn", "global" ], "Note": "崩坏 3 正式 Windows 客户端；各区域版本兼容分别确认。" },
-    { "Game": "endfield", "Importer": "EFMI", "Package": { "Repository": "SpectrumQT/EFMI-Package", "AssetPrefix": "EFMI-PACKAGE-" }, "Servers": [ "cn", "global" ], "Note": "终末地使用上游 EFMI 的 DX11 流程；图形参数由独立 XXMI 环境配置。" }
+    {
+      "Game": "hk4e",
+      "Importer": "GIMI",
+      "Package": {
+        "Repository": "SilentNightSound/GIMI-Package",
+        "AssetPrefix": "GIMI-PACKAGE-",
+        "Release": {
+          "Version": "8.9.5",
+          "Sha256": "778ee6e84283a6b86feae0644c02d372715211208f29a4ebeb14e6937875d1b6",
+          "PublicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAET5SWORxEdlJ3RXWIFiuwMX6oyZedz+DgaxtsbpWyxNQJDgIDj4uKLLJlvhRNpnkFEuQntgJKzJs0SpASBEguPOTE7VSnmp+x5uyDmsQsWzsRSAZip++a02jqR/K2j18H",
+          "Signature": "MGQCMDwjhbdROGxKkdrNYcft+mf4qVPTd8D+C9YJheYnmpoz4RgVWAX1DgYjCg3XmEoqkAIwEJXJjIsV5/YuvvkwutwZH4nt05YNMCURDAOhBNFQ9RvyvjtaCfyy5JnuHfseSFJI"
+        }
+      },
+      "Servers": [
+        "cn",
+        "global"
+      ],
+      "Note": "原神正式 Windows 客户端；实际 Mod 效果与账号风险待独立验证。"
+    },
+    {
+      "Game": "hkrpg",
+      "Importer": "SRMI",
+      "Package": {
+        "Repository": "SpectrumQT/SRMI-Package",
+        "AssetPrefix": "SRMI-TEST-PACKAGE-",
+        "Release": {
+          "Version": "2.4.3",
+          "Sha256": "71a22e633a88c6b8bb2a154d91e2b91e18d8e8124575fe84e34d816f285f3a3e",
+          "PublicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEYac352uRGKZh6LOwK0fVDW/TpyECEfnRtUp+bP2PJPP63SWOkJ3a/d9pAnPfYezRVJ1hWjZtpRTT8HEAN/b4mWpJvqO43SAEV/1Q6vz9Rk/VvRV3jZ6B/tmqVnIeHKEb",
+          "Signature": "MGUCMAMg/K4+PUod5SuE/bGObVkdCXauAuHE43t/s4UXnHYKcGFmzX93Oi8pHEeBWEFrHAIxAIWRAw1SQhGy6IH9tdXtXxEmuPITcSFdpfDW0osU/bAeAnp1S2wdL1Gmsp7jVkeBdw=="
+        }
+      },
+      "Servers": [
+        "cn",
+        "global"
+      ],
+      "Note": "星穹铁道正式 Windows 客户端；上游包标记为开发中。"
+    },
+    {
+      "Game": "nap",
+      "Importer": "ZZMI",
+      "Package": {
+        "Repository": "leotorrez/ZZMI-Package",
+        "AssetPrefix": "ZZMI-PACKAGE-",
+        "Release": {
+          "Version": "1.5.3",
+          "Sha256": "8c91fb42a27ca6d1840d5ef10df585d800ea840e2db7118b28c2f84695f13301",
+          "PublicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEb11GjbKQS6SmRe8TcIc5VMu5Ob3moo5v2YeD+s53xEe4bVPGcToUNLu3Jgqo0OwWZ4RsNy1nR0HId6pR09HedyEMifxebsyPT3T5PH82QozEXHQlTDySklWUfGItoOdf",
+          "Signature": "MGQCMBqGvDpSLkxn4aOTWOS36pasFW/N8gO/HvEJHOik9jKdx1U6u8hI2Kh39PEz9zxlWAIwIo8a5g3/B8YupnKNOy6LWRepjyIzV0oIUKBhIjKw4GHg58jnaBUbRFTZwmMig7Oh"
+        }
+      },
+      "Servers": [
+        "cn",
+        "global"
+      ],
+      "Note": "绝区零正式 Windows 客户端；测试服单独适配。"
+    },
+    {
+      "Game": "bh3",
+      "Importer": "HIMI",
+      "Package": {
+        "Repository": "leotorrez/HIMI-Package",
+        "AssetPrefix": "HIMI-PACKAGE-",
+        "Release": {
+          "Version": "1.0.2",
+          "Sha256": "e0bdae8a6a342b52b8c6726fdaa19002652cfb1feb785c75e12952aee985db47",
+          "PublicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEeigvK7REsX3f/vb+RRuFkZt/6VRbykI2oQcEU3IiI3N9s6jWqKkxAE2cTC9wKXDlkeSzlHjPxgzrTrKdqwkFzROMjw5T2LixFB5BYaT633aU/cCiHDbArIJ46+GrqemG",
+          "Signature": "MGQCME4icQyZsPna4q+GJgpQg9mkLvXcjydM3xSPvnGMummG1edesIoNrA372zUp61MOSgIwV14cLq8x8zSNdO/LO5JTzwYUBdeNUcfyan3Tl7YHbt8Wblpeefgcxr3Mhm307z50"
+        }
+      },
+      "Servers": [
+        "cn",
+        "global"
+      ],
+      "Note": "崩坏 3 正式 Windows 客户端；各区域版本兼容分别确认。"
+    },
+    {
+      "Game": "endfield",
+      "Importer": "EFMI",
+      "Package": {
+        "Repository": "SpectrumQT/EFMI-Package",
+        "AssetPrefix": "EFMI-PACKAGE-",
+        "Release": {
+          "Version": "1.5.1",
+          "Sha256": "10b350c620054a3a3d46d704789abbdd83ef43afdfd3b70932a036236e426c0a",
+          "PublicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEYac352uRGKZh6LOwK0fVDW/TpyECEfnRtUp+bP2PJPP63SWOkJ3a/d9pAnPfYezRVJ1hWjZtpRTT8HEAN/b4mWpJvqO43SAEV/1Q6vz9Rk/VvRV3jZ6B/tmqVnIeHKEb",
+          "Signature": "MGQCME1z+BcSaLSuSxXWz0eXbGK/Ei9Nau5lIOpb8TzRAwRg1s1W+tGhoA0aalOXkWo/ygIwP3yNfRRf1sg4jkH7yT12+pfTwupF4Zm30YUAsfYHOzwPckwUfrRAy8bQfrOXlzYs"
+        }
+      },
+      "Servers": [
+        "cn",
+        "global"
+      ],
+      "Note": "终末地使用上游 EFMI 的 DX11 流程；图形参数由独立 XXMI 环境配置。"
+    }
   ]
 }
