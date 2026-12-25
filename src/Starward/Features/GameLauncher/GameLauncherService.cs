@@ -540,6 +540,7 @@ internal partial class GameLauncherService
     private sealed class GameLaunchUninstallGate
     {
         public int ActiveLaunches;
+        public bool ModLaunching;
         public bool IsUninstalling;
     }
 
@@ -583,7 +584,13 @@ internal partial class GameLauncherService
     }
 
 
-    public static IDisposable AcquireLaunchScope(GameId gameId)
+    internal static bool IsModLaunching(GameId gameId)
+    {
+        if (!_launchUninstallGates.TryGetValue(gameId, out var gate)) return false;
+        lock (gate) return gate.ModLaunching;
+    }
+
+    public static IDisposable AcquireLaunchScope(GameId gameId, bool modLaunch = false)
     {
         GameLaunchUninstallGate gate = _launchUninstallGates.GetOrAdd(gameId, static _ => new GameLaunchUninstallGate());
         lock (gate)
@@ -592,12 +599,16 @@ internal partial class GameLauncherService
             {
                 throw new InvalidOperationException($"Game ({gameId}) is currently uninstalling.");
             }
+            if (gate.ModLaunching || (modLaunch && gate.ActiveLaunches != 0))
+                throw new InvalidOperationException("正在启动游戏，请勿重复启动。");
+            gate.ModLaunching = modLaunch;
             gate.ActiveLaunches++;
         }
         return new ReleaseActionScope(() =>
         {
             lock (gate)
             {
+                if (modLaunch) gate.ModLaunching = false;
                 if (gate.ActiveLaunches > 0)
                 {
                     gate.ActiveLaunches--;
@@ -962,14 +973,7 @@ internal partial class GameLauncherService
                 var process = await GetGameProcessAsync(gameId, linked.Token);
                 if (process is not null)
                 {
-                    if (gameId.GameBiz.IsHypergryph())
-                    {
-                        _playTimeRecorderService.StartProcessToLog(gameId.GameBiz, process.Id);
-                    }
-                    else
-                    {
-                        await _playTimeRecorderService.StartProcessToLogAsync(gameId, process.Id);
-                    }
+                    await RegisterGameTimeAsync(gameId, process);
                     if (session is not null)
                     {
                         _ = launcher.ObserveGameAsync(process, session, gameId.GameBiz);

@@ -113,6 +113,8 @@ public static partial class AppConfig
             {
                 var game = GameId.FromAnyGameBiz(new(installation.GameBiz))
                     ?? throw new NotSupportedException($"无法识别 Mod 安装目录对应的游戏：{installation.GameBiz}。");
+                if (GameLauncherService.IsModLaunching(game))
+                    throw new InvalidOperationException("正在等待 Mod 游戏启动，请稍后再修改环境。");
                 using var process = await sp.GetRequiredService<GameLauncherService>().GetGameProcessAsync(game, token).ConfigureAwait(false);
                 return process is not null;
             }));

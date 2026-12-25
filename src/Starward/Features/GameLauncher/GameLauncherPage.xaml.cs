@@ -78,6 +78,7 @@ public sealed partial class GameLauncherPage : PageBase
 
     protected override void OnUnloaded()
     {
+        _modLaunchLifetime.Cancel();
         WeakReferenceMessenger.Default.UnregisterAll(this);
         _dispatchTimer.Tick -= UpdateGameInstallTaskProgress;
         _dispatchTimer.Stop();
@@ -139,7 +140,7 @@ public sealed partial class GameLauncherPage : PageBase
 
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InstalledLocateGameEnabled))]
+    [NotifyPropertyChangedFor(nameof(InstalledLocateGameEnabled), nameof(CanLaunchMod))]
     public partial GameState GameState { get; set; }
 
 
@@ -251,7 +252,11 @@ public sealed partial class GameLauncherPage : PageBase
     #region Game Version
 
 
-    public string? GameInstallPath { get; set => SetProperty(ref field, value); }
+    public string? GameInstallPath
+    {
+        get;
+        set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CanLaunchMod)); }
+    }
 
     /// <summary>
     /// 可移动存储设备提示
@@ -313,8 +318,12 @@ public sealed partial class GameLauncherPage : PageBase
     private CancellationTokenSource? _checkGameVersionTokenSource;
 
 
+    private int _versionChecks;
+
     private async void CheckGameVersion()
     {
+        _versionChecks++;
+        OnPropertyChanged(nameof(CanLaunchMod));
         try
         {
             _checkGameVersionTokenSource?.Cancel();
@@ -447,6 +456,11 @@ public sealed partial class GameLauncherPage : PageBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Check game version");
+        }
+        finally
+        {
+            _versionChecks--;
+            OnPropertyChanged(nameof(CanLaunchMod));
         }
     }
 
@@ -864,6 +878,89 @@ public sealed partial class GameLauncherPage : PageBase
     }
 
 
+    private readonly CancellationTokenSource _modLaunchLifetime = new();
+    public bool IsModLaunchIdle { get; private set => SetProperty(ref field, value); } = true;
+    public string ModLaunchLabel => IsModLaunchIdle ? "Mod 启动" : "等待游戏…";
+    private bool ModTargetReady => _versionChecks == 0 && GameState == GameState.StartGame && !string.IsNullOrWhiteSpace(GameInstallPath);
+    public bool CanLaunchMod => IsModLaunchIdle && ModTargetReady;
+
+    private void SetModLaunching(bool launching)
+    {
+        IsModLaunchIdle = !launching;
+        OnPropertyChanged(nameof(CanLaunchMod));
+        OnPropertyChanged(nameof(ModLaunchLabel));
+    }
+
+    [RelayCommand]
+    private async Task LaunchModAsync()
+    {
+        if (!CanLaunchMod || !IsModWorkspaceVisible || GameInstallPath is not { } path) return;
+        var game = CurrentGameId;
+        var token = _modLaunchLifetime.Token;
+        SetModLaunching(true);
+        try
+        {
+            var mods = AppConfig.GetService<ModManagementService>();
+            var (target, environment) = await Task.Run(() =>
+            {
+                var installation = mods.GetInstallation(game.GameBiz, path);
+                var profile = mods.GetProfile(installation);
+                if (profile.Environment?.LauncherPath is not null) _ = mods.GetLaunchStartInfo(installation);
+                return (installation, profile.Environment);
+            }, token);
+            token.ThrowIfCancellationRequested();
+            if (environment?.LauncherPath is null)
+            {
+                InAppToast.MainWindow?.Warning("需要完整 XXMI 环境", environment is null
+                    ? "请在 Mod 工作区绑定当前安装目录的 XXMI。"
+                    : "独立 Importer 仅用于管理，请绑定完整 XXMI 或从历史切回。");
+                OpenModWorkspace();
+                return;
+            }
+            var result = await new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = $"使用 {mods.Settings.GetAdapter(game.GameBiz).Importer} 启动游戏？",
+                Content = $"游戏：{target.InstallPath}\n启动器：{environment.LauncherPath}\nMods：{environment.ModsPath}\n\n仅运行可信环境。XXMI 可能联网更新或弹出提示，请自行确认游戏条款与账号风险。本次不使用 Starward 着色器联动。",
+                PrimaryButtonText = "Mod 启动",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Close,
+            }.ShowAsync();
+            if (result != ContentDialogResult.Primary) return;
+            CheckTarget();
+            if (game.GameBiz.IsHypergryph() && !await TrySwitchHypergryphServerAsync()) return;
+            CheckTarget();
+            var process = await _gameLauncherService.StartModGameAsync(game, target, environment, token);
+            if (token.IsCancellationRequested || !IsLoaded || game != CurrentGameId || path != GameInstallPath)
+            {
+                process.Dispose();
+                return;
+            }
+            ShowStartedGame(process);
+
+            void CheckTarget()
+            {
+                token.ThrowIfCancellationRequested();
+                if (!IsLoaded || !ModTargetReady || game != CurrentGameId || path != GameInstallPath)
+                    throw new InvalidOperationException("游戏状态或目录已改变，请重新确认启动。");
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Mod launch for {Game}", game);
+            InAppToast.MainWindow?.Error(ex, "Mod 启动失败");
+        }
+        finally { SetModLaunching(false); }
+    }
+
+    private void ShowStartedGame(Process process)
+    {
+        GameState = GameState.GameIsRunning;
+        GameProcess = process;
+        WeakReferenceMessenger.Default.Send(new GameStartedMessage());
+    }
+
     [RelayCommand]
     private async Task StartGameAsync()
     {
@@ -906,9 +1003,7 @@ public sealed partial class GameLauncherPage : PageBase
             }
             if (process is not null)
             {
-                GameState = GameState.GameIsRunning;
-                GameProcess = process;
-                WeakReferenceMessenger.Default.Send(new GameStartedMessage());
+                ShowStartedGame(process);
             }
         }
         catch (OperationCanceledException) when (UnloadCancellationToken.IsCancellationRequested) { }

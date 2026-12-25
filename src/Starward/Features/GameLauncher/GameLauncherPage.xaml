@@ -95,15 +95,21 @@
                                    PredownloadCommand="{x:Bind PredownloadCommand}"
                                    Visibility="{x:Bind IsPredownloadButtonEnabled}" />
 
-            <!--  游戏时间  -->
-            <sfp:PlayTimeButton x:Name="Button_PlayTime"
-                                Grid.Column="1"
-                                CurrentGameBiz="{x:Bind CurrentGameBiz}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+                <sfp:PlayTimeButton x:Name="Button_PlayTime" CurrentGameBiz="{x:Bind CurrentGameBiz}" />
+                <Button Height="40" Padding="14,0" VerticalAlignment="Center"
+                        Command="{x:Bind LaunchModCommand}"
+                        Content="{x:Bind ModLaunchLabel}"
+                        IsEnabled="{x:Bind CanLaunchMod}"
+                        ToolTipService.ToolTip="使用当前安装目录绑定的 XXMI 启动，不启用 Starward 着色器联动"
+                        Visibility="{x:Bind IsModWorkspaceVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </StackPanel>
 
             <!--  启动游戏  -->
             <local:StartGameButton x:Name="Button_StartGame"
                                    Grid.Column="2"
                                    HorizontalAlignment="Right"
+                                   IsEnabled="{x:Bind IsModLaunchIdle}"
                                    GameCommand="{x:Bind ClickStartGameButtonCommand}"
                                    GameState="{x:Bind GameState}"
                                    RunningGameProcessInfo="{x:Bind RunningGameInfo}"

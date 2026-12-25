@@ -80,7 +80,7 @@ public sealed partial class ModManagementService
     }
 
     // 安装目录与环境身份使用实际目录，避免 junction 的不同路径指向同一份配置。
-    private static string ResolveDirectoryPath(string path)
+    internal static string ResolveDirectoryPath(string path)
     {
         var directory = new DirectoryInfo(NormalizePath(path));
         if (!directory.Exists) throw new DirectoryNotFoundException("目录不存在：" + directory.FullName);

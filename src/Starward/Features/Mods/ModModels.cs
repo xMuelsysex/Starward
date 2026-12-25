@@ -18,6 +18,8 @@ public sealed class ModSettings
     });
 
     public static ModSettings Current => _current.Value;
+    public required int GameDetectionTimeoutSeconds { get; set; }
+    public required int GameDetectionIntervalMilliseconds { get; set; }
     public required string LauncherExecutable { get; set; }
     public required string LauncherConfigFile { get; set; }
     public required string[] LaunchArguments { get; set; }
@@ -36,6 +38,10 @@ public sealed class ModSettings
 
     public void Validate()
     {
+        if (GameDetectionTimeoutSeconds <= 0 || GameDetectionTimeoutSeconds * 1000L >= uint.MaxValue
+            || GameDetectionIntervalMilliseconds <= 0
+            || GameDetectionIntervalMilliseconds >= GameDetectionTimeoutSeconds * 1000L)
+            throw new InvalidDataException("游戏进程检测间隔和等待时间配置无效。");
         if (string.IsNullOrWhiteSpace(ExcludedPrefix) || string.IsNullOrWhiteSpace(DisabledPrefix)
             || !DisabledPrefix.StartsWith(ExcludedPrefix, StringComparison.Ordinal))
             throw new InvalidDataException("Mod 停用前缀需符合 importer 的排除规则。");

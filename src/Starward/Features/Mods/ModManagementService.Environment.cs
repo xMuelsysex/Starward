@@ -85,10 +85,25 @@ public sealed partial class ModManagementService
         throw new InvalidDataException($"无法识别 {importer} 版本：{ini}");
     }
 
-    // 只生成启动计划；接线方负责现有启动范围、真实进程发现与时长登记。
-    public ProcessStartInfo GetLaunchStartInfo(ModInstallation installation)
+    internal Process StartLauncher(ModInstallation installation, ModEnvironment confirmed)
     {
-        var current = GetBoundEnvironment(installation);
+        if (!_mutation.Wait(0)) throw new InvalidOperationException("正在修改 Mod 或环境，请完成后重试。");
+        try
+        {
+            var current = GetBoundEnvironment(installation);
+            if (current != confirmed) throw new InvalidOperationException("绑定环境已改变，请重新确认启动。");
+            EnsureRegularPath(current.LauncherPath ?? throw new InvalidOperationException("需要完整 XXMI 环境。"));
+            return Process.Start(CreateLaunchStartInfo(installation, current))
+                ?? throw new InvalidOperationException("未取得 XXMI 启动进程，请检查加载环境。");
+        }
+        finally { _mutation.Release(); }
+    }
+
+    public ProcessStartInfo GetLaunchStartInfo(ModInstallation installation) =>
+        CreateLaunchStartInfo(installation, GetBoundEnvironment(installation));
+
+    private ProcessStartInfo CreateLaunchStartInfo(ModInstallation installation, ModEnvironment current)
+    {
         var adapter = _settings.GetAdapter(installation.GameBiz);
         if (current.LauncherPath is null)
             throw new InvalidOperationException("独立 Importer 仅支持 Mod 管理。生成启动参数前请绑定完整 XXMI 环境。");

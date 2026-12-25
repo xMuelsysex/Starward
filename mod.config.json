@@ -1,4 +1,6 @@
 {
+  "GameDetectionTimeoutSeconds": 300,
+  "GameDetectionIntervalMilliseconds": 1000,
   "LauncherExecutable": "XXMI Launcher.exe",
   "LauncherConfigFile": "XXMI Launcher Config.json",
   "LaunchArguments": [ "--nogui", "--xxmi", "{importer}" ],
