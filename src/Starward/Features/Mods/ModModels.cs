@@ -30,6 +30,7 @@ public sealed class ModSettings
     public required string[] RequiredLauncherFiles { get; set; }
     public required string[] RequiredImporterFiles { get; set; }
     public required string[] ArchiveExtensions { get; set; }
+    public required ModPackageSource Libraries { get; set; }
     public required ModGameAdapter[] Games { get; set; }
     public required ModMarketSettings Market { get; set; }
 
@@ -46,7 +47,9 @@ public sealed class ModSettings
         ?? throw new NotSupportedException($"当前 Mod 模块尚未适配 {biz.Value}。");
 }
 
-public sealed record ModGameAdapter(string Game, string Importer, string[] Servers, string Note);
+public sealed record ModGameAdapter(string Game, string Importer, string[] Servers, string Note, ModPackageSource Package);
+
+public sealed record ModPackageSource(string Repository, string AssetPrefix);
 
 public sealed record ModInstallation(string GameBiz, string InstallPath);
 
@@ -54,10 +57,14 @@ public sealed class ModProfile
 {
     public required ModInstallation Installation { get; set; }
     public ModEnvironment? Environment { get; set; }
+    public string? BoundVersion { get; set; }
+    public ModHistoryItem[] History { get; set; } = [];
     public ModPreset[] Presets { get; set; } = [];
 }
 
 public sealed record ModEnvironment([property: JsonRequired] string? LauncherPath, string ImporterPath, string ModsPath);
+
+public sealed record ModHistoryItem(ModEnvironment Environment, string DisplayName);
 
 public sealed record ModPreset(string Name, string[] EnabledMods);
 

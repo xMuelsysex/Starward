@@ -15,6 +15,10 @@ namespace Starward.Features.Mods;
 public sealed partial class ModPage : PageBase
 {
     private readonly ILogger<ModPage> _logger = AppConfig.GetLogger<ModPage>();
+    private readonly ModMarketService _market = AppConfig.GetService<ModMarketService>();
+    public IReadOnlyList<ModHistoryItem> History { get; set => SetProperty(ref field, value); } = [];
+    public ModHistoryItem? SelectedHistory { get; set => SetProperty(ref field, value); }
+    public string PackageText { get; set => SetProperty(ref field, value); } = "";
     private ModManagementService? _service;
     private ModInstallation? _installation;
     private CancellationTokenSource? _operation;
@@ -49,6 +53,9 @@ public sealed partial class ModPage : PageBase
         return RunAsync(async token =>
         {
             _installation = null;
+            History = [];
+            SelectedHistory = null;
+            PackageText = "";
             _service = service;
             HasEnvironment = false;
             Mods = [];
@@ -61,7 +68,9 @@ public sealed partial class ModPage : PageBase
             _installation = await Task.Run(() => service.GetInstallation(biz, installPath), token);
             CurrentGameBiz = biz;
             InstallationText = biz.ToGameName() + " · " + biz.Value + "\n" + _installation.InstallPath;
-            AdapterNote = service.Settings.GetAdapter(biz).Note;
+            var adapter = service.Settings.GetAdapter(biz);
+            AdapterNote = adapter.Note;
+            PackageText = $"GitHub：{adapter.Package.Repository} + {service.Settings.Libraries.Repository}\n缓存：{_market.PackageCache}";
             await ReloadAsync(token);
         }, "已读取当前安装目录的 Mod 配置。");
     }
@@ -74,9 +83,11 @@ public sealed partial class ModPage : PageBase
     {
         var service = Service;
         var installation = Installation;
+        var snapshot = await Task.Run(() => service.GetProfile(installation), token);
+        History = snapshot.History;
+        SelectedHistory = null;
         var (profile, mods, description) = await Task.Run(() =>
         {
-            var snapshot = service.GetProfile(installation);
             if (snapshot.Environment is not { } env)
                 return (snapshot, Array.Empty<ModEntry>(), "尚未绑定。可直接选择 Importer 目录管理 Mod，或绑定已配置的 XXMI。");
             var entries = service.GetMods(installation, snapshot, out var version);
@@ -158,6 +169,59 @@ public sealed partial class ModPage : PageBase
 
     [RelayCommand]
     private Task RefreshAsync() => RunAsync(ReloadAsync, "已从磁盘刷新目录状态；子目录及 INI 内部开关保持原样。");
+
+    [RelayCommand]
+    private Task CachePackagesAsync() => RunAsync(async token =>
+    {
+        var adapter = Service.Settings.GetAdapter(Installation.GameBiz);
+        ProgressText = "正在缓存 " + adapter.Importer;
+        string importer = await _market.CachePackageAsync(adapter.Package, token);
+        ProgressText = importer + "\n正在缓存公共组件";
+        string libraries = await _market.CachePackageAsync(Service.Settings.Libraries, token);
+        ProgressText = importer + "\n" + libraries;
+    }, "已缓存两个 ZIP，没有切换当前环境。请核实来源后离线安装。");
+
+    [RelayCommand]
+    private Task OpenCacheAsync() => RunAsync(_ =>
+    {
+        System.IO.Directory.CreateDirectory(_market.PackageCache);
+        Process.Start(new ProcessStartInfo(_market.PackageCache) { UseShellExecute = true });
+        return Task.CompletedTask;
+    }, "已打开组件缓存目录。");
+
+    [RelayCommand]
+    private async Task InstallPackagesAsync()
+    {
+        var target = Installation;
+        string name = Service.Settings.GetAdapter(target.GameBiz).Importer;
+        var importer = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ($"1. {name} 适配包", ".zip"));
+        if (importer is null || target != _installation) return;
+        var libraries = await FileDialogHelper.PickSingleFileAsync(XamlRoot, ("2. XXMI 公共组件包", ".zip"));
+        if (libraries is null || target != _installation) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = $"为 {name} 创建独立管理副本？",
+            Content = $"游戏：{target.InstallPath}\n适配包：{importer}\n公共组件：{libraries}\n\n仅使用可信 ZIP。未验证上游签名，不运行包内程序。新副本不会继承当前 Mods，可从历史切回。",
+            PrimaryButtonText = "创建并切换",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || target != _installation) return;
+        await RunAsync(async token =>
+        {
+            await Service.InstallPackagesAsync(target, importer, libraries, Progress, token);
+            await ReloadAsync(token);
+        }, "已切换到新管理副本。原环境和 Mod 保持原样。");
+    }
+
+    [RelayCommand]
+    private Task RestoreEnvironmentAsync() => RunAsync(async token =>
+    {
+        var item = SelectedHistory ?? throw new InvalidOperationException("请选择需要恢复的绑定。");
+        await Service.RestoreEnvironmentAsync(Installation, item.Environment, token);
+        await ReloadAsync(token);
+    }, "已切换到历史目录，请核对当前目录中的实际版本与 Mod。");
 
     [RelayCommand]
     private async Task BindImporterAsync()

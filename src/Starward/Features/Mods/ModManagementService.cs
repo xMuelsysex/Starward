@@ -71,15 +71,34 @@ public sealed partial class ModManagementService
         MutateAsync(installation, () => Bind(installation, InspectEnvironment(installation, launcherPath)), token);
 
     public Task BindImporterAsync(ModInstallation installation, string folder, CancellationToken token) =>
-        MutateAsync(installation, () => Bind(installation, InspectImporter(installation, folder, out _)), token);
+        MutateAsync(installation, () => Bind(installation, InspectImporter(installation, folder, out var version), version), token);
 
-    private void Bind(ModInstallation installation, ModEnvironment environment)
+    private void Bind(ModInstallation installation, ModEnvironment environment, string? version = null)
     {
         EnsureIndependentEnvironment(installation, environment);
         var profile = GetProfile(installation);
+        if (profile.Environment is { } previous && previous != environment)
+        {
+            string label = previous.LauncherPath is null ? profile.BoundVersion ?? "Importer" : "XXMI";
+            profile.History = [new(previous, $"{label} · {previous.ImporterPath}"),
+                .. profile.History.Where(item => item.Environment != environment && item.Environment != previous)];
+        }
+        profile.BoundVersion = version;
         profile.Environment = environment;
         SaveProfile(profile);
     }
+
+    internal Task RestoreEnvironmentAsync(ModInstallation installation, ModEnvironment selected, CancellationToken token) =>
+        MutateAsync(installation, () =>
+        {
+            if (!GetProfile(installation).History.Any(item => item.Environment == selected)) throw new InvalidOperationException("历史绑定已变化，请刷新。");
+            string? version = null;
+            var current = selected.LauncherPath is null
+                ? InspectImporter(installation, selected.ImporterPath, out version)
+                : InspectEnvironment(installation, selected.LauncherPath);
+            if (current != selected) throw new InvalidDataException("历史环境路径已变化，请重新绑定。");
+            Bind(installation, current, version);
+        }, token);
 
     public Task SetEnabledAsync(ModInstallation installation, string id, bool enabled, CancellationToken token) =>
         MutateAsync(installation, () =>

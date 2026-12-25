@@ -25,7 +25,7 @@
             <RowDefinition />
         </Grid.RowDefinitions>
         <TextBlock Text="Mod 管理" FontSize="20" FontWeight="Bold" Margin="24,0" VerticalAlignment="Center" />
-        <Button Content="取消当前导入" Command="{x:Bind CancelCommand}" HorizontalAlignment="Right" Margin="24,0" IsEnabled="{x:Bind IsBusy}" />
+        <Button Content="取消当前操作" Command="{x:Bind CancelCommand}" HorizontalAlignment="Right" Margin="24,0" IsEnabled="{x:Bind IsBusy}" />
         <InfoBar Grid.Row="1" Margin="24,0" IsOpen="{x:Bind HasStatus}" IsClosable="False" Severity="{x:Bind StatusSeverity}" Message="{x:Bind StatusText}" />
         <StackPanel Grid.Row="2" Margin="24,0" Spacing="4">
             <ProgressBar IsIndeterminate="True" Visibility="{x:Bind IsBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -57,6 +57,21 @@
                             <Button Content="刷新目录状态" Command="{x:Bind RefreshCommand}" IsEnabled="{x:Bind IsIdle}" />
                         </StackPanel>
                         <TextBlock Text="绑定前需在该 XXMI 中配置当前游戏目录及对应 importer。离线导入完整的已配置环境，源文件保持原样；复制后使用绝对 importer 路径的环境需先调整配置再绑定。XXMI 首次配置、更新及错误可能显示交互。" Style="{StaticResource ModHelp}" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource ModCard}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="独立组件与版本" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="仅用于管理，不支持独立启动。上游建议使用 XXMI Launcher 安装运行环境。缓存仅核对附件名和大小，未验证签名。" Style="{StaticResource ModHelp}" />
+                        <TextBlock Text="{x:Bind PackageText}" Style="{StaticResource ModHelp}" IsTextSelectionEnabled="True" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="缓存最新双包" Command="{x:Bind CachePackagesCommand}" IsEnabled="{x:Bind IsIdle}" />
+                            <Button Content="打开缓存" Command="{x:Bind OpenCacheCommand}" IsEnabled="{x:Bind IsIdle}" />
+                            <Button Content="离线安装双包" Command="{x:Bind InstallPackagesCommand}" IsEnabled="{x:Bind IsIdle}" />
+                        </StackPanel>
+                        <TextBlock Text="先选游戏适配 ZIP，再选 XXMI 公共组件 ZIP。每次安装新建副本。历史首项是上一次绑定，切换不迁移 Mod，也不还原目录内的文件。" Style="{StaticResource ModHelp}" />
+                        <ComboBox Header="历史绑定（版本为绑定时记录）" ItemsSource="{x:Bind History}" DisplayMemberPath="DisplayName" SelectedItem="{x:Bind SelectedHistory, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{x:Bind IsIdle}" />
+                        <Button Content="切换到所选目录" Command="{x:Bind RestoreEnvironmentCommand}" IsEnabled="{x:Bind IsIdle}" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource ModCard}">

@@ -98,22 +98,55 @@ internal sealed class ModMarketService(HttpClient http, ModManagementService mod
         string gameFolder = Path.Join(DownloadRoot, repo.Game);
         string folder = Path.Join(gameFolder, repo.Repository, FormattableString.Invariant($"{asset.Id}"));
         string destination = Path.Join(folder, repo.Asset);
+        await DownloadFileAsync(asset.Url, asset.Size, destination, token).ConfigureAwait(false);
+        return new(destination, Path.GetRelativePath(gameFolder, destination));
+    }
+
+    internal string PackageCache => Path.Join(mods.Root, "component-cache");
+
+    internal async Task<string> CachePackageAsync(ModPackageSource source, CancellationToken token)
+    {
+        var uri = new Uri(Settings.GitHubApi, $"repos/{source.Repository}/releases/latest");
+        using var json = await GetJsonAsync(uri, token).ConfigureAwait(false);
+        var release = json.RootElement;
+        string tag = GetText(release, "tag_name");
+        if (!Regex.IsMatch(tag, @"\Av[0-9]+\.[0-9]+\.[0-9]+\z"))
+            throw new InvalidDataException($"{source.Repository} 的发布版本格式不受支持：{tag}");
+        string name = source.AssetPrefix + tag + ".zip";
+        foreach (var asset in release.GetProperty("assets").EnumerateArray())
+        {
+            if (GetText(asset, "name") != name || GetText(asset, "state") != "uploaded") continue;
+            var url = new Uri($"https://github.com/{source.Repository}/releases/download/{tag}/{name}");
+            long size = asset.GetProperty("size").GetInt64();
+            if (url.AbsoluteUri != GetText(asset, "browser_download_url") || size <= 0)
+                throw new InvalidDataException("附件地址或大小异常：" + name);
+            string path = Path.Join(PackageCache, FormattableString.Invariant($"{asset.GetProperty("id").GetInt64()}-{name}"));
+            await DownloadFileAsync(url, size, path, token).ConfigureAwait(false);
+            return path;
+        }
+        throw new InvalidDataException($"{source.Repository} 未发布预期附件：{name}");
+    }
+
+    private async Task DownloadFileAsync(Uri url, long size, string destination, CancellationToken token)
+    {
+        string folder = Path.GetDirectoryName(destination)!;
         if (!File.Exists(destination))
         {
             Directory.CreateDirectory(folder);
             string temporary = Path.Join(folder, Guid.NewGuid().ToString("N") + ".partial");
-            using var response = await http.GetAsync(asset.Url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
             {
                 await response.Content.CopyToAsync(output, token).ConfigureAwait(false);
-                if (output.Length != asset.Size)
+                if (output.Length != size)
                     throw new IOException($"附件大小与 Release 记录不符，未完成文件：{temporary}");
             }
             token.ThrowIfCancellationRequested();
             File.Move(temporary, destination);
         }
-        return new(destination, Path.GetRelativePath(gameFolder, destination));
+        else if (new FileInfo(destination).Length != size)
+            throw new IOException("已有文件大小与发布记录不符，未覆盖：" + destination);
     }
 
     private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken token, bool allowNotFound = false)
