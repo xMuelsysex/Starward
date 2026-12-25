@@ -20,6 +20,9 @@ public sealed class ModSettings
     public static ModSettings Current => _current.Value;
     public required int GameDetectionTimeoutSeconds { get; set; }
     public required int GameDetectionIntervalMilliseconds { get; set; }
+    public string? PortableVersion { get; set; }
+    public string? PortableSha256 { get; set; }
+    public string? PortableBin { get; set; }
     public required string LauncherExecutable { get; set; }
     public required string LauncherConfigFile { get; set; }
     public required string[] LaunchArguments { get; set; }

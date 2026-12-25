@@ -36,14 +36,15 @@
 
 1. **独立模块阶段**：实现独立的 Mod 数据、文件管理、目录级配置与原生管理视图。加载环境绑定/离线导入和官方下载入口在该模块范围内。2026-12-06 已获得开始确认；当前源码提供这些能力及启动参数生成，应用入口可达性由接线阶段完成。
 2. **工作区与市场阶段**：2026-12-08 接入游戏启动页的 Mod 工作区及所需服务，复用现有多目录身份与本地管理视图。普通启动、Shade 入口和安装管线保持原行为。
-3. **专用 Mod 启动阶段**：游戏主页只在支持的游戏显示 Mod 启动，版本检查期间及非可启动状态禁用。未绑定或只有管理副本时引导打开工作区，不自动改绑或回退普通启动。工作区源码接线、桌面入口可达和真实 Mod 加载各自需要对应证据。
+3. **专用 Mod 启动阶段**：游戏主页只在支持的游戏显示 Mod 启动，版本检查期间及非可启动状态禁用。未绑定或只有管理副本时提供「配置并启动」和工作区入口；明确确认后才准备新副本，不回退普通启动。工作区源码接线、桌面入口可达和真实 Mod 加载各自需要对应证据。
 
 ## 本地管理实现与启动交接契约
 
 - 实现目录为 `src/Starward/Features/Mods/`；根 `mod.config.json` 是 importer、支持区服、XXMI 文件布局、启动参数、归档格式与启停规则的单一参数来源，由主项目复制到输出及发布目录。当前格式为 ZIP/7z，复用现有 SharpSevenZip 依赖；独立阶段保持第三方核心与二进制独立。
 - `AppConfig` 注册单例 `ModManagementService`，根目录为 `Path.Join(AppConfig.UserDataFolder!, "Mods")`，参数使用 `ModSettings.Current`。同一个服务串行处理有效变更，通过既有 `GameLauncherService.GetGameProcessAsync` 判定游戏运行；当前查询识别同 Windows 会话内该游戏的进程。跨应用进程同时写入，以及完成判定后外部启动游戏的竞态保持未验。
 - 工作区通过当前游戏的已登记目录选择目标，使用 `ModPage.InitializeAsync(service, gameBiz, installPath)` 显示本地管理；配置归属通过 `GetInstallation` 生成的 GameBiz＋实际安装目录确定。安装、环境和 Mods 目录解析 junction/symlink 后比较，避免同一物理目录被不同路径重复绑定。环境根、importer 与 Mods 任意交叉重叠的另一配置会报告冲突。首版配置存于根目录的 `profiles/<GUID>.json`，启停事实从绑定目录读取；预设只保存可管理目录的目标集合。
-- `InspectEnvironment` 读取 XXMI 根的 `XXMI Launcher Config.json`，核对 `Importers.<importer>.Importer.game_folder/importer_folder`、必要组件与 `d3dx.ini` 的上游 Include 规则。每次管理或生成启动参数通过 `ValidateEnvironment` 核对当前绑定，完整环境重读 Launcher 配置；目录变化需重新绑定。合法外置 importer 可绑定并在页面显示；完整离线副本要求 importer 和 Mods 都在副本内，绝对路径仍指向源的配置需用户在副本中调整后绑定。Starward 保持 XXMI 配置原样。
+- `InspectEnvironment` 读取 XXMI 根的 `XXMI Launcher Config.json`，核对 `Importers.<importer>.Importer.game_folder/importer_folder`、必要组件与 `d3dx.ini` 的上游 Include 规则。每次管理或生成启动参数通过 `ValidateEnvironment` 核对当前绑定，完整环境重读 Launcher 配置；目录变化需重新绑定。合法外置 importer 可绑定并在页面显示；完整离线副本要求 importer 和 Mods 都在副本内，绝对路径仍指向源的配置需用户在副本中调整后绑定。已有 XXMI 配置保持原样。官方便携版按 Resources/Bin 下的程序向上两级定位根目录，同时保留根目录直接放置程序的旧布局。
+- 首次配置仅在新 environments/<GUID> 内写入适配器和游戏路径。使用 [官方便携版附件](https://github.com/SpectrumQT/XXMI-Launcher/releases/expanded_assets/v2.5.0)，升级须同步核对根参数中的版本、发布摘要和目录约定。运行时先校验下载流再解压，不复用市场大小缓存。上游 [application.py](https://github.com/SpectrumQT/XXMI-Launcher/blob/v2.5.0/src/xxmi_launcher/core/application.py#L335-L339) 对未安装适配器跳过常规更新，需用户在 XXMI 点击安装并关闭窗口。退出后核对环境及原绑定，按需复制原管理目录 Mods（拒绝链接、文件冲突），绑定成功后进入既有启动链。取消不终止外部程序，失败保留副本；绑定后启动失败可直接重试或切回历史。VC++ x64、真实安装与游戏效果未验。
 - 本地管理还可直接绑定已部署的 Importer。配置中 `LauncherPath` 须显式为 `null`，原完整环境仍保存路径。直接绑定不读取 Launcher 配置，不能据此核实游戏路径或区服；按用户所选安装目录隔离。每次管理重查 `Core/<importer>/main.ini` 的 `global $version`、必要组件、Include 规则及实际目录；版本仅供展示，不代表兼容或可信。此模式拒绝生成启动参数，不执行运行库。
 - 独立管理副本：按根配置 Games[].Package 和 Libraries 查询 GitHub 最新正式版，严格匹配 v三段版本、附件名和下载地址，按附件 ID 缓存于 component-cache。缓存只核对大小，不证明签名或兼容性。手选可信适配 ZIP 和公共库 ZIP 后，分别按唯一 d3dx.ini 和 d3d11.dll 定位，复制适配目录与必需 DLL 至新 environments/<GUID>/<importer>，不运行包命令。校验目录和游戏停止状态后才绑定。上游 EFMI 和 XXMI-Libs 发布页提示使用 Launcher，副本不等价于上游安装。
 - 每次换绑在同一 profile 保存 History（最近优先）和 BoundVersion（可空），旧配置缺省无历史。切换时重查路径、占用及环境；历史不锁定目录、不备份文件，外部更改须以当前磁盘为准。预设仍按游戏安装目录保存。

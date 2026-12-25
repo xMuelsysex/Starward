@@ -9,13 +9,22 @@ namespace Starward.Features.Mods;
 
 public sealed partial class ModManagementService
 {
+    private string LauncherRoot(string launcherPath)
+    {
+        string bin = Path.GetDirectoryName(launcherPath)!;
+        if (string.IsNullOrEmpty(_settings.PortableBin)) return bin;
+        string? root = Directory.GetParent(bin)?.Parent?.FullName;
+        return root is not null && string.Equals(NormalizePath(Path.Join(root, _settings.PortableBin)), bin, StringComparison.OrdinalIgnoreCase)
+            ? root : bin;
+    }
+
     public ModEnvironment InspectEnvironment(ModInstallation installation, string launcherPath)
     {
         launcherPath = NormalizePath(launcherPath);
         if (!File.Exists(launcherPath) || !string.Equals(Path.GetFileName(launcherPath), _settings.LauncherExecutable, StringComparison.OrdinalIgnoreCase))
             throw new FileNotFoundException("请选择完整环境中的 " + _settings.LauncherExecutable, launcherPath);
-        string root = ResolveDirectoryPath(Path.GetDirectoryName(launcherPath)!);
-        launcherPath = Path.Join(root, Path.GetFileName(launcherPath));
+        launcherPath = Path.Join(ResolveDirectoryPath(Path.GetDirectoryName(launcherPath)!), Path.GetFileName(launcherPath));
+        string root = LauncherRoot(launcherPath);
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Join(root, _settings.LauncherConfigFile)));
         var adapter = _settings.GetAdapter(installation.GameBiz);
         if (!document.RootElement.TryGetProperty("Importers", out var importers)
@@ -134,9 +143,9 @@ public sealed partial class ModManagementService
 
     private void EnsureIndependentEnvironment(ModInstallation installation, ModEnvironment environment)
     {
-        static string[] Paths(ModEnvironment env) => env.LauncherPath is null
+        string[] Paths(ModEnvironment env) => env.LauncherPath is null
             ? [env.ImporterPath, env.ModsPath]
-            : [Path.GetDirectoryName(env.LauncherPath)!, env.ImporterPath, env.ModsPath];
+            : [LauncherRoot(env.LauncherPath), env.ImporterPath, env.ModsPath];
 
         var currentPaths = Paths(environment);
         foreach (string path in ProfileFiles())

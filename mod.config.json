@@ -1,6 +1,9 @@
 {
   "GameDetectionTimeoutSeconds": 300,
   "GameDetectionIntervalMilliseconds": 1000,
+  "PortableVersion": "2.5.0",
+  "PortableSha256": "b519f223c8fa9493ecfae0661524d281d8086041d4413fcef0223dfb80d30493",
+  "PortableBin": "Resources/Bin",
   "LauncherExecutable": "XXMI Launcher.exe",
   "LauncherConfigFile": "XXMI Launcher Config.json",
   "LaunchArguments": [ "--nogui", "--xxmi", "{importer}" ],

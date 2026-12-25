@@ -880,7 +880,13 @@ public sealed partial class GameLauncherPage : PageBase
 
     private readonly CancellationTokenSource _modLaunchLifetime = new();
     public bool IsModLaunchIdle { get; private set => SetProperty(ref field, value); } = true;
-    public string ModLaunchLabel => IsModLaunchIdle ? "Mod 启动" : "等待游戏…";
+    public string ModLaunchLabel { get; private set; } = "Mod 启动";
+
+    private void SetModLaunchLabel(string label)
+    {
+        ModLaunchLabel = label;
+        OnPropertyChanged(nameof(ModLaunchLabel));
+    }
     private bool ModTargetReady => _versionChecks == 0 && GameState == GameState.StartGame && !string.IsNullOrWhiteSpace(GameInstallPath);
     public bool CanLaunchMod => IsModLaunchIdle && ModTargetReady;
 
@@ -888,7 +894,7 @@ public sealed partial class GameLauncherPage : PageBase
     {
         IsModLaunchIdle = !launching;
         OnPropertyChanged(nameof(CanLaunchMod));
-        OnPropertyChanged(nameof(ModLaunchLabel));
+        SetModLaunchLabel(launching ? "等待游戏…" : "Mod 启动");
     }
 
     [RelayCommand]
@@ -909,28 +915,40 @@ public sealed partial class GameLauncherPage : PageBase
                 return (installation, profile.Environment);
             }, token);
             token.ThrowIfCancellationRequested();
-            if (environment?.LauncherPath is null)
-            {
-                InAppToast.MainWindow?.Warning("需要完整 XXMI 环境", environment is null
-                    ? "请在 Mod 工作区绑定当前安装目录的 XXMI。"
-                    : "独立 Importer 仅用于管理，请绑定完整 XXMI 或从历史切回。");
-                OpenModWorkspace();
-                return;
-            }
+            bool setup = environment?.LauncherPath is null;
+            string importer = mods.Settings.GetAdapter(game.GameBiz).Importer;
+            string details = setup
+                ? $"将从 GitHub 下载并运行官方 XXMI 便携版 {mods.Settings.PortableVersion}，自动填写游戏目录。请在 XXMI 中点击安装，完成后关闭窗口，Starward 将继续启动。\n"
+                    + (environment is null ? "" : $"将复制当前 Mods 到新环境，原目录保留，可从历史切回。\n来源：{environment.ModsPath}\n")
+                : $"启动器：{environment!.LauncherPath}\nMods：{environment.ModsPath}\n";
             var result = await new ContentDialog
             {
                 XamlRoot = XamlRoot,
-                Title = $"使用 {mods.Settings.GetAdapter(game.GameBiz).Importer} 启动游戏？",
-                Content = $"游戏：{target.InstallPath}\n启动器：{environment.LauncherPath}\nMods：{environment.ModsPath}\n\n仅运行可信环境。XXMI 可能联网更新或弹出提示，请自行确认游戏条款与账号风险。本次不使用 Starward 着色器联动。",
-                PrimaryButtonText = "Mod 启动",
+                Title = setup ? $"配置 {importer} 并启动？" : $"使用 {importer} 启动游戏？",
+                Content = $"游戏：{target.InstallPath}\n{details}\n仅运行可信环境。XXMI 可能联网更新或弹出提示，请自行确认游戏条款与账号风险。本次不使用 Starward 着色器联动。",
+                PrimaryButtonText = setup ? "配置并启动" : "Mod 启动",
+                SecondaryButtonText = setup ? "管理已有环境" : "",
                 CloseButtonText = "取消",
                 DefaultButton = ContentDialogButton.Close,
             }.ShowAsync();
+            if (result == ContentDialogResult.Secondary)
+            {
+                CheckTarget();
+                OpenModWorkspace();
+                return;
+            }
             if (result != ContentDialogResult.Primary) return;
             CheckTarget();
+            if (setup)
+            {
+                InAppToast.MainWindow?.Information($"正在准备 {importer}。请在 XXMI 中安装完成后关闭窗口，无需手动启动游戏。");
+                environment = await mods.SetupLauncherAsync(target, environment, AppConfig.GetService<ModMarketService>(), CheckTarget, SetModLaunchLabel, token);
+                SetModLaunchLabel("等待游戏…");
+                CheckTarget();
+            }
             if (game.GameBiz.IsHypergryph() && !await TrySwitchHypergryphServerAsync()) return;
             CheckTarget();
-            var process = await _gameLauncherService.StartModGameAsync(game, target, environment, token);
+            var process = await _gameLauncherService.StartModGameAsync(game, target, environment!, token);
             if (token.IsCancellationRequested || !IsLoaded || game != CurrentGameId || path != GameInstallPath)
             {
                 process.Dispose();

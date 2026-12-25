@@ -99,9 +99,9 @@
                 <sfp:PlayTimeButton x:Name="Button_PlayTime" CurrentGameBiz="{x:Bind CurrentGameBiz}" />
                 <Button Height="40" Padding="14,0" VerticalAlignment="Center"
                         Command="{x:Bind LaunchModCommand}"
-                        Content="{x:Bind ModLaunchLabel}"
+                        Content="{x:Bind ModLaunchLabel, Mode=OneWay}"
                         IsEnabled="{x:Bind CanLaunchMod}"
-                        ToolTipService.ToolTip="使用当前安装目录绑定的 XXMI 启动，不启用 Starward 着色器联动"
+                        ToolTipService.ToolTip="首次使用可配置 XXMI，启动时不启用 Starward 着色器联动"
                         Visibility="{x:Bind IsModWorkspaceVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
             </StackPanel>
 

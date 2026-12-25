@@ -104,6 +104,19 @@ internal sealed class ModMarketService(HttpClient http, ModManagementService mod
 
     internal string PackageCache => Path.Join(mods.Root, "component-cache");
 
+    internal async Task DownloadPortableAsync(Stream destination, CancellationToken token)
+    {
+        var version = mods.Settings.PortableVersion;
+        if (!Version.TryParse(version, out var parsed) || parsed.Build < 0 || parsed.ToString(3) != version)
+            throw new InvalidDataException("XXMI 便携版版本号无效。");
+        var url = new Uri($"{mods.Settings.OfficialDownloadUrl}/download/v{version}/XXMI-Launcher-Portable-v{version}.zip");
+        if (url.Scheme != Uri.UriSchemeHttps || url.Host != "github.com")
+            throw new InvalidDataException("需要 GitHub 官方发布地址。");
+        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await response.Content.CopyToAsync(destination, token).ConfigureAwait(false);
+    }
+
     internal async Task<string> CachePackageAsync(ModPackageSource source, CancellationToken token)
     {
         var uri = new Uri(Settings.GitHubApi, $"repos/{source.Repository}/releases/latest");
