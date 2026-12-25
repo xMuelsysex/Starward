@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Starward.Features.Mods;
 
@@ -33,18 +34,55 @@ public sealed partial class ModManagementService
             string required = Path.Join(root, relative);
             if (!File.Exists(required)) throw new FileNotFoundException("加载环境的 XXMI 组件尚未准备完整，请通过 XXMI 完成安装。", required);
         }
+        return InspectImporter(installation, importerPath, out _, launcherPath);
+    }
+
+    private ModEnvironment InspectImporter(ModInstallation installation, string folder, out string? version, string? launcherPath = null)
+    {
+        var adapter = _settings.GetAdapter(installation.GameBiz);
+        string importerPath = launcherPath is null ? ResolveDirectoryPath(folder) : folder;
+        version = null;
+        if (launcherPath is null)
+        {
+            if (Overlaps(importerPath, installation.InstallPath) || Overlaps(importerPath, Path.Join(Root, "profiles")))
+                throw new InvalidDataException("Importer 不能与游戏目录或 Starward 的 Mod 配置目录重叠。");
+            version = ReadImporterVersion(importerPath, adapter.Importer);
+        }
         foreach (string relative in _settings.RequiredImporterFiles)
         {
             string required = Path.Join(importerPath, relative.Replace("{importer}", adapter.Importer, StringComparison.Ordinal));
-            if (!File.Exists(required)) throw new FileNotFoundException("加载环境组件尚未准备完整，请先通过 XXMI 完成安装。", required);
+            if (!File.Exists(required)) throw new FileNotFoundException("Importer 缺少组件：" + required, required);
+            if (launcherPath is null) EnsureRegularPath(required);
         }
         ValidateIncludeRules(Path.Join(importerPath, "d3dx.ini"));
         string modsPath = Path.Join(importerPath, _settings.ModsDirectory);
-        if (!Directory.Exists(modsPath)) throw new DirectoryNotFoundException("加载环境缺少 Mods 目录，请先通过 XXMI 完成配置：" + modsPath);
+        if (!Directory.Exists(modsPath)) throw new DirectoryNotFoundException("加载环境缺少 Mods 目录：" + modsPath);
+        if (launcherPath is null) EnsureRegularPath(modsPath);
         modsPath = ResolveDirectoryPath(modsPath);
         if (Overlaps(modsPath, installation.InstallPath))
             throw new InvalidDataException("实际 Mods 目录与游戏安装目录重叠，请在独立环境中使用单独的 Mods 目录：" + modsPath);
         return new(launcherPath, importerPath, modsPath);
+    }
+
+    private static string ReadImporterVersion(string importerPath, string importer)
+    {
+        string core = Path.Join(importerPath, "Core", importer);
+        string ini = Path.Join(core, "main.ini");
+        if (!File.Exists(ini)) throw new InvalidDataException($"请选择 {importer} 根目录，缺少：{ini}");
+        EnsureRegularPath(Path.Join(importerPath, "Core"));
+        EnsureRegularPath(core);
+        EnsureRegularPath(ini);
+        // 上游将小数点后首位作为 minor，剩余数字作为 patch。
+        foreach (string line in File.ReadLines(ini))
+        {
+            var match = Regex.Match(line, @"^\s*global\s+\$version\s*=\s*([0-9]+)\.([0-9])([0-9]*)\s*(?:;.*)?$");
+            if (match.Success)
+            {
+                string patch = match.Groups[3].Value;
+                return $"{match.Groups[1].Value}.{match.Groups[2].Value}.{(patch.Length == 0 ? "0" : patch)}";
+            }
+        }
+        throw new InvalidDataException($"无法识别 {importer} 版本：{ini}");
     }
 
     // 只生成启动计划；接线方负责现有启动范围、真实进程发现与时长登记。
@@ -52,6 +90,8 @@ public sealed partial class ModManagementService
     {
         var current = GetBoundEnvironment(installation);
         var adapter = _settings.GetAdapter(installation.GameBiz);
+        if (current.LauncherPath is null)
+            throw new InvalidOperationException("独立 Importer 仅支持 Mod 管理。生成启动参数前请绑定完整 XXMI 环境。");
         var startInfo = new ProcessStartInfo(current.LauncherPath)
         {
             WorkingDirectory = Path.GetDirectoryName(current.LauncherPath)!,
@@ -62,10 +102,16 @@ public sealed partial class ModManagementService
         return startInfo;
     }
 
-    public ModEnvironment GetBoundEnvironment(ModInstallation installation)
+    public ModEnvironment GetBoundEnvironment(ModInstallation installation) =>
+        ValidateEnvironment(installation, GetProfile(installation), out _);
+
+    private ModEnvironment ValidateEnvironment(ModInstallation installation, ModProfile profile, out string? version)
     {
-        var bound = RequireEnvironment(GetProfile(installation));
-        var current = InspectEnvironment(installation, bound.LauncherPath);
+        var bound = RequireEnvironment(profile);
+        version = null;
+        var current = bound.LauncherPath is null
+            ? InspectImporter(installation, bound.ImporterPath, out version)
+            : InspectEnvironment(installation, bound.LauncherPath);
         if (current != bound) throw new InvalidDataException("XXMI 的 importer 路径已改变，请重新绑定并核对当前 Mods 目录。");
         EnsureIndependentEnvironment(installation, current);
         return current;
@@ -73,12 +119,16 @@ public sealed partial class ModManagementService
 
     private void EnsureIndependentEnvironment(ModInstallation installation, ModEnvironment environment)
     {
+        static string[] Paths(ModEnvironment env) => env.LauncherPath is null
+            ? [env.ImporterPath, env.ModsPath]
+            : [Path.GetDirectoryName(env.LauncherPath)!, env.ImporterPath, env.ModsPath];
+
+        var currentPaths = Paths(environment);
         foreach (string path in ProfileFiles())
         {
             var profile = ReadProfile(path);
             if (SameInstallation(profile.Installation, installation) || profile.Environment is not { } other) continue;
-            string[] currentPaths = [Path.GetDirectoryName(environment.LauncherPath)!, environment.ImporterPath, environment.ModsPath];
-            string[] otherPaths = [Path.GetDirectoryName(other.LauncherPath)!, other.ImporterPath, other.ModsPath];
+            var otherPaths = Paths(other);
             if (currentPaths.Any(current => otherPaths.Any(otherPath => Overlaps(current, otherPath))))
                 throw new InvalidOperationException("该环境或 Mods 目录已用于另一安装目录，请准备独立副本：" + profile.Installation.InstallPath);
         }

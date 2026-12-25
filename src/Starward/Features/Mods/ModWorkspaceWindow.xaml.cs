@@ -261,7 +261,7 @@ public sealed partial class ModWorkspaceWindow : WindowBase
         Import.IsEnabled = idle && InstallPath is not null && Downloads.SelectedItem is ModMarketDownload;
         ImportHint.Text = InstallPath is null
             ? "可先浏览和下载。安装或定位游戏并选定目录后即可导入。"
-            : "导入需绑定当前目录的 XXMI 环境并退出游戏。";
+            : "导入需绑定 Importer 目录或完整 XXMI 环境，并退出游戏。";
         Waiting.Visibility = CancelMarketOperation.Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
     }
 

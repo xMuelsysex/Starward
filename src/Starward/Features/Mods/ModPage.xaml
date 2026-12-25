@@ -43,10 +43,12 @@
                 </Border>
                 <Border Style="{StaticResource ModCard}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="独立 XXMI 加载环境" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="Mod 环境" FontSize="18" FontWeight="SemiBold" />
                         <TextBlock Text="{x:Bind EnvironmentText}" Style="{StaticResource ModHelp}" IsTextSelectionEnabled="True" />
+                        <Button Content="绑定 Importer 目录" Command="{x:Bind BindImporterCommand}" IsEnabled="{x:Bind IsIdle}" />
+                        <TextBlock Text="无需 Launcher。选择包含 Core、Mods 和 d3dx.ini 的已部署目录。重新绑定会切换当前预设的作用目录，不会搬移 Mod。" Style="{StaticResource ModHelp}" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="绑定已有环境" Command="{x:Bind BindEnvironmentCommand}" IsEnabled="{x:Bind IsIdle}" />
+                            <Button Content="绑定 XXMI" Command="{x:Bind BindEnvironmentCommand}" IsEnabled="{x:Bind IsIdle}" />
                             <Button Content="导入环境文件夹" Command="{x:Bind ImportEnvironmentFolderCommand}" IsEnabled="{x:Bind IsIdle}" />
                             <Button Content="导入环境 ZIP / 7z" Command="{x:Bind ImportEnvironmentArchiveCommand}" IsEnabled="{x:Bind IsIdle}" />
                         </StackPanel>

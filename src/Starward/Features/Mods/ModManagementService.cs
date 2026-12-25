@@ -39,9 +39,11 @@ public sealed partial class ModManagementService
         return path is null ? new() { Installation = installation } : ReadProfile(path);
     }
 
-    public ModEntry[] GetMods(ModInstallation installation)
+    public ModEntry[] GetMods(ModInstallation installation) => GetMods(installation, GetProfile(installation), out _);
+
+    internal ModEntry[] GetMods(ModInstallation installation, ModProfile profile, out string? version)
     {
-        var environment = GetBoundEnvironment(installation);
+        var environment = ValidateEnvironment(installation, profile, out version);
         var entries = new List<ModEntry>();
         foreach (string path in Directory.EnumerateDirectories(environment.ModsPath))
         {
@@ -66,14 +68,18 @@ public sealed partial class ModManagementService
     }
 
     public Task BindEnvironmentAsync(ModInstallation installation, string launcherPath, CancellationToken token) =>
-        MutateAsync(installation, () =>
-        {
-            var environment = InspectEnvironment(installation, launcherPath);
-            EnsureIndependentEnvironment(installation, environment);
-            var profile = GetProfile(installation);
-            profile.Environment = environment;
-            SaveProfile(profile);
-        }, token);
+        MutateAsync(installation, () => Bind(installation, InspectEnvironment(installation, launcherPath)), token);
+
+    public Task BindImporterAsync(ModInstallation installation, string folder, CancellationToken token) =>
+        MutateAsync(installation, () => Bind(installation, InspectImporter(installation, folder, out _)), token);
+
+    private void Bind(ModInstallation installation, ModEnvironment environment)
+    {
+        EnsureIndependentEnvironment(installation, environment);
+        var profile = GetProfile(installation);
+        profile.Environment = environment;
+        SaveProfile(profile);
+    }
 
     public Task SetEnabledAsync(ModInstallation installation, string id, bool enabled, CancellationToken token) =>
         MutateAsync(installation, () =>
@@ -150,10 +156,7 @@ public sealed partial class ModManagementService
             var environment = InspectEnvironment(installation, launchers[0]);
             if (!IsWithin(environment.ImporterPath, ResolveDirectoryPath(destination)) || !IsWithin(environment.ModsPath, ResolveDirectoryPath(destination)))
                 throw new InvalidDataException("离线副本中的 importer 仍引用外部目录。请在保留目录中将 importer 调整至副本内，再绑定环境：" + destination);
-            EnsureIndependentEnvironment(installation, environment);
-            var profile = GetProfile(installation);
-            profile.Environment = environment;
-            SaveProfile(profile);
+            Bind(installation, environment);
         }, token);
 
     private Task MutateAsync(ModInstallation installation, Action change, CancellationToken token) =>
@@ -193,7 +196,7 @@ public sealed partial class ModManagementService
         : IsExcluded(name) ? name[_settings.ExcludedPrefix.Length..].TrimStart('_') : name;
 
     private static ModEnvironment RequireEnvironment(ModProfile profile) => profile.Environment
-        ?? throw new InvalidOperationException("请先绑定或导入当前安装目录的独立 XXMI 环境。");
+        ?? throw new InvalidOperationException("请先绑定 Importer 目录或完整 XXMI 环境。");
 
     private static void EnsureDestinationAvailable(string path)
     {

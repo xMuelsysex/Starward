@@ -57,7 +57,7 @@ public sealed class ModProfile
     public ModPreset[] Presets { get; set; } = [];
 }
 
-public sealed record ModEnvironment(string LauncherPath, string ImporterPath, string ModsPath);
+public sealed record ModEnvironment([property: JsonRequired] string? LauncherPath, string ImporterPath, string ModsPath);
 
 public sealed record ModPreset(string Name, string[] EnabledMods);
 

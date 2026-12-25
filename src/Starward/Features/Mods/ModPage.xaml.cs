@@ -29,7 +29,7 @@ public sealed partial class ModPage : PageBase
     public InfoBarSeverity StatusSeverity { get; set => SetProperty(ref field, value); } = InfoBarSeverity.Informational;
     public string InstallationText { get; set => SetProperty(ref field, value); } = "尚未选择游戏安装目录。";
     public string AdapterNote { get; set => SetProperty(ref field, value); } = "";
-    public string EnvironmentText { get; set => SetProperty(ref field, value); } = "请先通过独立 XXMI 配置目标游戏目录，再绑定加载环境。";
+    public string EnvironmentText { get; set => SetProperty(ref field, value); } = "请绑定 Importer 目录或完整 XXMI 环境。";
     public string ProgressText { get; set => SetProperty(ref field, value); } = "";
     public string PresetName { get; set => SetProperty(ref field, value); } = "";
     public IReadOnlyList<ModEntry> Mods { get; set => SetProperty(ref field, value); } = [];
@@ -74,16 +74,21 @@ public sealed partial class ModPage : PageBase
     {
         var service = Service;
         var installation = Installation;
-        var (profile, mods) = await Task.Run(() =>
+        var (profile, mods, description) = await Task.Run(() =>
         {
             var snapshot = service.GetProfile(installation);
-            return (snapshot, snapshot.Environment is not null ? service.GetMods(installation) : []);
+            if (snapshot.Environment is not { } env)
+                return (snapshot, Array.Empty<ModEntry>(), "尚未绑定。可直接选择 Importer 目录管理 Mod，或绑定已配置的 XXMI。");
+            var entries = service.GetMods(installation, snapshot, out var version);
+            string importer = service.Settings.GetAdapter(installation.GameBiz).Importer;
+            string source = env.LauncherPath is null
+                ? $"{importer} {version} · 仅管理，不支持独立启动"
+                : $"XXMI：{env.LauncherPath}";
+            return (snapshot, entries, $"{source}\nImporter：{env.ImporterPath}\n直接管理：{env.ModsPath}");
         }, token);
         token.ThrowIfCancellationRequested();
         HasEnvironment = profile.Environment is not null;
-        EnvironmentText = profile.Environment is { } environment
-            ? $"XXMI：{environment.LauncherPath}\nImporter：{environment.ImporterPath}\n直接管理：{environment.ModsPath}"
-            : "尚未绑定环境。请先在独立 XXMI 中完成当前游戏的配置，或导入已经配置好的完整离线环境。";
+        EnvironmentText = description;
         Presets = profile.Presets;
         SelectedPreset = null;
         Mods = mods;
@@ -139,6 +144,7 @@ public sealed partial class ModPage : PageBase
     private void ClearSnapshot()
     {
         HasEnvironment = false;
+        EnvironmentText = "请刷新或重新绑定以核对当前目录。";
         Mods = [];
         Presets = [];
         SelectedMod = null;
@@ -152,6 +158,19 @@ public sealed partial class ModPage : PageBase
 
     [RelayCommand]
     private Task RefreshAsync() => RunAsync(ReloadAsync, "已从磁盘刷新目录状态；子目录及 INI 内部开关保持原样。");
+
+    [RelayCommand]
+    private async Task BindImporterAsync()
+    {
+        var target = Installation;
+        string? path = await FileDialogHelper.PickFolderAsync(XamlRoot);
+        if (path is null || target != _installation) return;
+        await RunAsync(async token =>
+        {
+            await Service.BindImporterAsync(target, path, token);
+            await ReloadAsync(token);
+        }, "已绑定本地 Importer。仅管理 Mods，不执行目录中的程序。");
+    }
 
     [RelayCommand]
     private async Task BindEnvironmentAsync()
