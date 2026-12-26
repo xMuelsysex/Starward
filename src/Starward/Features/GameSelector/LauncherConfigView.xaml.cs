@@ -564,45 +564,73 @@ public sealed partial class LauncherConfigView : UserControl
 
     private async void ListView_LauncherConfig_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        await LoadSelectedGamesAsync();
+    }
+
+    private async void RetryGameList_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadSelectedGamesAsync();
+    }
+
+    private async Task LoadSelectedGamesAsync()
+    {
         _getGameInfoTokenSource?.Cancel();
-        _getGameInfoTokenSource = new();
-        CancellationToken token = _getGameInfoTokenSource.Token;
+        _showIntroTokenSource?.Cancel();
+        GameListNotice.IsOpen = false;
+        GameInfos = null;
+        SelectedGameInfo = null;
+        _lastGameDisplayGrid = null;
+        Grid_Background.Opacity = 0;
+        Grid_InstalledGames.Visibility = Visibility.Visible;
+        if (ListView_LauncherConfig.SelectedItem is not LauncherConfigModel model)
+        {
+            return;
+        }
+
+        using var source = new CancellationTokenSource();
+        _getGameInfoTokenSource = source;
+        CancellationToken token = source.Token;
         try
         {
-            if (e.AddedItems.FirstOrDefault() is LauncherConfigModel model)
+            var list = LauncherConfigModel.IsHypergryph(model.Id)
+                ? HypergryphGameCatalog.GetGameInfos()
+                : await _hoYoPlayService.GetGameInfosAsync(model.ToLauncherConfig(), token);
+            token.ThrowIfCancellationRequested();
+            if (list.Count == 0)
             {
-                var list = LauncherConfigModel.IsHypergryph(model.Id)
-                    ? HypergryphGameCatalog.GetGameInfos()
-                    : await _hoYoPlayService.GetGameInfosAsync(model.ToLauncherConfig(), token);
-                var pinnedEntries = GameEntryService.GetPinnedEntries().Select(x => x.GameId).ToHashSet();
-                GameInfos = new(list.Select(x => new GameInfoModel(x) { IsPinned = pinnedEntries.Contains(x.Id) }));
-                _selectedLauncherConfig = model;
-                if (GameInfos.Count > 0)
-                {
-                    SelectedGameInfo = GameInfos.First().GameInfo;
-                    ShowGameIntroduction();
-                    await Task.Delay(100, token);
-                    _lastGameDisplayGrid = (GridView_GameInfos.ContainerFromIndex(0) as GridViewItem)?.ContentTemplateRoot as Grid;
-                    (_lastGameDisplayGrid?.Resources["ProgressStoryboard"] as Storyboard)?.Begin();
-                    (_lastGameDisplayGrid?.FindName("Rectangle_BorderAnimation") as Rectangle)?.Opacity = 1;
-                    Grid_InstalledGames.Visibility = Visibility.Collapsed;
-                }
-                if (GameInfos.Count > 8)
-                {
-                    Button_ScrollLeft.Visibility = Visibility.Visible;
-                    Button_ScrollRight.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    Button_ScrollLeft.Visibility = Visibility.Collapsed;
-                    Button_ScrollRight.Visibility = Visibility.Collapsed;
-                }
+                GameListNotice.Severity = InfoBarSeverity.Informational;
+                GameListNotice.Message = Lang.LauncherConfigSettingDialog_NoGamesFoundForThisLauncher;
+                GameListNotice.IsOpen = true;
+                return;
             }
+
+            var pinnedEntries = GameEntryService.GetPinnedEntries().Select(x => x.GameId).ToHashSet();
+            _selectedLauncherConfig = model;
+            GameInfos = new(list.Select(x => new GameInfoModel(x) { IsPinned = pinnedEntries.Contains(x.Id) }));
+            SelectedGameInfo = GameInfos[0].GameInfo;
+            Grid_InstalledGames.Visibility = Visibility.Collapsed;
+            Button_ScrollLeft.Visibility = Button_ScrollRight.Visibility = GameInfos.Count > 8 ? Visibility.Visible : Visibility.Collapsed;
+            ShowGameIntroduction();
+            await Task.Delay(100, token);
+            token.ThrowIfCancellationRequested();
+            _lastGameDisplayGrid = (GridView_GameInfos.ContainerFromIndex(0) as GridViewItem)?.ContentTemplateRoot as Grid;
+            (_lastGameDisplayGrid?.Resources["ProgressStoryboard"] as Storyboard)?.Begin();
+            (_lastGameDisplayGrid?.FindName("Rectangle_BorderAnimation") as Rectangle)?.Opacity = 1;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Launcher config changed.");
+            _logger.LogError(ex, "Load game list for {LauncherId}", model.Id);
+            if (!token.IsCancellationRequested && GameInfos is null)
+            {
+                GameListNotice.Severity = InfoBarSeverity.Error;
+                GameListNotice.Message = ex is System.Net.Http.HttpRequestException ? Lang.Common_NetworkError : Lang.Common_Failed;
+                GameListNotice.IsOpen = true;
+            }
+        }
+        finally
+        {
+            if (_getGameInfoTokenSource == source) _getGameInfoTokenSource = null;
         }
     }
 
@@ -647,10 +675,7 @@ public sealed partial class LauncherConfigView : UserControl
     [RelayCommand]
     private void CloseGameInfoGrid()
     {
-        GameInfos = null;
         ListView_LauncherConfig.SelectedItem = null;
-        Grid_Background.Opacity = 0;
-        Grid_InstalledGames.Visibility = Visibility.Visible;
     }
 
 

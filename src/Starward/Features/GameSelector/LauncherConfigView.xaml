@@ -510,6 +510,17 @@
         </Grid>
 
 
+        <InfoBar x:Name="GameListNotice"
+                 Grid.Row="2"
+                 Margin="52,0,52,12"
+                 IsClosable="False">
+            <InfoBar.ActionButton>
+                <Button AutomationProperties.AutomationId="GameSelector.Retry"
+                        Click="RetryGameList_Click"
+                        Content="{x:Bind lang:Lang.DownloadGamePage_Retry}" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
         <!--  启动器列表  -->
         <Grid Grid.Row="3">
 
