@@ -15,10 +15,12 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ComboBox x:Name="InstallDirectories" Header="目标安装目录" PlaceholderText="请选择安装目录"
                       HorizontalAlignment="Stretch" SelectionChanged="InstallDirectories_SelectionChanged" />
-            <Button x:Name="CancelMarketOperation" Grid.Column="1" Content="取消市场操作" Visibility="Collapsed"
+            <Button x:Name="RefreshTargets" Grid.Column="1" Content="刷新目录和附件" VerticalAlignment="Bottom" Click="RefreshTargets_Click" />
+            <Button x:Name="CancelMarketOperation" Grid.Column="2" Content="取消操作" Visibility="Collapsed"
                     VerticalAlignment="Bottom" Click="Cancel_Click" />
         </Grid>
         <InfoBar x:Name="Status" Grid.Row="1" IsClosable="True" />
@@ -37,12 +39,14 @@
                             <ColumnDefinition />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <ComboBox x:Name="Sources" SelectionChanged="Sources_SelectionChanged" />
                         <AutoSuggestBox Grid.Column="1" x:Name="SearchBox" PlaceholderText="搜索 Mod 名称" QueryIcon="Find"
                                         QuerySubmitted="SearchBox_QuerySubmitted" />
                         <Button Grid.Column="2" x:Name="PreviousPage" Content="上一页" IsEnabled="False" Click="PreviousPage_Click" />
                         <Button Grid.Column="3" x:Name="NextPage" Content="下一页" IsEnabled="False" Click="NextPage_Click" />
+                        <Button Grid.Column="4" Content="刷新本页" Click="RefreshPage_Click" />
                     </Grid>
                     <Grid Grid.Row="1" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -69,6 +73,7 @@
                             </ScrollViewer>
                             <TextBlock Grid.Row="2" x:Name="DownloadNote" TextWrapping="Wrap" />
                             <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="RefreshDetail" Content="刷新详情" IsEnabled="False" Click="RefreshDetail_Click" />
                                 <Button x:Name="OpenSite" IsEnabled="False" Content="打开原站" Click="OpenSite_Click" />
                                 <Button x:Name="Download" IsEnabled="False" Content="下载附件" Click="Download_Click" />
                             </StackPanel>

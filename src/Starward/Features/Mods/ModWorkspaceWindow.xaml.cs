@@ -65,18 +65,39 @@ public sealed partial class ModWorkspaceWindow : WindowBase
         }
         try
         {
-            var paths = GetInstallPaths();
-            InstallDirectories.ItemsSource = paths;
-            InstallDirectories.SelectedItem = paths.FirstOrDefault(path => string.Equals(path, _activePath, StringComparison.OrdinalIgnoreCase));
-            if (paths.Length == 1) InstallDirectories.SelectedIndex = 0;
-            if (paths.Length == 0) InstallDirectories.PlaceholderText = "请先在游戏页安装或定位游戏";
-            if (sources.Length > 0) RefreshDownloads();
+            RefreshTargetsAndDownloads(_activePath);
         }
         catch (Exception ex) { ShowError(ex); }
         _ready = true;
         SetAvailability();
         if (sources.Length > 0) await LoadPageAsync(1, "");
         else await ShowLocalAsync();
+    }
+
+    private void RefreshTargetsAndDownloads(string? preferredPath)
+    {
+        var paths = GetInstallPaths();
+        InstallDirectories.ItemsSource = paths;
+        InstallDirectories.PlaceholderText = paths.Length == 0 ? "请先在游戏页安装或定位游戏" : "请选择安装目录";
+        InstallDirectories.SelectedItem = paths.Length == 1 ? paths[0]
+            : paths.FirstOrDefault(path => string.Equals(path, preferredPath, StringComparison.OrdinalIgnoreCase));
+        if (Sources.Items.Count > 0) RefreshDownloads((Downloads.SelectedItem as ModMarketDownload)?.Path);
+    }
+
+    private async void RefreshTargets_Click(object sender, RoutedEventArgs args)
+    {
+        if (_localPage?.IsBusy == true)
+        {
+            ShowStatus("请等待本地 Mod 操作完成后再刷新。", InfoBarSeverity.Warning);
+            return;
+        }
+        await RunAsync(_ =>
+        {
+            RefreshTargetsAndDownloads(InstallPath);
+            ShowStatus($"安装目录：{InstallDirectories.Items.Count} 个，已下载附件：{Downloads.Items.Count} 个。");
+            return Task.CompletedTask;
+        });
+        await ShowLocalAsync();
     }
 
     private string[] GetInstallPaths() => GameLauncherService.GetAllGameInstallPaths(_game)
@@ -90,6 +111,7 @@ public sealed partial class ModWorkspaceWindow : WindowBase
     private async void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
         await LoadPageAsync(1, args.QueryText.Trim());
 
+    private async void RefreshPage_Click(object sender, RoutedEventArgs args) => await LoadPageAsync(_page, _query);
     private async void PreviousPage_Click(object sender, RoutedEventArgs args) => await LoadPageAsync(_page - 1, _query);
     private async void NextPage_Click(object sender, RoutedEventArgs args) => await LoadPageAsync(_page + 1, _query);
 
@@ -112,7 +134,13 @@ public sealed partial class ModWorkspaceWindow : WindowBase
 
     private async void Results_SelectionChanged(object sender, SelectionChangedEventArgs args)
     {
-        if (!_ready || _operation is not null) return;
+        if (_ready && _operation is null) await LoadDetailAsync();
+    }
+
+    private async void RefreshDetail_Click(object sender, RoutedEventArgs args) => await LoadDetailAsync();
+
+    private async Task LoadDetailAsync()
+    {
         ResetDetail();
         if (Results.SelectedItem is not ModMarketItem item)
         {
@@ -120,6 +148,7 @@ public sealed partial class ModWorkspaceWindow : WindowBase
             return;
         }
         DetailTitle.Text = item.Name;
+        if (item.Repository is { } repo) Description.Text = $"{repo.Repository}\n许可：{repo.License}";
         await RunAsync(async token =>
         {
             var detail = await _market.GetDetailAsync(item, token);
@@ -170,7 +199,7 @@ public sealed partial class ModWorkspaceWindow : WindowBase
         await RunAsync(async token =>
         {
             if (!GetInstallPaths().Contains(path, StringComparer.OrdinalIgnoreCase))
-                throw new InvalidOperationException("目标安装目录已变化。请回到游戏页重新打开工作区；附件仍保留。");
+                throw new InvalidOperationException("目标安装目录已变化。请刷新目录和附件后重新选择；附件仍保留。");
             var installation = await Task.Run(() => _mods.GetInstallation(Game, path), token);
             var dialog = new ContentDialog
             {
@@ -196,7 +225,7 @@ public sealed partial class ModWorkspaceWindow : WindowBase
 
     private async void InstallDirectories_SelectionChanged(object sender, SelectionChangedEventArgs args)
     {
-        if (!_ready) return;
+        if (!_ready || _operation is not null) return;
         SetAvailability();
         await ShowLocalAsync();
     }
@@ -214,7 +243,7 @@ public sealed partial class ModWorkspaceWindow : WindowBase
             _localPage?.Cancel();
             _localPage = null;
             _localPath = null;
-            LocalContent.Content = new TextBlock { Text = "请选择目标安装目录；安装或定位游戏后重新打开此工作区。", TextWrapping = TextWrapping.Wrap };
+            LocalContent.Content = new TextBlock { Text = "请选择目标安装目录。安装或定位游戏后，点击“刷新目录和附件”。", TextWrapping = TextWrapping.Wrap };
             return;
         }
         if (_localPath == path) return;
@@ -252,11 +281,11 @@ public sealed partial class ModWorkspaceWindow : WindowBase
     private void SetAvailability()
     {
         bool idle = _operation is null;
-        WorkspaceTabs.IsEnabled = idle;
+        RefreshTargets.IsEnabled = WorkspaceTabs.IsEnabled = idle;
         InstallDirectories.IsEnabled = idle && InstallDirectories.Items.Count > 0;
         PreviousPage.IsEnabled = idle && _page > 1;
         NextPage.IsEnabled = idle && _hasNext;
-        OpenSite.IsEnabled = idle && Results.SelectedItem is ModMarketItem;
+        RefreshDetail.IsEnabled = OpenSite.IsEnabled = idle && Results.SelectedItem is ModMarketItem;
         Download.IsEnabled = idle && _asset is not null;
         Import.IsEnabled = idle && InstallPath is not null && Downloads.SelectedItem is ModMarketDownload;
         ImportHint.Text = InstallPath is null
