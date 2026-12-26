@@ -20,6 +20,25 @@
     "GameBananaApi": "https://gamebanana.com/apiv11/",
     "GameBananaPageSize": 24,
     "GameBananaGames": { "hk4e": 8552, "hkrpg": 18366, "nap": 19567, "bh3": 10349, "endfield": 21842 },
+    "ExternalSites": [
+      {
+        "Name": "Nexus Mods",
+        "Games": {
+          "hk4e": "https://www.nexusmods.com/games/genshinimpact/mods",
+          "hkrpg": "https://www.nexusmods.com/games/honkaistarrail/mods",
+          "nap": "https://www.nexusmods.com/games/zenlesszonezero/mods",
+          "endfield": "https://www.nexusmods.com/games/arknightendfield/mods"
+        }
+      },
+      {
+        "Name": "3DM Mod 站",
+        "Games": {
+          "hk4e": "https://mod.3dmgame.com/GenshinImpact",
+          "hkrpg": "https://mod.3dmgame.com/HonkaiStarRail",
+          "endfield": "https://mod.3dmgame.com/ArknightsEndfield"
+        }
+      }
+    ],
     "GitHubApi": "https://api.github.com/",
     "GitHubRepositories": [
       { "Game": "hk4e", "Repository": "SinsOfSeven/TexFx", "Name": "TexFx", "License": "CC BY-SA 4.0", "Asset": "TexFx-main.zip" }

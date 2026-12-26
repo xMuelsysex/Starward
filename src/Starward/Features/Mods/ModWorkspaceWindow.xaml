@@ -40,6 +40,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <ComboBox x:Name="Sources" SelectionChanged="Sources_SelectionChanged" />
                         <AutoSuggestBox Grid.Column="1" x:Name="SearchBox" PlaceholderText="搜索 Mod 名称" QueryIcon="Find"
@@ -47,6 +48,12 @@
                         <Button Grid.Column="2" x:Name="PreviousPage" Content="上一页" IsEnabled="False" Click="PreviousPage_Click" />
                         <Button Grid.Column="3" x:Name="NextPage" Content="下一页" IsEnabled="False" Click="NextPage_Click" />
                         <Button Grid.Column="4" Content="刷新本页" Click="RefreshPage_Click" />
+                        <Button Grid.Column="5" x:Name="MoreSources" Content="更多来源" Visibility="Collapsed"
+                                ToolTipService.ToolTip="在浏览器中打开当前游戏的 Mod 专区">
+                            <Button.Flyout>
+                                <MenuFlyout x:Name="SiteMenu" />
+                            </Button.Flyout>
+                        </Button>
                     </Grid>
                     <Grid Grid.Row="1" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>

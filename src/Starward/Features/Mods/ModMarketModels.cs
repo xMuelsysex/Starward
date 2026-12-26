@@ -4,7 +4,12 @@ using System.Collections.Generic;
 namespace Starward.Features.Mods;
 
 public sealed record ModMarketSettings(Uri GameBananaApi, int GameBananaPageSize,
-    Dictionary<string, int> GameBananaGames, Uri GitHubApi, ModMarketRepository[] GitHubRepositories);
+    Dictionary<string, int> GameBananaGames, Uri GitHubApi, ModMarketRepository[] GitHubRepositories)
+{
+    public ModMarketSite[] ExternalSites { get; init; } = [];
+}
+
+public sealed record ModMarketSite(string Name, Dictionary<string, Uri> Games);
 
 public sealed record ModMarketRepository(string Game, string Repository, string Name, string License, string Asset);
 

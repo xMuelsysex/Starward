@@ -57,6 +57,14 @@ public sealed partial class ModWorkspaceWindow : WindowBase
         if (sources.Length > 0)
         {
             Sources.SelectedIndex = 0;
+            foreach (var site in _mods.Settings.Market.ExternalSites)
+            {
+                if (!site.Games.TryGetValue(Game.Game, out var url)) continue;
+                var entry = new MenuFlyoutItem { Text = $"{site.Name}（浏览器）" };
+                entry.Click += async (_, _) => await OpenSiteAsync(url);
+                SiteMenu.Items.Add(entry);
+            }
+            if (SiteMenu.Items.Count > 0) MoreSources.Visibility = Visibility.Visible;
         }
         else
         {
@@ -168,12 +176,15 @@ public sealed partial class ModWorkspaceWindow : WindowBase
 
     private async void OpenSite_Click(object sender, RoutedEventArgs args)
     {
-        if (Results.SelectedItem is not ModMarketItem item) return;
-        await RunAsync(async _ =>
-        {
-            if (!await Launcher.LaunchUriAsync(item.Site)) throw new InvalidOperationException("浏览器未能打开此原站链接。");
-        });
+        if (Results.SelectedItem is ModMarketItem item) await OpenSiteAsync(item.Site);
     }
+
+    private Task OpenSiteAsync(Uri url) => RunAsync(async _ =>
+    {
+        if (!url.IsAbsoluteUri || url.Scheme != Uri.UriSchemeHttps || url.UserInfo.Length != 0)
+            throw new InvalidDataException("Mod 来源需要不含登录信息的 HTTPS 地址。");
+        if (!await Launcher.LaunchUriAsync(url)) throw new InvalidOperationException("浏览器未能打开此原站链接。");
+    });
 
     private async void Download_Click(object sender, RoutedEventArgs args)
     {
