@@ -378,27 +378,9 @@ public sealed partial class GenshinBeyondGachaPage : PageBase
             {
                 return;
             }
-            var textbox = new TextBox();
-            var dialog = new ContentDialog
+            if (await RecordUrlDialog.ShowAsync(XamlRoot) is string url)
             {
-                // 输入 URL
-                Title = Lang.GachaLogPage_InputURL,
-                Content = textbox,
-                // 确认
-                PrimaryButtonText = Lang.Common_Confirm,
-                // 取消
-                SecondaryButtonText = Lang.Common_Cancel,
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = this.XamlRoot,
-            };
-            var result = await dialog.ShowAsync();
-            if (result == ContentDialogResult.Primary)
-            {
-                var url = textbox.Text;
-                if (!string.IsNullOrWhiteSpace(url))
-                {
-                    await UpdateGachaLogInternalAsync(url);
-                }
+                await UpdateGachaLogInternalAsync(url);
             }
         }
         catch (Exception ex)

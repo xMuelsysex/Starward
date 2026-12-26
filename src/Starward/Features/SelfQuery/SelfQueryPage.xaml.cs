@@ -395,32 +395,19 @@ public sealed partial class SelfQueryPage : PageBase
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Application.Current.Resources["SystemFillColorCautionBrush"] as Brush,
             });
-            var textBox = new TextBox { Margin = new Thickness(0, 8, 0, 0) };
-            stackPanel.Children.Add(textBox);
-            var dialog = new ContentDialog
+            if (await RecordUrlDialog.ShowAsync(XamlRoot, stackPanel) is not string url)
             {
-                Title = Lang.GachaLogPage_InputURL,
-                Content = stackPanel,
-                PrimaryButtonText = Lang.Common_Confirm,
-                SecondaryButtonText = Lang.Common_Cancel,
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = this.XamlRoot,
-            };
-            if (await dialog.ShowAsync() is ContentDialogResult.Primary)
+                return false;
+            }
+            QueryUserInfo = await _selfQueryService.InitializeAsync(url, CurrentGameBiz);
+            if (QueryUserInfo != null)
             {
-                if (!string.IsNullOrWhiteSpace(textBox.Text))
+                if (!UidList.Contains(QueryUserInfo.Uid))
                 {
-                    QueryUserInfo = await _selfQueryService.InitializeAsync(textBox.Text, CurrentGameBiz);
-                    if (QueryUserInfo != null)
-                    {
-                        if (!UidList.Contains(QueryUserInfo.Uid))
-                        {
-                            UidList.Add(QueryUserInfo.Uid);
-                        }
-                        SelectUid = QueryUserInfo.Uid;
-                        return true;
-                    }
+                    UidList.Add(QueryUserInfo.Uid);
                 }
+                SelectUid = QueryUserInfo.Uid;
+                return true;
             }
         }
         catch (Exception ex)
