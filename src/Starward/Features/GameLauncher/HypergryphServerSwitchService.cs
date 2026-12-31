@@ -16,6 +16,9 @@ internal sealed class HypergryphServerSwitchService
 {
 
     private readonly ILogger<HypergryphServerSwitchService> _logger;
+    private readonly Lock _gate = new();
+    private readonly CancellationTokenSource _shutdown = new();
+    private readonly HashSet<TaskCompletionSource> _active = [];
 
 
     public HypergryphServerSwitchService(ILogger<HypergryphServerSwitchService> logger)
@@ -144,13 +147,22 @@ internal sealed class HypergryphServerSwitchService
     }
 
 
-    private void CheckPlan(LocalServerSwitchPlan plan)
+    private async Task CheckPlanAsync(LocalServerSwitchPlan plan, CancellationToken cancellation)
     {
         var current = CreatePlan(plan.GameBiz, plan.GameRootPath, plan.PayloadPath, plan.ExpectedExecutablePath);
         if (!current.Files.SequenceEqual(plan.Files))
             throw new InvalidOperationException("Server switch files changed. Confirm the new plan before continuing.");
-        if (IsExpectedGameRunning(current))
+        if (current.ExpectedExecutablePath is null
+            ? await GameLauncherService.HasBlockingGameProcessCoreAsync(null, current.GameRootPath, cancellation)
+            : IsExpectedGameRunning(current))
             throw new InvalidOperationException("Close the game before switching server files.");
+    }
+
+
+    public Task StopAsync()
+    {
+        _shutdown.Cancel();
+        lock (_gate) return Task.WhenAll(_active.Select(item => item.Task));
     }
 
 
@@ -158,6 +170,28 @@ internal sealed class HypergryphServerSwitchService
         Func<bool>? stillSelected = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            _shutdown.Token.ThrowIfCancellationRequested();
+            _active.Add(finished);
+        }
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
+            return await SwitchCoreAsync(plan, linked.Token, stillSelected);
+        }
+        finally
+        {
+            lock (_gate) _active.Remove(finished);
+            finished.TrySetResult();
+        }
+    }
+
+
+    private async Task<LocalServerSwitchResult> SwitchCoreAsync(LocalServerSwitchPlan plan, CancellationToken cancellationToken,
+        Func<bool>? stillSelected)
+    {
         _logger.LogInformation(
             "Start Hypergryph local server switch for {GameBiz}: {FileCount} files, {TotalBytes} bytes, same volume: {SameVolume}",
             plan.GameBiz,
@@ -166,10 +200,10 @@ internal sealed class HypergryphServerSwitchService
             plan.SameVolume);
 
         using var lease = GameDirectory.BeginWrite(plan.GameRootPath);
-        await Task.Run(() => CheckPlan(plan), cancellationToken);
+        await Task.Run(() => CheckPlanAsync(plan, cancellationToken), cancellationToken);
         await using var batch = new GameFileBatch(plan.GameRootPath, _logger);
         bool usedCopyFallback = false;
-        await Task.Run(() =>
+        await Task.Run(async () =>
         {
             foreach (LocalOverlayFile file in plan.Files)
             {
@@ -180,7 +214,7 @@ internal sealed class HypergryphServerSwitchService
                 File.Copy(file.SourcePath, staged);
                 usedCopyFallback |= plan.SameVolume;
             }
-            CheckPlan(plan);
+            await CheckPlanAsync(plan, cancellationToken);
         }, cancellationToken);
         if (stillSelected?.Invoke() == false)
             throw new InvalidOperationException("The selected game or server switch directory changed.");

@@ -3,6 +3,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Starward.Features.Database;
+using Starward.Features.GameLauncher;
 using Starward.Features.GamepadControl;
 using Starward.Features.Passport;
 using Starward.Features.ViewHost;
@@ -175,8 +176,13 @@ public partial class App : Application
 
 
 
+    private bool _exiting;
+
     public async void Exit(bool quickExit = false)
     {
+        if (_exiting) return;
+        _exiting = true;
+        await AppConfig.GetService<HypergryphServerSwitchService>().StopAsync();
         m_MainWindow?.Close();
         m_SystemTrayWindow?.Close();
         if (!AppConfig.IsDesktopTest) GamepadController.RestoreGamepadGuideButtonForGameBar();

@@ -24,6 +24,8 @@ public class GameInstallRunner
 
     private readonly ConcurrentDictionary<GameId, GameLifecycleSlot> _slots = new(GameInstallIdentity.Comparer);
 
+    private volatile bool _stopping;
+
     private static long _generation = Stopwatch.GetTimestamp();
 
 
@@ -33,6 +35,40 @@ public class GameInstallRunner
         _logger = logger;
         _scopeFactory = scopeFactory;
 
+    }
+
+
+    public async Task ShutdownAsync()
+    {
+        _stopping = true;
+        List<Task> pending = [];
+        foreach (var slot in _slots.Values)
+        {
+            lock (slot.Sync)
+            {
+                slot.PrepareCancel?.Cancel();
+                slot.RunningCancel?.Cancel();
+                slot.PendingStartContext = null;
+                slot.PendingStartToken = 0;
+                if (slot.PrepareTask is { } preparing) pending.Add(preparing);
+                if (slot.RunningTask is { } running) pending.Add(running);
+            }
+        }
+        await Task.WhenAll(pending.Select(AwaitTaskExitAsync)).ConfigureAwait(false);
+        foreach (var slot in _slots.Values)
+        {
+            lock (slot.Sync)
+            {
+                slot.ActiveContext?.DisposeServiceScope();
+                slot.ActiveContext = null;
+            }
+        }
+    }
+
+
+    private void ThrowIfStopping()
+    {
+        if (_stopping) throw new InvalidOperationException("The installer is shutting down.");
     }
 
 
@@ -95,6 +131,7 @@ public class GameInstallRunner
             lock (slot.Sync)
             {
                 slot.ReleaseCompletedExecution();
+                ThrowIfStopping();
                 if (slot.IsUninstalling)
                 {
                     throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
@@ -182,6 +219,7 @@ public class GameInstallRunner
 
             lock (slot.Sync)
             {
+                ThrowIfStopping();
                 if (slot.IsUninstalling)
                 {
                     throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
@@ -241,6 +279,7 @@ public class GameInstallRunner
         lock (slot.Sync)
         {
             slot.ReleaseCompletedExecution();
+            ThrowIfStopping();
             if (slot.IsUninstalling)
             {
                 throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
@@ -350,7 +389,7 @@ public class GameInstallRunner
         GameInstallProgress progress = StopTask(request, out Task? running);
         if (running is not null)
         {
-            await AwaitTaskExitAsync(running).ConfigureAwait(false);
+            await running.ConfigureAwait(false);
         }
         return progress;
     }
@@ -466,6 +505,7 @@ public class GameInstallRunner
 
             lock (slot.Sync)
             {
+                ThrowIfStopping();
                 if (slot.IsUninstalling)
                 {
                     throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
@@ -554,7 +594,7 @@ public class GameInstallRunner
             slot.PendingStartContext = null;
             slot.PendingStartToken = 0;
 
-            if (slot.IsUninstalling
+            if (_stopping || slot.IsUninstalling
                 || !ReferenceEquals(slot.ActiveContext, context)
                 || context.State != RunnerState.Running
                 || slot.RunningTask is not null)
@@ -608,6 +648,26 @@ public class GameInstallRunner
                     _logger.LogInformation("GameInstallTask finished.");
                 }
             }
+        }
+        catch (GameFileRollbackException ex)
+        {
+            bool handoff;
+            lock (slot.Sync)
+            {
+                handoff = context.State == RunnerState.Stop || !ReferenceEquals(slot.ActiveContext, context);
+                slot.PendingStartContext = null;
+                slot.PendingStartToken = 0;
+                context.State = RunnerState.Error;
+                context.ErrorMessage = ex.Message;
+                if (handoff)
+                {
+                    slot.LastTerminalProgress = null;
+                    slot.ActiveContext = context;
+                }
+            }
+            _logger.LogError(ex, "Game file rollback failed.");
+            // 暂停期间不能自动重试，停止、替换和卸载的等待方也必须收到恢复错误。
+            if (handoff) throw;
         }
         catch (OperationCanceledException) when (runCancel.Token.IsCancellationRequested)
         {
@@ -847,11 +907,13 @@ public class GameInstallRunner
                 slot.ReleaseCompletedExecution();
                 if (slot.ActiveContext is GameInstallContext context)
                 {
+                    // 清理期间仍可能回退失败，客户端一旦收到 Stop 就不再接受同代错误。
+                    if (context.State is RunnerState.Stop or RunnerState.Finish
+                        && ReferenceEquals(slot.RunningContext, context) && slot.RunningTask is not null) continue;
                     context.RefreshSpeed();
                     GameInstallProgress snapshot = GameInstallProgress.FromContext(context);
                     dto = snapshot.ToDTO();
-                    if (context.State is RunnerState.Stop or RunnerState.Finish
-                        && !(ReferenceEquals(slot.RunningContext, context) && slot.RunningTask is not null))
+                    if (context.State is RunnerState.Stop or RunnerState.Finish)
                     {
                         if (snapshot.Generation > 0
                             && (slot.LastTerminalProgress is null || snapshot.Generation >= slot.LastTerminalProgress.Generation))
@@ -867,7 +929,7 @@ public class GameInstallRunner
                         context.DisposeServiceScope();
                     }
                 }
-                else if (!slot.IsUninstalling && slot.LastTerminalProgress is GameInstallProgress terminal)
+                else if (!slot.IsUninstalling && slot.RunningTask is null && slot.LastTerminalProgress is GameInstallProgress terminal)
                 {
                     dto = terminal.ToDTO();
                 }
@@ -920,6 +982,7 @@ public class GameInstallRunner
 
             lock (slot.Sync)
             {
+                ThrowIfStopping();
                 if (slot.IsUninstalling)
                 {
                     throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
@@ -971,7 +1034,7 @@ public class GameInstallRunner
             }
             if (runningTask is not null)
             {
-                await AwaitTaskExitAsync(runningTask).ConfigureAwait(false);
+                await runningTask.ConfigureAwait(false);
                 runningTask = null;
             }
             lock (slot.Sync)

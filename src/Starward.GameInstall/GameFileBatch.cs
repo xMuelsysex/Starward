@@ -2,14 +2,18 @@ using Microsoft.Extensions.Logging;
 
 namespace Starward.GameInstall;
 
+internal sealed class GameFileRollbackException(string directory, List<Exception> failures)
+    : IOException($"Game files could not be fully restored. Recovery files retained at {directory}.", new AggregateException(failures))
+{
+}
+
 /// <summary>在游戏目录所在卷暂存文件。提交前保留原件，失败时按替换顺序回退。</summary>
 public sealed class GameFileBatch : IDisposable, IAsyncDisposable
 {
     private readonly ILogger _logger;
     private readonly string _root;
     private readonly string _work;
-    private readonly List<(string Target, string? Original, string? Staged)> _changes = [];
-    private readonly List<string> _createdDirectories = [];
+    private readonly List<(string Target, string? Original, string? Staged, bool Directory)> _changes = [];
     private bool _published;
     private bool _committed;
     private bool _disposed;
@@ -95,7 +99,7 @@ public sealed class GameFileBatch : IDisposable, IAsyncDisposable
                 if (!Directory.Exists(target))
                 {
                     Directory.CreateDirectory(target);
-                    _createdDirectories.Add(target);
+                    _changes.Add((target, null, null, true));
                 }
                 PublishDirectory(item.FullName, target, cancellation);
             }
@@ -111,14 +115,16 @@ public sealed class GameFileBatch : IDisposable, IAsyncDisposable
         string? original = null;
         if (File.Exists(target))
         {
-            original = Path.Join(_work, "old", _changes.Count.ToString());
+            // 即使进程异常退出，保留下来的原件也能按相对路径辨认。
+            original = Path.Join(_work, "old", Path.GetRelativePath(_root, target));
+            Directory.CreateDirectory(Path.GetDirectoryName(original)!);
             File.Move(target, original);
         }
-        _changes.Add((target, original, null));
+        _changes.Add((target, original, null, false));
         if (staged is not null)
         {
             File.Move(staged, target);
-            _changes[^1] = (target, original, staged);
+            _changes[^1] = (target, original, staged, false);
         }
     }
 
@@ -139,9 +145,14 @@ public sealed class GameFileBatch : IDisposable, IAsyncDisposable
         {
             for (int index = _changes.Count - 1; index >= 0; index--)
             {
-                var (target, original, staged) = _changes[index];
+                var (target, original, staged, directory) = _changes[index];
                 try
                 {
+                    if (directory)
+                    {
+                        if (Directory.Exists(target)) Directory.Delete(target, recursive: false);
+                        continue;
+                    }
                     if (staged is not null && File.Exists(target)) File.Move(target, staged);
                     if (original is not null) File.Move(original, target);
                 }
@@ -151,18 +162,8 @@ public sealed class GameFileBatch : IDisposable, IAsyncDisposable
                     _logger.LogError(ex, "Cannot restore {Target} from {Original}. Retaining {Work}", target, original, _work);
                 }
             }
-            for (int index = _createdDirectories.Count - 1; index >= 0; index--)
-            {
-                string folder = _createdDirectories[index];
-                try { Directory.Delete(folder, recursive: false); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    _logger.LogWarning(ex, "Cannot remove newly created folder {Path}", folder);
-                }
-            }
         }
-        if (failures is not null)
-            throw new IOException($"Game files could not be fully restored. Recovery files retained at {_work}.", new AggregateException(failures));
+        if (failures is not null) throw new GameFileRollbackException(_work, failures);
         try { Directory.Delete(_work, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

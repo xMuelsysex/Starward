@@ -49,8 +49,6 @@ public static class RpcRunner
             return;
         }
         using var parentProcess = parent;
-        parentProcess.Exited += (_, _) => Environment.Exit(0);
-        parentProcess.EnableRaisingEvents = true;
         string authorization = args[3];
 
         var builder = WebApplication.CreateBuilder(args);
@@ -125,6 +123,11 @@ public static class RpcRunner
 
         app.MapGrpcService<GameInstallController>();
 
+        var installer = app.Services.GetRequiredService<GameInstallRunner>();
+        using var stopping = app.Lifetime.ApplicationStopping.Register(() => installer.ShutdownAsync().GetAwaiter().GetResult());
+        parentProcess.Exited += (_, _) => app.Lifetime.StopApplication();
+        parentProcess.EnableRaisingEvents = true;
+        if (parentProcess.HasExited) return;
         app.Run();
     }
 

@@ -894,7 +894,10 @@ internal partial class GameLauncherService
         try
         {
             string? targetFolder = installPath ?? GetGameInstallPath(gameId);
-            using var directoryLease = targetFolder is null ? null : GameDirectory.BeginLaunch(targetFolder);
+            bool customLaunch = installPath is null && AppConfig.GetEnableThirdPartyTool(gameId);
+            string? toolPath = customLaunch ? GetThirdPartyToolPath(gameId) : null;
+            string? leasePath = targetFolder ?? Path.GetDirectoryName(toolPath);
+            using var directoryLease = string.IsNullOrWhiteSpace(leasePath) ? null : GameDirectory.BeginLaunch(leasePath);
             if (await GetGameProcessAsync(gameId, cancellation, targetFolder) is Process existingProcess)
             {
                 throw new Exception($"Game is running: {existingProcess.ProcessName}.exe ({existingProcess.Id}).");
@@ -913,9 +916,9 @@ internal partial class GameLauncherService
                 exe = ResolveExplicitExecutable(installPath, await GetGameExeNameAsync(gameId, cancellation));
             }
             bool thirdPartyTool = false;
-            if (string.IsNullOrWhiteSpace(exe) && AppConfig.GetEnableThirdPartyTool(gameId))
+            if (customLaunch)
             {
-                exe = GetThirdPartyToolPath(gameId);
+                exe = toolPath;
                 if (File.Exists(exe))
                 {
                     thirdPartyTool = true;
