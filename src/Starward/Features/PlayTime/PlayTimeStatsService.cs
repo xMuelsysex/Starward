@@ -164,21 +164,17 @@ internal sealed class PlayTimeStatsService
 
         using var dapper = DatabaseService.CreateConnection();
 
+        // 游玩进程会在同一事务内汇总并删除明细，两张表必须从同一快照读取。
+        using var transaction = dapper.BeginTransaction();
         var stats = dapper.Query<PlayTimeStats>(
             "SELECT * FROM PlayTimeStats WHERE GameBiz = @biz AND EndTime >= @ts_start AND StartTime < @ts_end AND StartTime >= 0 AND EndTime >= StartTime;",
-            new { biz, ts_start, ts_end });
-        foreach (var stat in stats)
-        {
-            stat.StartTime = Math.Max(stat.StartTime, ts_start);
-            stat.EndTime = Math.Min(stat.EndTime, ts_end);
-            result.Add(stat);
-        }
-
+            new { biz, ts_start, ts_end }, transaction);
         var items = dapper.Query<PlayTimeItemStruct>(
             "SELECT * FROM PlayTimeItem WHERE GameBiz = @biz AND TimeStamp >= @ts_start AND TimeStamp < @ts_end ORDER BY TimeStamp;",
-            new { biz = biz.ToString(), ts_start, ts_end }).ToList();
-        stats = GetPlayTimeStats(items);
-        foreach (var stat in stats)
+            new { biz = biz.ToString(), ts_start, ts_end }, transaction).ToList();
+        transaction.Commit();
+
+        foreach (var stat in stats.Concat(GetPlayTimeStats(items)))
         {
             stat.StartTime = Math.Max(stat.StartTime, ts_start);
             stat.EndTime = Math.Min(stat.EndTime, ts_end);

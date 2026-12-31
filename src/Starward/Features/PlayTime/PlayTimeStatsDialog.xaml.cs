@@ -24,6 +24,8 @@ public sealed partial class PlayTimeStatsDialog : ContentDialog
     private readonly PlayTimeStatsService _playTimeStatsService = AppConfig.GetService<PlayTimeStatsService>();
 
     private Dictionary<DateOnly, long> _playTimePerDay = [];
+    private DateTime _statsToday;
+
 
 
 
@@ -177,11 +179,14 @@ public sealed partial class PlayTimeStatsDialog : ContentDialog
     /// </summary>
     private void LoadPlayTimeStats()
     {
-        var biz = CurrentGameBiz;
+        GameBiz biz = CurrentGameBiz.IsHoYoPlayBilibili() ? $"{CurrentGameBiz.Game}_cn" : CurrentGameBiz;
         try
         {
-            var sessions = _playTimeStatsService.GetPlayTimeInRange(biz, default, DateTimeOffset.Now);
-            long now = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            var snapshot = DateTimeOffset.Now;
+            int dayStartHour = ComboBox_DayStartsAt.SelectedIndex - 23;
+            var sessions = _playTimeStatsService.GetPlayTimeInRange(biz, default, snapshot);
+            long now = snapshot.ToUnixTimeMilliseconds();
+            _statsToday = snapshot.LocalDateTime.AddHours(-dayStartHour).Date;
 
             // 总时长
             long totalMs = 0;
@@ -209,27 +214,22 @@ public sealed partial class PlayTimeStatsDialog : ContentDialog
                     lastSpan = span;
                 }
 
-                int dayStartHour = AppConfig.PlayTimeDayStartHour;
-                if (dayStartHour > 23 || dayStartHour < -23)
+                // 按本地日界点切分半开区间，保留跨日会话的实际毫秒数。
+                var day = DateTimeOffset.FromUnixTimeMilliseconds(session.StartTime).LocalDateTime.AddHours(-dayStartHour).Date;
+                long cursor = session.StartTime;
+                while (cursor < session.EndTime)
                 {
-                    dayStartHour = 0;
-                }
-                dayStartHour = -dayStartHour;
-                DateTime startTime = DateTimeOffset.FromUnixTimeMilliseconds(session.StartTime)
-                                                   .ToLocalTime().DateTime
-                                                   .AddHours(dayStartHour);
-                DateTime endTime = DateTimeOffset.FromUnixTimeMilliseconds(session.EndTime)
-                                                 .ToLocalTime().DateTime
-                                                 .AddHours(dayStartHour);
-
-                // 计算每日时长，把数据添加到 timePerDay 字典中
-                for (DateTime day = startTime.Date; day <= endTime.Date; day = day.AddDays(1))
-                {
-                    DateTimeOffset dayStart = day == startTime.Date ? startTime : day;
-                    DateTimeOffset dayEnd = day == endTime.Date ? endTime : day.AddDays(1).AddTicks(-1);
-                    var duration = (long)(dayEnd - dayStart).TotalMilliseconds;
+                    var nextDay = day.AddDays(1);
+                    long boundary = new DateTimeOffset(nextDay.AddHours(dayStartHour)).ToUnixTimeMilliseconds();
+                    long end = Math.Min(session.EndTime, boundary);
+                    long duration = end - cursor;
                     var dateOnly = DateOnly.FromDateTime(day);
-                    timePerDay[dateOnly] = timePerDay.GetValueOrDefault(dateOnly) + duration;
+                    if (duration > 0)
+                    {
+                        timePerDay[dateOnly] = timePerDay.GetValueOrDefault(dateOnly) + duration;
+                        cursor = end;
+                    }
+                    day = nextDay;
                 }
             }
 
@@ -371,7 +371,7 @@ public sealed partial class PlayTimeStatsDialog : ContentDialog
     private void BuildBarChart()
     {
         int range = Segmented_BarRange.SelectedIndex;
-        var today = DateTime.Today;
+        var today = _statsToday;
         if (range == 1)
         {
             // 最近 12 个自然周（周一 ～ 周日为一周）：以今天所在的周为最后一周，往前共 12 组
@@ -462,7 +462,7 @@ public sealed partial class PlayTimeStatsDialog : ContentDialog
     private void BuildHeatmap()
     {
         // 最近一年，52个自然周
-        var today = DateTime.Today;
+        var today = _statsToday;
         // 先回溯到本周周一（周一 = 0），再往前 51 周，保证首日一定是周一。
         // 注意不能用 ((int)DayOfWeek - 1) % 6：C# 取余保留被除数符号，周日会得到 -1 而反向偏移一天。
         int sinceMonday = ((int)today.DayOfWeek + 6) % 7;
