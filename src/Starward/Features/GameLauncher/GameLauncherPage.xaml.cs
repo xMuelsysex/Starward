@@ -979,7 +979,7 @@ public sealed partial class GameLauncherPage : PageBase
             }
             else
             {
-                InAppToast.MainWindow?.Error(Lang.RPCServiceExitedUnexpectedly);
+                InAppToast.MainWindow?.Error(Lang.GachaLogPage_OperationCanceled);
             }
         }
         catch (Exception ex)
@@ -1050,7 +1050,7 @@ public sealed partial class GameLauncherPage : PageBase
                 }
                 else
                 {
-                    InAppToast.MainWindow?.Error(Lang.RPCServiceExitedUnexpectedly);
+                    InAppToast.MainWindow?.Error(Lang.GachaLogPage_OperationCanceled);
                 }
             }
             else

@@ -1,5 +1,6 @@
 ﻿using Grpc.Core;
 using Microsoft.Extensions.Logging;
+using Starward.Core.HoYoPlay;
 using Starward.Features.RPC;
 using Starward.GameInstall;
 using System;
@@ -42,14 +43,22 @@ internal class PreMergeService : IDisposable
 
     public async Task<GameInstallProgress?> StartTaskAsync(GameInstallRequestDTO request, CancellationToken cancellation)
     {
+        if (request.Operation != (int)GameInstallOperation.PreMerge)
+        {
+            throw new InvalidOperationException("Expected a pre-merge request.");
+        }
+        GameInstallIdentity.ValidateTask(new GameId(request.GameId.GameId, request.GameId.GameBiz), GameInstallOperation.PreMerge);
         if (!await RpcService.EnsureRpcServerRunningAsync())
         {
             return null;
         }
         _currentRequest = request;
         await SetRateLimiterAsync(cancellation);
-        GameInstallProgressDTO created = await _client.CreateContextAsync(request, cancellationToken: cancellation);
+        cancellation.ThrowIfCancellationRequested();
+        // 已提交创建请求后先取得代次，关闭窗口时才能准确停止该任务。
+        GameInstallProgressDTO created = await _client.CreateContextAsync(request);
         request.Generation = created.Generation;
+        cancellation.ThrowIfCancellationRequested();
         GameInstallProgressDTO dto = await _client.StartOrContinueTaskAsync(request, deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: cancellation);
         GameInstallProgress task = AddOrUpdateTask(dto);
         StartProgress();
@@ -98,7 +107,7 @@ internal class PreMergeService : IDisposable
     public async Task StopTaskAsync(string gameId, CancellationToken cancellation)
     {
         GameInstallRequestDTO? request = _currentRequest;
-        if (request is null || !string.Equals(request.GameId.GameId, gameId, StringComparison.Ordinal))
+        if (request is null || request.Generation == 0 || !string.Equals(request.GameId.GameId, gameId, StringComparison.Ordinal))
         {
             return;
         }
@@ -109,7 +118,7 @@ internal class PreMergeService : IDisposable
 
     private async Task SetRateLimiterAsync(CancellationToken cancellation)
     {
-        int limit = Math.Clamp(AppConfig.SpeedLimitKBPerSecond * 1024, 0, int.MaxValue);
+        int limit = (int)Math.Clamp(AppConfig.SpeedLimitKBPerSecond * 1024L, 0, int.MaxValue);
         await _client.SetRateLimiterAsync(new RateLimiterMessage { Enable = limit > 0, BytesPerSecond = limit }, cancellationToken: cancellation);
     }
 
@@ -137,8 +146,9 @@ internal class PreMergeService : IDisposable
             {
                 foreach (GameInstallProgressDTO item in list.List)
                 {
-                    if (item.Operation is not (int)GameInstallOperation.PreMerge
+                    if (item.GameId is null || item.Operation is not (int)GameInstallOperation.PreMerge
                         || _currentRequest is not { } request
+                        || item.GameId.GameBiz != request.GameId.GameBiz
                         || item.GameId.GameId != request.GameId.GameId
                         || item.Generation != request.Generation)
                     {
@@ -182,6 +192,12 @@ internal class PreMergeService : IDisposable
     private GameInstallProgress AddOrUpdateTask(GameInstallProgressDTO dto)
     {
         GameInstallProgress task = GameInstallProgress.FromDTO(dto);
+        if (task.Operation != GameInstallOperation.PreMerge || _currentRequest is not { } request
+            || request.GameId.GameBiz != dto.GameId.GameBiz || request.GameId.GameId != dto.GameId.GameId
+            || request.Generation != task.Generation)
+        {
+            throw new InvalidOperationException("Unexpected pre-merge progress.");
+        }
         _tasks[dto.GameId.GameId] = task;
         ProgressChanged?.Invoke(this, task);
         return task;

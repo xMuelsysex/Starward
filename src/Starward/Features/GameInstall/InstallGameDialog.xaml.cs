@@ -408,7 +408,7 @@ public sealed partial class InstallGameDialog : ContentDialogBase
             GameInstallProgress? task = await _gameInstallService.StartInstallAsync(CurrentGameId, installPath, SelectedCategoryScenario, audio, UnloadCancellationToken);
             if (task is null)
             {
-                ErrorMessage = Lang.RPCServiceExitedUnexpectedly;
+                ErrorMessage = Lang.GachaLogPage_OperationCanceled;
                 return;
             }
             if (task.State is RunnerState.Stop or RunnerState.Error)

@@ -597,7 +597,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
             }
             else
             {
-                UninstallError = Lang.RPCServiceExitedUnexpectedly;
+                UninstallError = Lang.GachaLogPage_OperationCanceled;
             }
         }
         catch (Exception ex)
@@ -1157,7 +1157,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         const double GB = 1 << 30;
         try
         {
-            if (CurrentGameId.GameBiz.Game is not GameBiz.hk4e)
+            if (!GenshinHotUpdateService.IsSupported(CurrentGameId.GameBiz))
             {
                 return;
             }

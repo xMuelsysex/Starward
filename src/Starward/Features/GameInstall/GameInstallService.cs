@@ -3,12 +3,13 @@ using Grpc.Core;
 using Microsoft.Extensions.Logging;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
-using Starward.Core.Hypergryph;
 using Starward.Features.GameLauncher;
 using Starward.Features.GameSelector;
 using Starward.Core.Passport;
 using Starward.Features.RPC;
+using Starward.Features.Screenshot;
 using Starward.GameInstall;
+using Starward.GameInstall.HotUpdate;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -39,8 +40,8 @@ internal class GameInstallService
 
 
 
-    private readonly ConcurrentDictionary<GameId, GameInstallProgress> _tasks = new();
-    private readonly Dictionary<GameId, GameInstallProgress> _completedTasks = new();
+    private readonly ConcurrentDictionary<GameId, GameInstallProgress> _tasks = new(GameInstallIdentity.Comparer);
+    private readonly Dictionary<GameId, GameInstallProgress> _completedTasks = new(GameInstallIdentity.Comparer);
     private readonly object _progressLock = new();
 
 
@@ -68,6 +69,12 @@ internal class GameInstallService
                     {
                         if (item.Operation is (int)GameInstallOperation.PreMerge)
                         {
+                            continue;
+                        }
+                        if (item.GameId is null || item.Operation == (int)GameInstallOperation.Uninstall
+                            || !GameInstallIdentity.IsSupported(new GameId(item.GameId.GameId, item.GameId.GameBiz), (GameInstallOperation)item.Operation))
+                        {
+                            _logger.LogWarning("Ignoring unsupported install progress.");
                             continue;
                         }
                         AddOrUpdateTask(item);
@@ -128,6 +135,7 @@ internal class GameInstallService
     {
         GameInstallProgress value = GameInstallProgress.FromDTO(dto);
         GameId gameId = value.GameId;
+        GameInstallIdentity.ValidateTask(gameId, value.Operation);
         if (_completedTasks.TryGetValue(gameId, out GameInstallProgress? completed) && completed.Generation >= value.Generation)
         {
             return (completed.Generation == value.Generation ? completed : value, false);
@@ -220,6 +228,7 @@ internal class GameInstallService
 
     private GameInstallRequestDTO ToRequestDTO(GameInstallProgress task)
     {
+        GameInstallIdentity.ValidateTask(task.GameId, task.Operation);
         return new GameInstallRequestDTO
         {
             GameId = new GameIdDTO
@@ -291,7 +300,7 @@ internal class GameInstallService
 
     public async Task<GameInstallProgress?> StarHotUpdateAsync(GameId gameId, string installPath, CancellationToken cancellation)
     {
-        if (gameId.GameBiz.Game is GameBiz.hk4e)
+        if (GenshinHotUpdateService.IsSupported(gameId.GameBiz))
         {
             return await StartOrContinueTaskAsync(GameInstallOperation.HotUpdate, gameId, installPath, null, AudioLanguage.None, cancellation);
         }
@@ -304,7 +313,7 @@ internal class GameInstallService
 
     public async Task<GameInstallProgress?> UpdateCutsceneAsync(GameId gameId, string installPath, List<string> blockList, CancellationToken cancellation)
     {
-        if (gameId.GameBiz.Game is GameBiz.hk4e)
+        if (GenshinHotUpdateService.IsSupported(gameId.GameBiz))
         {
             return await StartOrContinueTaskAsync(GameInstallOperation.UpdateCutscene, gameId, installPath, null, AudioLanguage.None, cancellation, blockList);
         }
@@ -317,14 +326,10 @@ internal class GameInstallService
 
     private async Task<GameInstallProgress?> StartOrContinueTaskAsync(GameInstallOperation operation, GameId gameId, string installPath, string? categoryScenario, AudioLanguage audioLanguage, CancellationToken cancellation, List<string>? blockList = null)
     {
+        GameInstallIdentity.ValidateTask(gameId, operation);
         LauncherConfig? launcher;
         if (gameId.GameBiz.IsHypergryph())
         {
-            if (!HypergryphGameRegistry.HasCapability(gameId.GameBiz, HypergryphGameCapabilityKind.PackageInstall)
-                || operation is not (GameInstallOperation.Install or GameInstallOperation.Update))
-            {
-                throw new NotSupportedException($"{operation} is not verified for {gameId.GameBiz}.");
-            }
             launcher = LauncherConfigModel.Hypergryph.ToLauncherConfig();
         }
         else
@@ -366,7 +371,7 @@ internal class GameInstallService
                 InstallPath: {installPath}
                 AudioLanguage: {audioLanguage}
                 """, operation, gameId.Id, gameId.GameBiz, installPath, audioLanguage);
-            int limit = Math.Clamp(AppConfig.SpeedLimitKBPerSecond * 1024, 0, int.MaxValue);
+            int limit = (int)Math.Clamp(AppConfig.SpeedLimitKBPerSecond * 1024L, 0, int.MaxValue);
             await _gameInstallerClient.SetRateLimiterAsync(new RateLimiterMessage { Enable = limit > 0, BytesPerSecond = limit }, cancellationToken: cancellation);
             var created = await _gameInstallerClient.CreateContextAsync(request, cancellationToken: cancellation);
             AddOrUpdateTask(created);
@@ -428,7 +433,7 @@ internal class GameInstallService
             lock (_progressLock)
             {
                 task.State = RunnerState.Error;
-                task.ErrorMessage = Lang.RPCServiceExitedUnexpectedly;
+                task.ErrorMessage = Lang.GachaLogPage_OperationCanceled;
                 task.NetworkDownloadSpeed = 0;
                 task.RemainTimeSeconds = 0;
             }
@@ -460,11 +465,8 @@ internal class GameInstallService
 
     public async Task<bool> StartUninstallAsync(GameId gameId, string installPath, CancellationToken cancellation = default)
     {
+        GameInstallIdentity.ValidateUninstall(gameId);
         bool external = gameId.GameBiz.IsHypergryph();
-        if (external && !HypergryphGameRegistry.HasCapability(gameId.GameBiz, HypergryphGameCapabilityKind.PackageInstall))
-        {
-            throw new NotSupportedException($"Uninstall is not verified for {gameId.GameBiz}.");
-        }
         cancellation.ThrowIfCancellationRequested();
         if (!GameLauncherService.TryAcquireUninstallScope(gameId, out IDisposable? uninstallScope))
         {
@@ -502,23 +504,26 @@ internal class GameInstallService
                 };
                 if (!external)
                 {
-                    try
+                    string? relativePath = ScreenshotFolderResolver.GetKnownInGameScreenshotRelativePath(gameId.GameBiz);
+                    if (relativePath is null && GameId.IsSupportedHoYoPlayGameId(gameId))
                     {
-                        GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameId, CancellationToken.None);
-                        if (!string.IsNullOrWhiteSpace(config?.GameScreenshotDir))
+                        var config = await _hoYoPlayService.GetGameConfigAsync(gameId, CancellationToken.None);
+                        relativePath = config?.GameScreenshotDir;
+                        exeName ??= config?.ExeFileName;
+                    }
+                    if (!string.IsNullOrWhiteSpace(relativePath))
+                    {
+                        request.ScreenshotPath = Path.GetFullPath(Path.Combine(installPath, relativePath));
+                        string? folder = AppConfig.ScreenshotFolder;
+                        if (!Directory.Exists(folder) && !string.IsNullOrWhiteSpace(AppConfig.UserDataFolder))
                         {
-                            request.ScreenshotPath = Path.GetFullPath(Path.Combine(installPath, config.GameScreenshotDir));
-                            if (Directory.Exists(AppConfig.ScreenshotFolder))
-                            {
-                                request.ScreenshotBackupPath = Path.Combine(AppConfig.ScreenshotFolder, Path.GetFileNameWithoutExtension(config.ExeFileName));
-                            }
-                            else if (Directory.Exists(AppConfig.UserDataFolder))
-                            {
-                                request.ScreenshotBackupPath = Path.Combine(AppConfig.UserDataFolder, "Screenshots", Path.GetFileNameWithoutExtension(config.ExeFileName));
-                            }
+                            folder = Path.Combine(AppConfig.UserDataFolder, "Screenshots");
+                        }
+                        if (!string.IsNullOrWhiteSpace(folder))
+                        {
+                            request.ScreenshotBackupPath = Path.Combine(folder, ScreenshotFolderResolver.GetBackupFolderName(gameId.GameBiz, exeName));
                         }
                     }
-                    catch { }
                 }
                 var response = await _gameInstallerClient.UninstallGameAsync(request, cancellationToken: CancellationToken.None);
                 if (response.Success)

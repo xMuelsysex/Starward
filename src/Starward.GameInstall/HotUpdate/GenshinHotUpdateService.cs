@@ -30,6 +30,9 @@ public class GenshinHotUpdateService
 
 
 
+    public static bool IsSupported(GameBiz biz) => biz.Value is GameBiz.hk4e_cn or GameBiz.hk4e_global;
+
+
     public async Task<bool> CheckUpdateAsync(GameId gameId, string installPath, CancellationToken cancellation = default)
     {
         ServerRegion region = gameId.GameBiz.Value switch

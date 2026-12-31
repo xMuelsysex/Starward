@@ -39,7 +39,7 @@ public class HoYoPlayService
         _serviceProvider = serviceProvider;
         _cache = cache;
         _httpClientFactory = httpClientFactory;
-        _clients = new();
+        _clients = new(GameInstallIdentity.Comparer);
         RestoreClients();
         _skipL2CacheOptions = _cache.CreateEntryOptions().SetSkipDistributedCache(true, true);
     }
@@ -90,7 +90,7 @@ public class HoYoPlayService
                 {
                     LauncherConfig = x.First().Config,
                     GameIds = x.Select(y => y.GameId).ToList(),
-                });
+                }).ToList();
                 _cache.Set(nameof(HoYoPlayClientStore), store, _cache.CreateEntryOptions(duration: TimeSpan.MaxValue));
             }
         }
@@ -201,24 +201,23 @@ public class HoYoPlayService
         }
         List<GameInfo> infos = await _cache.GetOrSetAsync($"{nameof(GameInfo)}_{launcherConfig.Id}", async token =>
         {
-            List<GameInfo> games = await client.GetGameInfoAsync(cancellation).ConfigureAwait(false);
-            foreach (GameInfo game in games)
+            return await client.GetGameInfoAsync(token).ConfigureAwait(false);
+        }, _cache.CreateEntryOptions().SetFailSafe(true, TimeSpan.MaxValue), tags: _tags, token: cancellation).ConfigureAwait(false);
+        foreach (GameInfo game in infos)
+        {
+            if (game.GameServerConfigs?.Count > 0)
             {
-                if (game.GameServerConfigs?.Count > 0)
+                foreach (GameServerConfig server in game.GameServerConfigs)
                 {
-                    foreach (GameServerConfig server in game.GameServerConfigs)
-                    {
-                        _clients[new GameId { Id = server.GameId, GameBiz = game.GameBiz }] = client;
-                    }
-                }
-                else
-                {
-                    _clients[new GameId { Id = game.Id, GameBiz = game.GameBiz }] = client;
+                    _clients[new GameId { Id = server.GameId, GameBiz = game.GameBiz }] = client;
                 }
             }
-            StoreClients();
-            return games;
-        }, _cache.CreateEntryOptions().SetFailSafe(true, TimeSpan.MaxValue), tags: _tags, token: cancellation).ConfigureAwait(false);
+            else
+            {
+                _clients[new GameId { Id = game.Id, GameBiz = game.GameBiz }] = client;
+            }
+        }
+        StoreClients();
         return infos;
     }
 
@@ -462,14 +461,14 @@ public class HoYoPlayService
         IHoYoPlayClient client = GetClient(gameId);
         if (client.LauncherConfig.IsBeta)
         {
-            return await _cache.GetOrSetAsync($"{nameof(GameSophonChunkBuild)}_{gameBranchPackage.PackageId}_{gameBranchPackage.Branch}_{version}_{client.PassportUserInfo?.Aid}", async token =>
+            return await _cache.GetOrSetAsync($"{nameof(GameSophonChunkBuild)}_{gameBranchPackage.PackageId}_{gameBranchPackage.Branch}_{gameBranchPackage.Tag}_{version}_{client.PassportUserInfo?.Aid}", async token =>
             {
                 return await client.GetGameSophonChunkBuildAsync(gameBranchPackage, version, token).ConfigureAwait(false);
             }, _skipL2CacheOptions, tags: _tags, token: cancellation).ConfigureAwait(false);
         }
         else
         {
-            return await _cache.GetOrSetAsync($"{nameof(GameSophonChunkBuild)}_{gameBranchPackage.PackageId}_{gameBranchPackage.Branch}_{version}", async token =>
+            return await _cache.GetOrSetAsync($"{nameof(GameSophonChunkBuild)}_{gameBranchPackage.PackageId}_{gameBranchPackage.Branch}_{gameBranchPackage.Tag}_{version}", async token =>
             {
                 return await client.GetGameSophonChunkBuildAsync(gameBranchPackage, version, token).ConfigureAwait(false);
             }, tags: _tags, token: cancellation).ConfigureAwait(false);
@@ -483,10 +482,15 @@ public class HoYoPlayService
     public async Task<GameSophonPatchBuild?> GetGameSophonPatchBuildAsync(GameId gameId, GameBranchPackage gameBranchPackage, CancellationToken cancellation = default)
     {
         IHoYoPlayClient client = GetClient(gameId);
-        return await _cache.GetOrSetAsync($"{nameof(GameSophonPatchBuild)}_{gameBranchPackage.PackageId}_{gameBranchPackage.Branch}", async token =>
+        string key = $"{nameof(GameSophonPatchBuild)}_{gameBranchPackage.PackageId}_{gameBranchPackage.Branch}_{gameBranchPackage.Tag}";
+        if (client.LauncherConfig.IsBeta)
+        {
+            key += $"_beta_{client.PassportUserInfo?.Aid}";
+        }
+        return await _cache.GetOrSetAsync(key, async token =>
         {
             return await client.GetGameSophonPatchBuildAsync(gameBranchPackage, token).ConfigureAwait(false);
-        }, tags: _tags, token: cancellation).ConfigureAwait(false);
+        }, client.LauncherConfig.IsBeta ? _skipL2CacheOptions : null, tags: _tags, token: cancellation).ConfigureAwait(false);
     }
 
 

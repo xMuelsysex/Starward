@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Core.Hypergryph;
+using Starward.Core.Passport;
 using Starward.GameInstall.Model;
 using Starward.GameInstall.Step;
 using System.Diagnostics;
@@ -47,6 +48,8 @@ internal class GameInstallContext
     internal List<string> CutsceneBlockList { get; set; }
 
     internal IServiceScope ServiceScope { get; set; }
+
+    internal PassportUserInfo? PassportUserInfo { get; set; }
 
     internal AudioLanguage AudioLanguage { get; set; }
 

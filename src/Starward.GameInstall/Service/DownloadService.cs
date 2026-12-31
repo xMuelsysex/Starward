@@ -74,7 +74,7 @@ internal class DownloadService
                 {
                     int read;
                     using Stream hs = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
-                    while ((read = await hs.ReadAsync(buffer, cancellation).ConfigureAwait(false)) > 0)
+                    while ((read = await hs.ReadAsync(buffer.AsMemory(0, BUFFER_SIZE), cancellation).ConfigureAwait(false)) > 0)
                     {
                         await RateLimiter.AcquireAsync(read, cancellation).ConfigureAwait(false);
                         await fs.WriteAsync(buffer.AsMemory(0, read), cancellation).ConfigureAwait(false);
@@ -156,7 +156,7 @@ internal class DownloadService
             {
                 int read;
                 using Stream hs = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
-                while ((read = await hs.ReadAsync(buffer, cancellation).ConfigureAwait(false)) > 0)
+                while ((read = await hs.ReadAsync(buffer.AsMemory(0, BUFFER_SIZE), cancellation).ConfigureAwait(false)) > 0)
                 {
                     if (read > size - fs.Position)
                     {
@@ -211,7 +211,7 @@ internal class DownloadService
         try
         {
             int read;
-            while ((read = await hs.ReadAsync(buffer, cancellation).ConfigureAwait(false)) > 0)
+            while ((read = await hs.ReadAsync(buffer.AsMemory(0, BUFFER_SIZE), cancellation).ConfigureAwait(false)) > 0)
             {
                 await RateLimiter.AcquireAsync(read, cancellation).ConfigureAwait(false);
                 await targetStream.WriteAsync(buffer.AsMemory(0, read), cancellation).ConfigureAwait(false);
@@ -253,7 +253,7 @@ internal class DownloadService
             try
             {
                 int read;
-                while ((read = await hs.ReadAsync(buffer, cancellation).ConfigureAwait(false)) > 0)
+                while ((read = await hs.ReadAsync(buffer.AsMemory(0, BUFFER_SIZE), cancellation).ConfigureAwait(false)) > 0)
                 {
                     await RateLimiter.AcquireAsync(read, cancellation).ConfigureAwait(false);
                     await pipe.Writer.WriteAsync(buffer.AsMemory(0, read), cancellation).ConfigureAwait(false);

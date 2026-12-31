@@ -389,7 +389,7 @@ internal partial class GameLauncherService
             {
                 continue;
             }
-            if (string.IsNullOrWhiteSpace(item.PluginPackage.Validation))
+            if (!string.IsNullOrWhiteSpace(item.PluginPackage.Command) || string.IsNullOrWhiteSpace(item.PluginPackage.Validation))
             {
                 return true;
             }
@@ -405,7 +405,7 @@ internal partial class GameLauncherService
 
     public async Task<bool> CheckGenshinHotUpdateAsync(GameId gameId, string? installPath = null, CancellationToken cancellation = default)
     {
-        if (gameId.GameBiz.Game is not GameBiz.hk4e || !AppConfig.GetEnableCutsceneManage(gameId))
+        if (!GenshinHotUpdateService.IsSupported(gameId.GameBiz) || !AppConfig.GetEnableCutsceneManage(gameId))
         {
             return false;
         }
