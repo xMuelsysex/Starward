@@ -808,7 +808,7 @@ internal partial class GameLauncherService
     }
 
 
-    private static string? TryGetProcessImagePath(int processId)
+    internal static string? TryGetProcessImagePath(int processId)
     {
         nint handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
         if (handle == 0)
@@ -926,9 +926,7 @@ internal partial class GameLauncherService
                 }
                 else
                 {
-                    exe = null;
-                    SetThirdPartyToolPath(gameId, null);
-                    _logger.LogWarning("Third party tool not found: {path}", exe);
+                    throw new FileNotFoundException("Third-party launcher not found. Check its path in game settings.", exe);
                 }
             }
             if (string.IsNullOrWhiteSpace(exe))
@@ -1193,19 +1191,7 @@ internal partial class GameLauncherService
     public static string? GetThirdPartyToolPath(GameId gameId)
     {
         string? path = AppConfig.GetThirdPartyToolPath(gameId);
-        if (!string.IsNullOrWhiteSpace(path))
-        {
-            path = GetFullPathIfRelativePath(path);
-        }
-        if (File.Exists(path))
-        {
-            return path;
-        }
-        else
-        {
-            AppConfig.SetThirdPartyToolPath(gameId, null);
-            return null;
-        }
+        return string.IsNullOrWhiteSpace(path) ? null : GetFullPathIfRelativePath(path);
     }
 
 

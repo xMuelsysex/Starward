@@ -3,9 +3,10 @@
 using Microsoft.Win32;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Features.GameLauncher;
+using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 
 namespace Starward.Features.CloudGame;
 
@@ -38,10 +39,11 @@ public class CloudGameService
     }
 
 
-    internal static string? GetProcessName(GameBiz biz)
+    private static string? GetProcessName(GameBiz biz, out string? path)
     {
-        string? path = GetExecutablePath(biz);
+        path = GetExecutablePath(biz);
         if (File.Exists(path)) return Path.GetFileNameWithoutExtension(path);
+        path = null;
         return biz.Value switch
         {
             GameBiz.hk4e_cn => "Genshin Impact Cloud Game",
@@ -52,19 +54,54 @@ public class CloudGameService
     }
 
 
+    private static bool MatchesPath(Process process, string? path)
+    {
+        if (path is null) return true;
+        return GameLauncherService.TryGetProcessImagePath(process.Id) is string image
+            && string.Equals(Path.GetFullPath(image), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+    }
+
+
+    internal static bool IsCloudGameProcess(GameBiz biz, Process process) =>
+        GetProcessName(biz, out string? path) is string name
+        && string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase) && MatchesPath(process, path);
+
+
     public static Process? GetCloudGameProcess(GameId gameId)
     {
         if (!GameId.IsSupportedHoYoPlayGameId(gameId))
         {
             return null;
         }
-        string? exeName = GetProcessName(gameId.GameBiz);
+        string? exeName = GetProcessName(gameId.GameBiz, out string? path);
         if (exeName is null)
         {
             return null;
         }
-        int sessionId = Process.GetCurrentProcess().SessionId;
-        return Process.GetProcessesByName(exeName).FirstOrDefault(x => x.SessionId == sessionId);
+        using Process current = Process.GetCurrentProcess();
+        Process[] candidates = Process.GetProcessesByName(exeName);
+        Process? found = null;
+        try
+        {
+            foreach (var process in candidates)
+            {
+                try
+                {
+                    if (process.SessionId == current.SessionId && !process.HasExited && MatchesPath(process, path))
+                    {
+                        found = process;
+                        return found;
+                    }
+                }
+                catch (InvalidOperationException) { } // 枚举后进程已经退出。
+            }
+            return null;
+        }
+        finally
+        {
+            foreach (var process in candidates)
+                if (process != found) process.Dispose();
+        }
     }
 
 

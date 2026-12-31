@@ -131,7 +131,7 @@ internal class PlayTimeRecordService
             return false;
         }
         if (!string.Equals(process.ProcessName, processName, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(process.ProcessName, CloudGameService.GetProcessName(biz), StringComparison.OrdinalIgnoreCase))
+            && !CloudGameService.IsCloudGameProcess(biz, process))
         {
             _logger.LogWarning("Game process ({biz}, {gamePid}) is not the expected process ({name})", biz, process.Id, process.ProcessName);
             return false;

@@ -670,14 +670,17 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         }
     }
 
+    private string? _thirdPartyToolPath;
+
     /// <summary>
     /// 第三方工具路径
     /// </summary>
     public string? ThirdPartyToolPath
     {
-        get; set
+        get => _thirdPartyToolPath;
+        set
         {
-            if (SetProperty(ref field, value))
+            if (SetProperty(ref _thirdPartyToolPath, value))
             {
                 GameLauncherService.SetThirdPartyToolPath(CurrentGameId, value);
             }
@@ -719,7 +722,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     {
         StartGameArgument = AppConfig.GetStartArgument(CurrentGameId);
         EnableThirdPartyTool = AppConfig.GetEnableThirdPartyTool(CurrentGameId);
-        ThirdPartyToolPath = GameLauncherService.GetThirdPartyToolPath(CurrentGameId);
+        // 初始化时不回写路径，暂时离线的可移动设备仍保留原相对路径。
+        SetProperty(ref _thirdPartyToolPath, GameLauncherService.GetThirdPartyToolPath(CurrentGameId), nameof(ThirdPartyToolPath));
         ServerSwitchPayloadPath = AppConfig.GetHypergryphServerSwitchPayloadPath(CurrentGameBiz);
         OnPropertyChanged(nameof(ServerSwitchPayloadVisibility));
     }
@@ -821,6 +825,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     private void DeleteThirdPartyToolPath()
     {
         ThirdPartyToolPath = null;
+        EnableThirdPartyTool = false;
     }
 
 
