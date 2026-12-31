@@ -75,13 +75,30 @@ internal class PackageRepairStep : PackageStepBase
         {
             string url = $"{_urlPrefix}/{item}";
             string path = Path.Join(_context.InstallPath, item);
-            using var fs = File.Create(path);
-            await _downloadService.DownloadToStreamAsync(url, fs, null, token).ConfigureAwait(false);
-            fs.Position = 0;
-            List<PkgVersionItem?> pkgVersionItems = await JsonSerializer.DeserializeAsyncEnumerable<PkgVersionItem>(fs, true, null, token).ToListAsync(token).ConfigureAwait(false);
-            lock (list)
+            string temporary = path + $".{Guid.NewGuid():N}.tmp";
+            try
             {
-                list.AddRange(pkgVersionItems.Where(x => x is not null)!);
+                List<PkgVersionItem?> pkgVersionItems;
+                using (var fs = File.Create(temporary))
+                {
+                    await _downloadService.DownloadToStreamAsync(url, fs, null, token).ConfigureAwait(false);
+                    fs.Position = 0;
+                    pkgVersionItems = await JsonSerializer.DeserializeAsyncEnumerable<PkgVersionItem>(fs, true, null, token).ToListAsync(token).ConfigureAwait(false);
+                }
+                if (item == "pkg_version" && !pkgVersionItems.Any(x => !string.IsNullOrWhiteSpace(x?.RemoteName)))
+                {
+                    throw new InvalidDataException("Empty game package manifest.");
+                }
+                token.ThrowIfCancellationRequested();
+                File.Move(temporary, path, true);
+                lock (list)
+                {
+                    list.AddRange(pkgVersionItems.OfType<PkgVersionItem>());
+                }
+            }
+            finally
+            {
+                File.Delete(temporary);
             }
         }).ConfigureAwait(false);
         return list;
@@ -101,30 +118,16 @@ internal class PackageRepairStep : PackageStepBase
             _context.StorageTotalBytes = _pkgItems.Sum(x => x.FileSize);
             _logger.LogInformation("Start verifying {count} package files.", _pkgItems.Count);
 
-            Lock _lock = new();
-            List<PkgVersionItem> list = new();
             await _polly.ForEachAsync(_pkgItems, _context.DownloadParallelism, cancellation, async (item, token) =>
             {
                 if (!item.IsFinished)
                 {
                     string path = Path.Join(_context.InstallPath, item.RemoteName);
-                    if (!await HashService.CheckFileMD5Async(path, item.FileSize, item.MD5, token).ConfigureAwait(false))
-                    {
-                        lock (_lock)
-                        {
-                            list.Add(new PkgVersionItem { FileSize = item.FileSize, MD5 = item.MD5, RemoteName = item.RemoteName });
-                        }
-                        _context.AddNetworkBytes(item.FileSize);
-                    }
-                    _context.AddStorageBytes(item.FileSize);
-                    item.IsFinished = true;
+                    item.IsFinished = await HashService.CheckFileMD5Async(path, item.FileSize, item.MD5, token).ConfigureAwait(false);
                 }
-                lock (_lock)
-                {
-                    list.Add(item);
-                }
+                _context.AddStorageBytes(item.FileSize);
             }).ConfigureAwait(false);
-            _repairPkgItems = list;
+            _repairPkgItems = _pkgItems;
             _logger.LogInformation("{repairCount} of {total} files need repair.", _repairPkgItems.Count(x => !x.IsFinished), _pkgItems.Count);
         }
 

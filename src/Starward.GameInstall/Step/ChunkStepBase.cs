@@ -1,6 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Starward.GameInstall.Model;
+﻿using Starward.GameInstall.Model;
 using Starward.GameInstall.Service;
 
 namespace Starward.GameInstall.Step;
@@ -8,13 +6,21 @@ namespace Starward.GameInstall.Step;
 internal class ChunkStepBase : StepBase
 {
 
-    private readonly ILogger<ChunkStepBase> _logger;
-
     public ChunkStepBase(GameInstallContext context, IServiceProvider serviceProvider) : base(context, serviceProvider)
     {
-        _logger = serviceProvider.GetRequiredService<ILogger<ChunkStepBase>>();
     }
 
+
+    protected bool EnsureChunkDirectory(SophonChunkItem item)
+    {
+        if (item.ChunkFile.Type != 0x40)
+        {
+            return false;
+        }
+        Directory.CreateDirectory(Path.Join(_context.InstallPath, item.ChunkFile.File));
+        item.IsFinished = true;
+        return true;
+    }
 
 
     public bool AddBytesIfFinished(SophonFileItem item)
@@ -36,7 +42,7 @@ internal class ChunkStepBase : StepBase
 
     public async Task DownloadSophonChunkFileAsync(SophonChunkItem item, CancellationToken cancellation = default)
     {
-        if (item.ChunkFile.Type is 0x40)
+        if (EnsureChunkDirectory(item))
         {
             return;
         }
@@ -51,7 +57,7 @@ internal class ChunkStepBase : StepBase
         {
             return;
         }
-        if (await CheckFileMD5Async(item, fullPath, networkSize, storageSize, item.ChunkFile.Md5, true, cancellation).ConfigureAwait(false))
+        if (await CheckFileMD5Async(item, fullPath, networkSize, storageSize, item.ChunkFile.Md5, cancellation).ConfigureAwait(false))
         {
             await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, item.ChunkFile.Md5).ConfigureAwait(false);
             return;
@@ -94,20 +100,7 @@ internal class ChunkStepBase : StepBase
             throw;
         }
 
-        if (await CheckFileMD5Async(item, path_tmp, networkSize, storageSize, item.ChunkFile.Md5, false, cancellation).ConfigureAwait(false))
-        {
-            File.Move(path_tmp, fullPath, true);
-            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, item.ChunkFile.Md5).ConfigureAwait(false);
-            return;
-        }
-        else
-        {
-            File.Delete(path_tmp);
-            _context.AddNetworkBytes(-networkBytes);
-            _context.AddStorageBytes(-storageBytes);
-            _logger.LogError("File MD5 check failed, path: {path}, md5: {md5}.", fullPath, item.ChunkFile.Md5);
-            throw new FileMD5FailedException(fullPath, item.ChunkFile.Md5);
-        }
+        await CommitChunkFileAsync(item, path_tmp, fullPath, networkSize, storageSize, item.ChunkFile.Md5, cancellation).ConfigureAwait(false);
     }
 
 
@@ -132,7 +125,7 @@ internal class ChunkStepBase : StepBase
             return;
         }
 
-        if (await CheckFileMD5Async(item, fullPath, size, size, md5, true, cancellation).ConfigureAwait(false))
+        if (await CheckFileMD5Async(item, fullPath, size, size, md5, cancellation).ConfigureAwait(false))
         {
             await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, size, md5).ConfigureAwait(false);
             return;
@@ -146,20 +139,7 @@ internal class ChunkStepBase : StepBase
         string path_tmp = fullPath + ".tmp";
         string url = item.ManifestUrl.BuildUrl(item.Chunk.Id);
         await _downloadService.DownloadToFileAsync(path_tmp, url, size, _context, cancellation).ConfigureAwait(false);
-        if (await CheckFileMD5Async(item, path_tmp, size, size, md5, false, cancellation).ConfigureAwait(false))
-        {
-            File.Move(path_tmp, fullPath, true);
-            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, size, md5).ConfigureAwait(false);
-            return;
-        }
-        else
-        {
-            File.Delete(path_tmp);
-            _context.AddNetworkBytes(-size);
-            _context.AddStorageBytes(-size);
-            _logger.LogError("File MD5 check failed, path: {path}, md5: {md5}.", fullPath, md5);
-            throw new FileMD5FailedException(fullPath, md5);
-        }
+        await CommitChunkFileAsync(item, path_tmp, fullPath, size, size, md5, cancellation).ConfigureAwait(false);
     }
 
 
@@ -182,7 +162,7 @@ internal class ChunkStepBase : StepBase
             return;
         }
 
-        if (await CheckFileMD5Async(item, fullPath, size, size, item.DiffFile.DiffFileMd5, true, cancellation).ConfigureAwait(false))
+        if (await CheckFileMD5Async(item, fullPath, size, size, item.DiffFile.DiffFileMd5, cancellation).ConfigureAwait(false))
         {
             await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, size, item.DiffFile.DiffFileMd5).ConfigureAwait(false);
             return;
@@ -196,22 +176,33 @@ internal class ChunkStepBase : StepBase
         string path_tmp = fullPath + ".tmp";
         string url = item.ManifestUrl.BuildUrl(item.DiffFile.Id);
         await _downloadService.DownloadToFileAsync(path_tmp, url, size, _context, cancellation).ConfigureAwait(false);
-        if (await CheckFileMD5Async(item, path_tmp, size, size, item.DiffFile.DiffFileMd5, false, cancellation).ConfigureAwait(false))
-        {
-            File.Move(path_tmp, fullPath, true);
-            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, size, item.DiffFile.DiffFileMd5).ConfigureAwait(false);
-            return;
-        }
-        else
-        {
-            File.Delete(path_tmp);
-            _context.AddNetworkBytes(-size);
-            _context.AddStorageBytes(-size);
-            _logger.LogError("File MD5 check failed, path: {path}, md5: {md5}.", fullPath, item.DiffFile.DiffFileMd5);
-            throw new FileMD5FailedException(fullPath, item.DiffFile.DiffFileMd5);
-        }
+        await CommitChunkFileAsync(item, path_tmp, fullPath, size, size, item.DiffFile.DiffFileMd5, cancellation).ConfigureAwait(false);
     }
 
+
+
+    protected async Task CommitChunkFileAsync(SophonFileItem item, string tempPath, string path, long networkSize, long storageSize, string md5, CancellationToken cancellation)
+    {
+        try
+        {
+            if (!await HashService.CheckFileMD5Async(tempPath, storageSize, md5, cancellation).ConfigureAwait(false))
+            {
+                File.Delete(tempPath);
+                throw new FileMD5FailedException(path, md5);
+            }
+            File.Move(tempPath, path, true);
+        }
+        catch
+        {
+            _context.AddNetworkBytes(-networkSize);
+            _context.AddStorageBytes(-storageSize);
+            throw;
+        }
+        item.NetworkSize = networkSize;
+        item.StorageSize = storageSize;
+        item.IsFinished = true;
+        await HardLinkService.InsertGameFileItemAsync(_context.GameId, path, storageSize, md5).ConfigureAwait(false);
+    }
 
 
     protected async Task<bool> TryHardLinkAsync(SophonFileItem item, string path, long networkSize, long storageSize, string md5, CancellationToken cancellation = default)
@@ -232,15 +223,12 @@ internal class ChunkStepBase : StepBase
 
 
 
-    protected async Task<bool> CheckFileMD5Async(SophonFileItem item, string path, long networkSize, long storageSize, string md5, bool addContextBytes, CancellationToken cancellation = default)
+    protected async Task<bool> CheckFileMD5Async(SophonFileItem item, string path, long networkSize, long storageSize, string md5, CancellationToken cancellation = default)
     {
         if (await HashService.CheckFileMD5Async(path, storageSize, md5, cancellation).ConfigureAwait(false))
         {
-            if (addContextBytes)
-            {
-                _context.AddNetworkBytes(networkSize);
-                _context.AddStorageBytes(storageSize);
-            }
+            _context.AddNetworkBytes(networkSize);
+            _context.AddStorageBytes(storageSize);
             item.NetworkSize = networkSize;
             item.StorageSize = storageSize;
             item.IsFinished = true;

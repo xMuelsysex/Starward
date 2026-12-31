@@ -24,7 +24,7 @@ internal class ConfigIniStep : StepBase
 
         CleanTempFiles(cancellation);
 
-        await GameConfigService.SetGameConfigIniAsync(_context.InstallPath, _context.ConfigIni, cancellation).ConfigureAwait(false);
+        await GameConfigService.SetGameConfigIniAsync(_context.InstallPath, _context.ConfigIni, cancellation, atomic: true, logger: _logger).ConfigureAwait(false);
     }
 
 
@@ -34,7 +34,7 @@ internal class ConfigIniStep : StepBase
         int count = 0;
         foreach (string pattern in new string[] { "*.tmp", "*_tmp" })
         {
-            foreach (string file in Directory.GetFiles(_context.InstallPath, pattern, SearchOption.AllDirectories))
+            foreach (string file in Directory.GetFiles(_context.InstallPath, pattern, Helper.InstallFiles))
             {
                 cancellation.ThrowIfCancellationRequested();
                 try

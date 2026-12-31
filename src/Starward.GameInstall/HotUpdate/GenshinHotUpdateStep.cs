@@ -404,7 +404,7 @@ internal class GenshinHotUpdateStep : StepBase
         await File.WriteAllTextAsync(data_revision, _regionInfo.ClientDataVersion.ToString(), cancellation);
         await File.WriteAllTextAsync(silence_revision, _regionInfo.ClientSilenceDataVersion.ToString(), cancellation);
 
-        foreach (var item in Directory.GetFiles(_persistentFolder, "*.tmp", SearchOption.AllDirectories))
+        foreach (var item in Directory.GetFiles(_persistentFolder, "*.tmp", Helper.InstallFiles))
         {
             DeleteFileIfExists(item);
         }

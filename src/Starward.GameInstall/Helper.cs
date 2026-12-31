@@ -14,6 +14,36 @@ namespace Starward.GameInstall;
 internal static class Helper
 {
 
+    internal static readonly EnumerationOptions InstallFiles = new()
+    {
+        RecurseSubdirectories = true,
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = false,
+    };
+
+
+    internal static void EnsureUnlinkedTree(string root, CancellationToken cancellation)
+    {
+        var folder = new DirectoryInfo(root);
+        if (folder.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            throw new IOException($"Cannot modify a linked directory: {root}");
+        }
+        foreach (FileSystemInfo entry in folder.EnumerateFileSystemInfos())
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new IOException($"Cannot modify a linked path: {entry.FullName}");
+            }
+            if (entry is DirectoryInfo directory)
+            {
+                EnsureUnlinkedTree(directory.FullName, cancellation);
+            }
+        }
+    }
+
+
     private static readonly Regex UrlRegex = new(@"https?://[^\s""'<>]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -16,7 +16,7 @@ namespace Starward.GameInstall.Step;
 /// 将预下载资源合并到已安装游戏目录下的 staging 文件夹。
 /// 已安装目录只读，所有写入操作都发生在 staging 内。
 /// </summary>
-internal class PreMergeStep : StepBase
+internal class PreMergeStep : ChunkStepBase
 {
 
     private const string StagingFolderName = "staging";
@@ -159,7 +159,7 @@ internal class PreMergeStep : StepBase
         }
         _context.ConfigIni.GameVersion = version;
         _context.ConfigIni.Settings.Remove("predownload");
-        await GameConfigService.SetGameConfigIniAsync(TargetRoot, _context.ConfigIni, cancellation).ConfigureAwait(false);
+        await GameConfigService.SetGameConfigIniAsync(TargetRoot, _context.ConfigIni, cancellation, atomic: true, logger: _logger).ConfigureAwait(false);
         _logger.LogInformation("Pre-merge finished, target version: {version}.", version);
     }
 
@@ -182,6 +182,7 @@ internal class PreMergeStep : StepBase
         string staging = TargetRoot;
         if (Directory.Exists(staging))
         {
+            Helper.EnsureUnlinkedTree(staging, cancellation);
             GameConfigIni? config = await GameConfigService.GetGameConfigIniAsync(staging, cancellation).ConfigureAwait(false);
             bool otherGame = !string.IsNullOrWhiteSpace(config?.GameBiz)
                              && !string.Equals(config.GameBiz, _context.GameId.GameBiz, StringComparison.OrdinalIgnoreCase);
@@ -189,7 +190,11 @@ internal class PreMergeStep : StepBase
             bool otherVersion = !string.IsNullOrWhiteSpace(version)
                                 && !string.Equals(version, _installedVersion, StringComparison.OrdinalIgnoreCase)
                                 && !string.Equals(version, _targetBranch.Tag, StringComparison.OrdinalIgnoreCase);
-            if (otherGame || otherVersion)
+            if (otherGame)
+            {
+                throw new IOException($"Staging directory belongs to another game: {staging}");
+            }
+            if (otherVersion)
             {
                 _logger.LogInformation("Clear stale staging folder, game: {gameBiz}, version: {version}.", config?.GameBiz, version);
                 DeleteDirectoryForce(staging);
@@ -363,7 +368,7 @@ internal class PreMergeStep : StepBase
                 DeleteOriginalFile(targetRoot, item);
                 return;
             }
-            if (await CheckFileMD5Async(item, path_target, networkSize, storageSize, md5, true, token).ConfigureAwait(false))
+            if (await CheckFileMD5Async(item, path_target, networkSize, storageSize, md5, token).ConfigureAwait(false))
             {
                 await HardLinkService.InsertGameFileItemAsync(_context.GameId, path_target, storageSize, md5).ConfigureAwait(false);
                 return;
@@ -376,7 +381,7 @@ internal class PreMergeStep : StepBase
                 if (!await HashService.CheckFileMD5Async(path_source, item.DiffFile.OriginalFileSize, item.DiffFile.OriginalFileMd5, token).ConfigureAwait(false))
                 {
                     // 原文件错误，跳过，后续由校验步骤兜底
-                    if (item.PatchFile.File != item.DiffFile.OriginalFileName)
+                    if (!string.Equals(item.PatchFile.File, item.DiffFile.OriginalFileName, StringComparison.OrdinalIgnoreCase))
                     {
                         string path_original = Path.Combine(targetRoot, item.DiffFile.OriginalFileName);
                         if (File.Exists(path_original))
@@ -443,13 +448,13 @@ internal class PreMergeStep : StepBase
                 return;
             }
 
-            if (File.Exists(path_source))
-            {
-                File.Delete(path_source);
-            }
             if (await HashService.CheckFileMD5Async(path_target_temp, item.PatchFile.Size, item.PatchFile.Md5, token).ConfigureAwait(false))
             {
                 File.Move(path_target_temp, path_target, true);
+                if (!string.Equals(path_source, path_target, StringComparison.OrdinalIgnoreCase) && File.Exists(path_source))
+                {
+                    File.Delete(path_source);
+                }
                 await HardLinkService.InsertGameFileItemAsync(_context.GameId, path_target, item.PatchFile.Size, item.PatchFile.Md5).ConfigureAwait(false);
             }
             else
@@ -525,7 +530,7 @@ internal class PreMergeStep : StepBase
         {
             return;
         }
-        if (await CheckFileMD5Async(item, fullPath, networkSize, storageSize, md5, true, cancellation).ConfigureAwait(false))
+        if (await CheckFileMD5Async(item, fullPath, networkSize, storageSize, md5, cancellation).ConfigureAwait(false))
         {
             await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, md5).ConfigureAwait(false);
             return;
@@ -579,18 +584,7 @@ internal class PreMergeStep : StepBase
             throw;
         }
 
-        if (await CheckFileMD5Async(item, path_tmp, networkSize, storageSize, md5, false, cancellation).ConfigureAwait(false))
-        {
-            File.Move(path_tmp, fullPath, true);
-            await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, md5).ConfigureAwait(false);
-        }
-        else
-        {
-            File.Delete(path_tmp);
-            _context.AddNetworkBytes(-networkBytes);
-            _context.AddStorageBytes(-storageBytes);
-            throw new FileMD5FailedException(fullPath, md5);
-        }
+        await CommitChunkFileAsync(item, path_tmp, fullPath, networkSize, storageSize, md5, cancellation).ConfigureAwait(false);
     }
 
 
@@ -622,7 +616,7 @@ internal class PreMergeStep : StepBase
         }
 
         int count = 0;
-        foreach (string file in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
+        foreach (string file in Directory.EnumerateFiles(staging, "*", Helper.InstallFiles))
         {
             string relative = NormalizeRelative(Path.GetRelativePath(staging, file));
             if (relative.StartsWith("chunk" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
@@ -655,7 +649,7 @@ internal class PreMergeStep : StepBase
 
     private void DeleteOriginalFile(string targetRoot, SophonPatchItem item)
     {
-        if (string.IsNullOrWhiteSpace(item.DiffFile.OriginalFileName) || item.PatchFile.File == item.DiffFile.OriginalFileName)
+        if (string.IsNullOrWhiteSpace(item.DiffFile.OriginalFileName) || string.Equals(item.PatchFile.File, item.DiffFile.OriginalFileName, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -709,7 +703,7 @@ internal class PreMergeStep : StepBase
                 return;
             }
             string targetFolder = Path.Join(TargetRoot, folder);
-            foreach (string sourceFile in Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories))
+            foreach (string sourceFile in Directory.EnumerateFiles(sourceFolder, "*", Helper.InstallFiles))
             {
                 string relative = Path.GetRelativePath(sourceFolder, sourceFile);
                 string targetFile = Path.Join(targetFolder, relative);
@@ -758,60 +752,6 @@ internal class PreMergeStep : StepBase
 
 
 
-    private bool AddBytesIfFinished(SophonFileItem item)
-    {
-        if (item.IsFinished)
-        {
-            _context.AddNetworkBytes(item.NetworkSize);
-            _context.AddStorageBytes(item.StorageSize);
-            if (item.IsHardlinked)
-            {
-                _context.AddHardLinkBytes(item.StorageSize);
-            }
-            return true;
-        }
-        return false;
-    }
-
-
-
-    private async Task<bool> TryHardLinkAsync(SophonFileItem item, string path, long networkSize, long storageSize, string md5, CancellationToken cancellation = default)
-    {
-        if (await HardLinkService.TryHardLinkAsync(_context.GameId, path, storageSize, md5, cancellation).ConfigureAwait(false))
-        {
-            _context.AddNetworkBytes(networkSize);
-            _context.AddStorageBytes(storageSize);
-            _context.AddHardLinkBytes(storageSize);
-            item.NetworkSize = networkSize;
-            item.StorageSize = storageSize;
-            item.IsFinished = true;
-            item.IsHardlinked = true;
-            return true;
-        }
-        return false;
-    }
-
-
-
-    private async Task<bool> CheckFileMD5Async(SophonFileItem item, string path, long networkSize, long storageSize, string md5, bool addContextBytes, CancellationToken cancellation = default)
-    {
-        if (await HashService.CheckFileMD5Async(path, storageSize, md5, cancellation).ConfigureAwait(false))
-        {
-            if (addContextBytes)
-            {
-                _context.AddNetworkBytes(networkSize);
-                _context.AddStorageBytes(storageSize);
-            }
-            item.NetworkSize = networkSize;
-            item.StorageSize = storageSize;
-            item.IsFinished = true;
-            return true;
-        }
-        return false;
-    }
-
-
-
     private static string NormalizeRelative(string relative)
     {
         return relative.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
@@ -847,7 +787,7 @@ internal class PreMergeStep : StepBase
         {
             return;
         }
-        foreach (string file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+        foreach (string file in Directory.EnumerateFiles(path, "*", Helper.InstallFiles))
         {
             File.SetAttributes(file, FileAttributes.Normal);
         }
@@ -873,7 +813,7 @@ internal class PreMergeStep : StepBase
     private static int MoveAllFiles(string sourceFolder, string targetFolder, CancellationToken cancellation)
     {
         int count = 0;
-        foreach (string sourceFile in Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories))
+        foreach (string sourceFile in Directory.EnumerateFiles(sourceFolder, "*", Helper.InstallFiles))
         {
             cancellation.ThrowIfCancellationRequested();
             string relative = Path.GetRelativePath(sourceFolder, sourceFile);

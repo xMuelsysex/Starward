@@ -126,62 +126,74 @@ internal class DownloadService
             Directory.CreateDirectory(folder);
         }
         using FileStream fs = File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
-        if (fs.Length >= size)
+        if (fs.Length > size)
         {
-            fs.SetLength(size);
+            fs.SetLength(0);
+        }
+        if (fs.Length == size)
+        {
             context?.AddNetworkBytes(size);
             context?.AddStorageBytes(size);
-            progressBytes = size;
+            return;
         }
-        else if (fs.Length < size)
+        try
         {
+            long start = offset + fs.Length;
+            long end = offset + size - 1;
+            RangeHeaderValue range = new(start, end);
+            using HttpResponseMessage response = await _httpService.GetAsync(url, range, cancellation).ConfigureAwait(false);
+            ContentRangeHeaderValue? received = response.Content.Headers.ContentRange;
+            if (response.StatusCode != System.Net.HttpStatusCode.PartialContent || received?.From != start || received.To != end)
+            {
+                throw new InvalidDataException($"Expected byte range {start}-{end}.");
+            }
+            fs.Position = fs.Length;
+            context?.AddNetworkBytes(fs.Position);
+            context?.AddStorageBytes(fs.Position);
+            progressBytes += fs.Position;
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(BUFFER_SIZE);
             try
             {
-                RangeHeaderValue range = new(offset + fs.Length, offset + size - 1);
-                using HttpResponseMessage response = await _httpService.GetAsync(url, range, cancellation).ConfigureAwait(false);
-                if (response.StatusCode is System.Net.HttpStatusCode.PartialContent)
+                int read;
+                using Stream hs = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
+                while ((read = await hs.ReadAsync(buffer, cancellation).ConfigureAwait(false)) > 0)
                 {
-                    fs.Position = fs.Length;
-                    context?.AddNetworkBytes(fs.Position);
-                    context?.AddStorageBytes(fs.Position);
-                    progressBytes += fs.Position;
-                }
-                byte[] buffer = ArrayPool<byte>.Shared.Rent(BUFFER_SIZE);
-                try
-                {
-                    int read;
-                    using Stream hs = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
-                    while ((read = await hs.ReadAsync(buffer, cancellation).ConfigureAwait(false)) > 0)
+                    if (read > size - fs.Position)
                     {
-                        await RateLimiter.AcquireAsync(read, cancellation).ConfigureAwait(false);
-                        await fs.WriteAsync(buffer.AsMemory(0, read), cancellation).ConfigureAwait(false);
-                        context?.AddDownloadBytes(read);
-                        context?.AddNetworkBytes(read);
-                        context?.AddStorageBytes(read);
-                        progressBytes += read;
+                        throw new InvalidDataException("Downloaded patch exceeds the requested range.");
                     }
-                }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(buffer);
+                    await RateLimiter.AcquireAsync(read, cancellation).ConfigureAwait(false);
+                    await fs.WriteAsync(buffer.AsMemory(0, read), cancellation).ConfigureAwait(false);
+                    context?.AddDownloadBytes(read);
+                    context?.AddNetworkBytes(read);
+                    context?.AddStorageBytes(read);
+                    progressBytes += read;
                 }
             }
-            catch (HttpRequestException ex)
+            finally
             {
-                context?.AddNetworkBytes(-progressBytes);
-                context?.AddStorageBytes(-progressBytes);
-                if (context?.ExternalProvider is not null)
-                {
-                    throw Helper.CreateSafeHttpRequestException(url, ex);
-                }
-                throw;
+                ArrayPool<byte>.Shared.Return(buffer);
             }
-            catch
+            if (fs.Length != size)
             {
-                context?.AddNetworkBytes(-progressBytes);
-                context?.AddStorageBytes(-progressBytes);
-                throw;
+                throw new EndOfStreamException($"Downloaded patch length ({fs.Length}) does not match expected size ({size}).");
             }
+        }
+        catch (HttpRequestException ex)
+        {
+            context?.AddNetworkBytes(-progressBytes);
+            context?.AddStorageBytes(-progressBytes);
+            if (context?.ExternalProvider is not null)
+            {
+                throw Helper.CreateSafeHttpRequestException(url, ex);
+            }
+            throw;
+        }
+        catch
+        {
+            context?.AddNetworkBytes(-progressBytes);
+            context?.AddStorageBytes(-progressBytes);
+            throw;
         }
     }
 

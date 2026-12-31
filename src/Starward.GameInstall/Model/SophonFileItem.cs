@@ -30,11 +30,6 @@ internal class SophonChunkItem : SophonFileItem
         ChunkFile = chunkFile;
         Chunk = chunk;
     }
-
-    public SophonChunkItem Copy()
-    {
-        return (SophonChunkItem)MemberwiseClone();
-    }
 }
 
 

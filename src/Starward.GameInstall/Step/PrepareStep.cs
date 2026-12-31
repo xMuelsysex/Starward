@@ -37,7 +37,7 @@ internal class PrepareStep : StepBase
             await _gameConfigService.SetCategoryScenarioAsync(_context.GameId, _context.InstallPath, _context.CategoryScenario, cancellation).ConfigureAwait(false);
         }
 
-        foreach (string file in Directory.GetFiles(_context.InstallPath, "*", SearchOption.AllDirectories))
+        foreach (string file in Directory.GetFiles(_context.InstallPath, "*", Helper.InstallFiles))
         {
             cancellation.ThrowIfCancellationRequested();
             File.SetAttributes(file, FileAttributes.Normal);

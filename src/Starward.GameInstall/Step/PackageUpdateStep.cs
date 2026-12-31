@@ -109,8 +109,11 @@ internal class PackageUpdateStep : PackageStepBase
         string hdifffiles = Path.Combine(_context.InstallPath, "hdifffiles.txt");
         if (File.Exists(hdifffiles))
         {
-            using FileStream fs = File.OpenRead(hdifffiles);
-            List<HDiffFile?> hdiffFiles = await JsonSerializer.DeserializeAsyncEnumerable<HDiffFile>(fs, true, null, cancellation).ToListAsync(cancellation).ConfigureAwait(false);
+            List<HDiffFile?> hdiffFiles;
+            using (FileStream fs = File.OpenRead(hdifffiles))
+            {
+                hdiffFiles = await JsonSerializer.DeserializeAsyncEnumerable<HDiffFile>(fs, true, null, cancellation).ToListAsync(cancellation).ConfigureAwait(false);
+            }
             if (hdiffFiles.Count > 0)
             {
                 _logger.LogInformation("Patch {count} files by hdifffiles.txt.", hdiffFiles.Count);
@@ -234,12 +237,12 @@ internal class PackageUpdateStep : PackageStepBase
             }
             return;
         }
+        File.Move(tmp, target, true);
         if (!string.Equals(source, target, StringComparison.OrdinalIgnoreCase))
         {
             File.Delete(source);
             HardLinkService.DeleteGameFileItem(source);
         }
-        File.Move(tmp, target, true);
         if (await HashService.GetFileMD5Async(target, cancellation).ConfigureAwait(false) is string md5)
         {
             await HardLinkService.InsertGameFileItemAsync(_context.GameId, target, new FileInfo(target).Length, md5).ConfigureAwait(false);

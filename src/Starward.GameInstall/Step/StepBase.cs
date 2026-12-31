@@ -175,7 +175,8 @@ internal class StepBase
     private static int MoveAllFiles(string sourceDir, string targetDir, CancellationToken cancellation = default)
     {
         int count = 0;
-        foreach (string source in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+        Helper.EnsureUnlinkedTree(sourceDir, cancellation);
+        foreach (string source in Directory.GetFiles(sourceDir, "*", Helper.InstallFiles))
         {
             cancellation.ThrowIfCancellationRequested();
             string relative = Path.GetRelativePath(sourceDir, source);

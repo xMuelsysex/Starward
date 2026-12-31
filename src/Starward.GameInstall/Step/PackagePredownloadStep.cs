@@ -28,14 +28,18 @@ internal class PackagePredownloadStep : PackageStepBase
             throw new NotSupportedException($"Game ({_context.GameId.Id}, {_context.GameId.GameBiz}) not support download mode DOWNLOAD_MODE_FILE.");
         }
         _package ??= (await _hoYoPlayService.GetGamePackageAsync(_context.GameId, cancellation).ConfigureAwait(false)).EnsureNotNull(_context.GameId);
-        if (_package.PreDownload is null)
+        if (string.IsNullOrWhiteSpace(_package.PreDownload?.Major?.Version))
         {
             _logger.LogWarning("Pre-download package resource is null.");
             throw new NotSupportedException($"Pre-download package resource of game ({_context.GameId.Id}, {_context.GameId.GameBiz}) is null.");
         }
         string? localVersion = _context.ConfigIni.GameVersion?.ToString();
-        GamePackageResource resource = _package.PreDownload.Patches.FirstOrDefault(x => x.Version == localVersion) ?? _package.PreDownload.Major!;
+        GamePackageResource resource = _package.PreDownload.Patches?.FirstOrDefault(x => x.Version == localVersion) ?? _package.PreDownload.Major!;
         (var game, var audio) = GameResourceService.GetDownloadPackageFiles(resource, _context.AudioLanguage);
+        if (game.Count == 0)
+        {
+            throw new InvalidDataException("Pre-download package contains no game files.");
+        }
         _packageFiles = [.. game, .. audio];
         _logger.LogInformation("Pre-download package resource version: {version}, file count: {count}.", resource.Version, _packageFiles.Count);
     }

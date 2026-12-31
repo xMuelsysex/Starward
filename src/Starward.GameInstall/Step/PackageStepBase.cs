@@ -113,7 +113,7 @@ internal class PackageStepBase : StepBase
     {
         if (_context.ExternalPackage is null)
         {
-            if (File.Exists(path))
+            if (await HashService.CheckFileMD5Async(path, size, md5, cancellation).ConfigureAwait(false))
             {
                 _context.AddNetworkBytes(size);
                 _context.AddStorageBytes(size);
@@ -121,15 +121,20 @@ internal class PackageStepBase : StepBase
             }
             string path_tmp = path + ".tmp";
             await _downloadService.DownloadToFileAsync(path_tmp, url, size, _context, cancellation).ConfigureAwait(false);
-            if (await HashService.CheckFileMD5Async(path_tmp, size, md5, cancellation).ConfigureAwait(false))
+            try
             {
+                if (!await HashService.CheckFileMD5Async(path_tmp, size, md5, cancellation).ConfigureAwait(false))
+                {
+                    File.Delete(path_tmp);
+                    throw new FileMD5FailedException(path_tmp, md5);
+                }
                 File.Move(path_tmp, path, true);
             }
-            else
+            catch
             {
-                File.Delete(path_tmp);
-                _logger.LogError("File MD5 check failed, path: {path}, md5: {md5}.", path_tmp, md5);
-                throw new FileMD5FailedException(path_tmp, md5);
+                _context.AddNetworkBytes(-size);
+                _context.AddStorageBytes(-size);
+                throw;
             }
             return;
         }
