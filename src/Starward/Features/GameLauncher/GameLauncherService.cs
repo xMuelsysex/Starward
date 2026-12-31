@@ -569,9 +569,7 @@ internal partial class GameLauncherService
         {
             return true;
         }
-        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installPath));
-        string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-        return Path.GetFullPath(image).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        return GameDirectory.CreateFileMatcher(installPath)(image);
     }
 
 
@@ -760,10 +758,7 @@ internal partial class GameLauncherService
                 return false;
             }
 
-            string normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installPath));
-            string root = Path.EndsInDirectorySeparator(normalizedRoot)
-                ? normalizedRoot
-                : normalizedRoot + Path.DirectorySeparatorChar;
+            var inGameDirectory = GameDirectory.CreateFileMatcher(installPath);
             int currentProcessId = Environment.ProcessId;
             Process[] allProcesses = Process.GetProcesses();
             try
@@ -777,7 +772,7 @@ internal partial class GameLauncherService
                     }
                     string? imagePath = TryGetProcessImagePath(process.Id);
                     if (!string.IsNullOrWhiteSpace(imagePath)
-                        && Path.GetFullPath(imagePath).StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                        && inGameDirectory(imagePath))
                     {
                         return true;
                     }
@@ -858,6 +853,7 @@ internal partial class GameLauncherService
             throw new ShadeLaunchException("请从 Starward 启动页确认着色器联动，或在着色器页关闭联动后使用快捷方式。");
         }
         string executable = ResolveExplicitExecutable(installPath, name);
+        using var directoryLease = GameDirectory.BeginLaunch(Path.GetDirectoryName(executable)!);
         if (await HasBlockingGameProcessCoreAsync(name, installPath, cancellation))
         {
             throw new InvalidOperationException(Lang.LauncherPage_GameIsRunning);
@@ -898,6 +894,7 @@ internal partial class GameLauncherService
         try
         {
             string? targetFolder = installPath ?? GetGameInstallPath(gameId);
+            using var directoryLease = targetFolder is null ? null : GameDirectory.BeginLaunch(targetFolder);
             if (await GetGameProcessAsync(gameId, cancellation, targetFolder) is Process existingProcess)
             {
                 throw new Exception($"Game is running: {existingProcess.ProcessName}.exe ({existingProcess.Id}).");

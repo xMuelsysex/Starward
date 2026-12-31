@@ -49,33 +49,6 @@ public static class ScreenshotBackup
     }
 
 
-    private static string ResolveDirectory(DirectoryInfo directory)
-    {
-        if (directory.Parent is not { } parent)
-        {
-            return directory.FullName;
-        }
-        string path = Path.Combine(ResolveDirectory(parent), directory.Name);
-        FileAttributes attributes;
-        try
-        {
-            attributes = File.GetAttributes(path);
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            // 备份目的地允许尚未创建，先解析已有的父目录。
-            return path;
-        }
-        if (!attributes.HasFlag(FileAttributes.ReparsePoint))
-        {
-            return path;
-        }
-        var target = Directory.ResolveLinkTarget(path, returnFinalTarget: true) as DirectoryInfo
-            ?? throw new IOException($"Cannot resolve screenshot directory: {path}");
-        return ResolveDirectory(target);
-    }
-
-
     internal static int BeforeUninstall(string installPath, string? screenshotPath, string? backupPath, CancellationToken cancellation)
     {
         if (string.IsNullOrWhiteSpace(screenshotPath))
@@ -91,7 +64,7 @@ public static class ScreenshotBackup
             return 0;
         }
 
-        string root = ResolveDirectory(new DirectoryInfo(installPath));
+        string root = GameDirectory.Resolve(installPath);
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int count = 0;
         CopyDirectory(new DirectoryInfo(screenshotPath), "");
@@ -103,7 +76,7 @@ public static class ScreenshotBackup
         void CopyDirectory(DirectoryInfo source, string relative)
         {
             cancellation.ThrowIfCancellationRequested();
-            string resolved = ResolveDirectory(source);
+            string resolved = GameDirectory.Resolve(source.FullName);
             if (!IsInGame(resolved) || !visited.Add(resolved))
             {
                 // 卸载只移除外部目录链接，目标保留在原处。
@@ -128,7 +101,7 @@ public static class ScreenshotBackup
                     {
                         throw new IOException("Screenshot backup folder is unavailable.");
                     }
-                    destination = ResolveDirectory(new DirectoryInfo(Path.Join(backupPath, relative)));
+                    destination = GameDirectory.Resolve(Path.Join(backupPath, relative));
                     if (IsInGame(destination))
                     {
                         throw new IOException($"Screenshot backup folder must be outside the game directory: {destination}");

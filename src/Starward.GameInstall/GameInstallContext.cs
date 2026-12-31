@@ -231,13 +231,22 @@ internal class GameInstallContext
     #region Lifecycle
 
 
+    internal IDisposable? DirectoryLease { get; set; }
+
     private int _scopeDisposed;
 
     internal void DisposeServiceScope()
     {
         if (Interlocked.Exchange(ref _scopeDisposed, 1) == 0)
         {
-            ServiceScope?.Dispose();
+            try
+            {
+                ServiceScope?.Dispose();
+            }
+            finally
+            {
+                DirectoryLease?.Dispose();
+            }
         }
     }
 

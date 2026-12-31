@@ -419,6 +419,8 @@ public class GameInstallRunner
         {
             context = request.ToContext();
             context.ServiceScope = serviceScope;
+            context.DirectoryLease = GameDirectory.BeginWrite(context.InstallPath,
+                allowLaunch: context.Operation is GameInstallOperation.Predownload or GameInstallOperation.PreMerge);
 
             GameConfigIni config = await GameConfigService.GetGameConfigIniAsync(context.InstallPath, cancellation).ConfigureAwait(false) ?? new();
             config.GameBiz = context.GameId.GameBiz;
@@ -979,6 +981,7 @@ public class GameInstallRunner
 
             cancellation.ThrowIfCancellationRequested();
 
+            using var directoryLease = GameDirectory.BeginWrite(installPath);
             if (!Directory.Exists(installPath))
             {
                 _logger.LogWarning("Game folder does not exist: {installPath}", installPath);
@@ -1103,8 +1106,7 @@ public class GameInstallRunner
     private static string? TryFindBlockingProcessInDirectory(string installPath, CancellationToken cancellation)
     {
         const int ERROR_INSUFFICIENT_BUFFER = 122;
-        string normalizedDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installPath));
-        string normalizedRoot = normalizedDirectory + Path.DirectorySeparatorChar;
+        var inGameDirectory = GameDirectory.CreateFileMatcher(installPath);
         int currentProcessId = Environment.ProcessId;
         Process[] allProcesses = Process.GetProcesses();
         try
@@ -1130,7 +1132,7 @@ public class GameInstallRunner
                 {
                     continue;
                 }
-                if (fullImagePath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                if (inGameDirectory(fullImagePath))
                 {
                     return $"{Path.GetFileName(fullImagePath)} (PID {process.Id})";
                 }

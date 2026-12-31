@@ -1,4 +1,5 @@
 using SharpSevenZip;
+using Starward.GameInstall;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -82,13 +83,9 @@ public sealed partial class ModManagementService
     // 安装目录与环境身份使用实际目录，避免 junction 的不同路径指向同一份配置。
     internal static string ResolveDirectoryPath(string path)
     {
-        var directory = new DirectoryInfo(NormalizePath(path));
-        if (!directory.Exists) throw new DirectoryNotFoundException("目录不存在：" + directory.FullName);
-        // Windows 盘根不是可供 ResolveLinkTarget 查询的目录项。
-        if (directory.Parent is not { } parent) return directory.FullName;
-        if (directory.ResolveLinkTarget(returnFinalTarget: true) is { } target)
-            return ResolveDirectoryPath(target.FullName);
-        return NormalizePath(Path.Combine(ResolveDirectoryPath(parent.FullName), directory.Name));
+        string fullPath = NormalizePath(path);
+        if (!Directory.Exists(fullPath)) throw new DirectoryNotFoundException("目录不存在：" + fullPath);
+        return GameDirectory.Resolve(fullPath);
     }
 
     private static bool IsWithin(string path, string root) =>
