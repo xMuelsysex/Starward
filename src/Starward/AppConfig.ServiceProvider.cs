@@ -68,7 +68,7 @@ public static partial class AppConfig
                                                   .Enrich.FromLogContext()
                                                   .MinimumLevel.Override("ZiggyCreatures.Caching.Fusion", Serilog.Events.LogEventLevel.Error)
                                                   .CreateLogger();
-            Log.Information($"Welcome to Starward v{AppVersion}\r\nSystem: {Environment.OSVersion}\r\nCommand Line: {Environment.CommandLine}");
+            Log.Information($"Welcome to Starward v{AppVersion}\r\nSystem: {Environment.OSVersion}");
 
 
             var sc = new ServiceCollection();

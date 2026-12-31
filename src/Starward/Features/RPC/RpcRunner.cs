@@ -26,7 +26,7 @@ public static class RpcRunner
 
     public static void Run(string[] args)
     {
-        if (args.Length < 2 || args[1] is not RpcService.StartupMagic)
+        if (args.Length < 4 || args[1] is not RpcService.StartupMagic || string.IsNullOrWhiteSpace(args[3]))
         {
             return;
         }
@@ -35,35 +35,23 @@ public static class RpcRunner
             return;
         }
 
-        bool parentProcess = false;
-        if (args.Length > 2 && int.TryParse(args[2], out int pid))
+        if (!int.TryParse(args[2], out int pid))
         {
-            try
-            {
-                var p = Process.GetProcessById(pid);
-                p.EnableRaisingEvents = true;
-                p.Exited += (_, _) => Environment.Exit(0);
-            }
-            catch { }
+            return;
         }
-        if (!parentProcess)
+        Process parent;
+        try
         {
-            var instance = App.FindInstanceForKey("Starward.Main");
-            if (instance is null)
-            {
-                return;
-            }
-            var p = Process.GetProcessById((int)instance.ProcessId);
-            p.EnableRaisingEvents = true;
-            p.Exited += (_, _) => Environment.Exit(0);
+            parent = Process.GetProcessById(pid);
         }
-
-        string? authorization = null;
-        if (args.Length > 3)
+        catch (ArgumentException)
         {
-            authorization = args[3];
+            return;
         }
-
+        using var parentProcess = parent;
+        parentProcess.Exited += (_, _) => Environment.Exit(0);
+        parentProcess.EnableRaisingEvents = true;
+        string authorization = args[3];
 
         var builder = WebApplication.CreateBuilder(args);
 
@@ -76,7 +64,7 @@ public static class RpcRunner
                                               .MinimumLevel.Override("Microsoft.Hosting.Lifetime", Serilog.Events.LogEventLevel.Warning)
                                               .MinimumLevel.Override("ZiggyCreatures.Caching.Fusion", Serilog.Events.LogEventLevel.Error)
                                               .CreateLogger();
-        Log.Information($"Welcome to Starward RPC v{AppConfig.AppVersion}\r\nSystem: {Environment.OSVersion}\r\nCommand Line: {Environment.CommandLine}");
+        Log.Information($"Welcome to Starward RPC v{AppConfig.AppVersion}\r\nSystem: {Environment.OSVersion}");
 
         builder.WebHost.ConfigureKestrel(serverOptions =>
         {
@@ -125,18 +113,15 @@ public static class RpcRunner
 
         var app = builder.Build();
 
-        if (!string.IsNullOrWhiteSpace(authorization))
+        app.Use(async (context, next) =>
         {
-            app.Use(async (context, next) =>
+            if (context.Request.Headers.Authorization.ToString() != authorization)
             {
-                if (context.Request.Headers.Authorization.ToString() != authorization)
-                {
-                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    return;
-                }
-                await next(context);
-            });
-        }
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+            await next(context);
+        });
 
         app.MapGrpcService<GameInstallController>();
 

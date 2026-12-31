@@ -17,7 +17,7 @@ internal static class RpcService
 
     public static string PipeName => $"Starward.RPC/{Process.GetCurrentProcess().SessionId}/{AppConfig.AppVersion}";
 
-    public static string Authorization => field ??= RandomNumberGenerator.GetHexString(16);
+    public static string Authorization { get; } = RandomNumberGenerator.GetHexString(16);
 
 
     public static bool CheckRpcServerRunning()
@@ -82,6 +82,7 @@ internal static class RpcService
         var httpClient = new HttpClient(new SocketsHttpHandler
         {
             ConnectCallback = connectionFactory.ConnectAsync,
+            ConnectTimeout = TimeSpan.FromSeconds(5),
             // 防止因为系统代理无法建立连接
             UseProxy = false,
         }, true);
