@@ -97,16 +97,17 @@ internal class DownloadService
         {
             Directory.CreateDirectory(folder);
         }
-        using FileStream fs = File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
-        if (fs.Length > size) fs.SetLength(0);
-        if (fs.Length == size)
-        {
-            context?.AddNetworkBytes(size);
-            context?.AddStorageBytes(size);
-            return;
-        }
         try
         {
+            using FileStream fs = File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+            if (fs.Length > size) fs.SetLength(0);
+            if (fs.Length == size)
+            {
+                progressBytes = size;
+                context?.AddNetworkBytes(size);
+                context?.AddStorageBytes(size);
+                return;
+            }
             using HttpResponseMessage response = await OpenFileResponseAsync(url, fs.Length, size, cancellation).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.PartialContent && response.Content.Headers.ContentRange?.From > 0)
             {
@@ -177,19 +178,20 @@ internal class DownloadService
         {
             Directory.CreateDirectory(folder);
         }
-        using FileStream fs = File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
-        if (fs.Length > size)
-        {
-            fs.SetLength(0);
-        }
-        if (fs.Length == size)
-        {
-            context?.AddNetworkBytes(size);
-            context?.AddStorageBytes(size);
-            return;
-        }
         try
         {
+            using FileStream fs = File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+            if (fs.Length > size)
+            {
+                fs.SetLength(0);
+            }
+            if (fs.Length == size)
+            {
+                progressBytes = size;
+                context?.AddNetworkBytes(size);
+                context?.AddStorageBytes(size);
+                return;
+            }
             long start = checked(offset + fs.Length);
             long end = checked(offset + (size - 1));
             RangeHeaderValue range = new(start, end);
