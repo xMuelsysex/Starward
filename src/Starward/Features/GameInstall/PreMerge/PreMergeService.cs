@@ -93,7 +93,7 @@ internal class PreMergeService : IDisposable
     public async Task<GameInstallProgress> StopTaskAsync(GameInstallProgress task, CancellationToken cancellation)
     {
         GameInstallRequestDTO request = _currentRequest ?? ToRequestDTO(task);
-        GameInstallProgressDTO dto = await _client.StopTaskAsync(request, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: cancellation);
+        GameInstallProgressDTO dto = await _client.StopTaskAsync(request, cancellationToken: cancellation);
         GameInstallProgress result = AddOrUpdateTask(dto);
         StartProgress();
         return result;
@@ -111,7 +111,7 @@ internal class PreMergeService : IDisposable
         {
             return;
         }
-        await _client.StopTaskAsync(request, deadline: DateTime.UtcNow.AddSeconds(3), cancellationToken: cancellation);
+        await _client.StopTaskAsync(request, cancellationToken: cancellation);
     }
 
 

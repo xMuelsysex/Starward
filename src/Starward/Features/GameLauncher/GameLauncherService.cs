@@ -87,7 +87,7 @@ internal partial class GameLauncherService
 
     public static bool IsHoYoPlayGame(GameBiz gameBiz)
     {
-        return GameId.FromGameBiz(gameBiz) is not null;
+        return !gameBiz.IsLocalOnly() && GameId.FromGameBiz(gameBiz) is not null;
     }
 
 
@@ -107,7 +107,7 @@ internal partial class GameLauncherService
     public static bool CanDirectLaunchGame(GameBiz gameBiz)
     {
         return IsHoYoPlayGame(gameBiz)
-            || (IsHypergryphGame(gameBiz) && !string.IsNullOrWhiteSpace(GetGameExeName(gameBiz)));
+            || ((IsHypergryphGame(gameBiz) || gameBiz.IsLocalOnly()) && !string.IsNullOrWhiteSpace(GetGameExeName(gameBiz)));
     }
 
 
@@ -140,7 +140,6 @@ internal partial class GameLauncherService
         }
         else
         {
-            GameEntryService.SetInstallPathNull(gameId);
             return null;
         }
     }
@@ -172,17 +171,21 @@ internal partial class GameLauncherService
         }
         else
         {
-            GameEntryService.SetInstallPathNull(gameId);
             return null;
         }
     }
 
-    /// <summary>
-    /// 修改游戏安装目录
-    /// </summary>
-    /// <param name="gameId"></param>
-    /// <param name="path"></param>
-    /// <returns></returns>
+    /// <summary>手动定位已安装目录时核对游戏程序，首次安装和断点恢复不走此入口。</summary>
+    public async Task ValidateLocatedGameAsync(GameId gameId, string path, CancellationToken cancellation)
+    {
+        if (!Directory.Exists(path) || (CanDirectLaunchGame(gameId.GameBiz)
+            && !await IsGameExeExistsAsync(gameId, path, cancellation)))
+        {
+            throw new DirectoryNotFoundException(Lang.FindGamesDialog_NoGameFilesWereFound);
+        }
+    }
+
+
     public string? ChangeGameInstallPath(GameId gameId, string? path)
     {
         LauncherConfig? model = gameId.GameBiz.IsHypergryph()
@@ -192,8 +195,9 @@ internal partial class GameLauncherService
         {
             throw new ArgumentNullException($"Cannot get LauncherConfig from GameId ({gameId}).");
         }
-        if (Directory.Exists(path))
+        if (path is not null)
         {
+            if (!Directory.Exists(path)) throw new DirectoryNotFoundException(path);
             path = Path.GetFullPath(path);
             string relativePath = GetRelativePathIfInRemovableStorage(path, out bool removable);
             GameEntryService.SetInstallPath(gameId, model.Id, relativePath, removable);
@@ -201,7 +205,6 @@ internal partial class GameLauncherService
         }
         else
         {
-            path = null;
             GameEntryService.SetInstallPath(gameId, model.Id, null, false);
         }
         return path;
@@ -257,16 +260,27 @@ internal partial class GameLauncherService
     }
 
 
+    internal static void ValidateRegisteredPath(GameId gameId, string path)
+    {
+        if (!GetAllGameInstallDirectories(gameId).Any(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase)
+            && (x.Removable || Directory.Exists(path))))
+        {
+            throw new DirectoryNotFoundException(path);
+        }
+    }
+
+
     public string? SelectGameInstallPath(GameId gameId, string path)
     {
-        GameEntryService.SelectInstallDirectory(gameId, path);
+        ValidateRegisteredPath(gameId, path);
+        if (!GameEntryService.SelectInstallDirectory(gameId, path)) throw new DirectoryNotFoundException(path);
         return GetGameInstallPath(gameId);
     }
 
 
     public string? RemoveGameInstallPath(GameId gameId, string path)
     {
-        GameEntryService.RemoveInstallDirectory(gameId, path);
+        if (!GameEntryService.RemoveInstallDirectory(gameId, path)) throw new DirectoryNotFoundException(path);
         return GetGameInstallPath(gameId);
     }
 
@@ -475,6 +489,10 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? GetGameExeName(GameBiz gameBiz)
     {
+        if (GameSelectorCatalog.Current.FindLocalServer(gameBiz) is { } local)
+        {
+            return local.ExecutableName;
+        }
         string? name = gameBiz.Value switch
         {
             GameBiz.hk4e_cn or GameBiz.hk4e_bilibili => "YuanShen.exe",
@@ -514,15 +532,46 @@ internal partial class GameLauncherService
     /// </summary>
     /// <param name="gameId"></param>
     /// <returns></returns>
-    public async Task<Process?> GetGameProcessAsync(GameId gameId, CancellationToken cancellation)
+    public async Task<Process?> GetGameProcessAsync(GameId gameId, CancellationToken cancellation, string? installPath = null)
     {
         if (gameId.GameBiz.IsHypergryph() && !CanDirectLaunchGame(gameId.GameBiz))
         {
             return null;
         }
         int currentSessionId = Process.GetCurrentProcess().SessionId;
-        var name = (await GetGameExeNameAsync(gameId, cancellation)).Replace(".exe", "");
-        return Process.GetProcessesByName(name).Where(x => x.SessionId == currentSessionId && !IsProcessPending(x)).FirstOrDefault();
+        var name = Path.GetFileNameWithoutExtension(await GetGameExeNameAsync(gameId, cancellation));
+        installPath ??= GetGameInstallPath(gameId);
+        Process? found = null;
+        foreach (Process process in Process.GetProcessesByName(name))
+        {
+            try
+            {
+                if (found is null && process.SessionId == currentSessionId && !TryHasProcessExited(process)
+                    && MatchesInstallDirectory(process, installPath) && !IsProcessPending(process))
+                {
+                    found = process;
+                }
+            }
+            catch (InvalidOperationException) { } // 枚举后进程已退出。
+            finally
+            {
+                if (!ReferenceEquals(process, found)) process.Dispose();
+            }
+        }
+        return found;
+    }
+
+
+    internal static bool MatchesInstallDirectory(Process process, string? installPath)
+    {
+        // 不同服区可能有同名程序。无权读取映像时沿用同名保护。
+        if (string.IsNullOrWhiteSpace(installPath) || TryGetProcessImagePath(process.Id) is not { } image)
+        {
+            return true;
+        }
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installPath));
+        string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        return Path.GetFullPath(image).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
 
 
@@ -573,7 +622,7 @@ internal partial class GameLauncherService
         }
     }
 
-    private static readonly ConcurrentDictionary<GameId, GameLaunchUninstallGate> _launchUninstallGates = new();
+    private static readonly ConcurrentDictionary<GameId, GameLaunchUninstallGate> _launchUninstallGates = new(GameInstallIdentity.Comparer);
 
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     private const int ERROR_INSUFFICIENT_BUFFER = 122;
@@ -691,7 +740,7 @@ internal partial class GameLauncherService
                     foreach (Process process in named)
                     {
                         cancellation.ThrowIfCancellationRequested();
-                        if (process.SessionId == currentSessionId && !TryHasProcessExited(process))
+                        if (process.SessionId == currentSessionId && !TryHasProcessExited(process) && MatchesInstallDirectory(process, installPath))
                         {
                             return true;
                         }
@@ -792,10 +841,49 @@ internal partial class GameLauncherService
     }
 
 
-    public Task<Process?> StartGameAsync(GameBiz gameBiz, string? installPath = null, bool shadeConsent = false, CancellationToken cancellation = default)
+    public async Task<Process?> StartGameAsync(GameBiz gameBiz, string? installPath = null, bool shadeConsent = false, CancellationToken cancellation = default)
     {
-        GameId gameId = GameId.FromAnyGameBiz(gameBiz) ?? throw new NotSupportedException($"{gameBiz} direct launch is not supported.");
-        return StartGameAsync(gameId, installPath, shadeConsent, cancellation);
+        if (GameId.FromAnyGameBiz(gameBiz) is { } gameId)
+        {
+            return await StartGameAsync(gameId, installPath, shadeConsent, cancellation);
+        }
+        // 本地服没有安装包身份，外部入口只认已配置的程序和指定的游戏目录。
+        if (GameSelectorCatalog.Current.FindLocalServer(gameBiz)?.ExecutableName is not { Length: > 0 } name
+            || Path.GetFileName(name) != name || !Path.GetExtension(name).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotSupportedException($"{gameBiz} direct launch is not supported.");
+        }
+        if (AppConfig.GetService<ShadeService>().IsEnabled(gameBiz))
+        {
+            throw new ShadeLaunchException("请从 Starward 启动页确认着色器联动，或在着色器页关闭联动后使用快捷方式。");
+        }
+        string executable = ResolveExplicitExecutable(installPath, name);
+        if (await HasBlockingGameProcessCoreAsync(name, installPath, cancellation))
+        {
+            throw new InvalidOperationException(Lang.LauncherPage_GameIsRunning);
+        }
+        cancellation.ThrowIfCancellationRequested();
+        Process? process = Process.Start(new ProcessStartInfo(executable)
+        {
+            WorkingDirectory = Path.GetDirectoryName(executable),
+            UseShellExecute = true,
+        });
+        if (process is not null)
+        {
+            _playTimeRecorderService.StartProcessToLog(gameBiz, process.Id);
+        }
+        return process;
+    }
+
+
+    private static string ResolveExplicitExecutable(string? folder, string name)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException(Lang.FindGamesDialog_NoGameFilesWereFound);
+        }
+        string executable = Path.Join(Path.GetFullPath(folder), name);
+        return File.Exists(executable) ? executable : throw new FileNotFoundException("Game exe not found", executable);
     }
 
 
@@ -809,7 +897,8 @@ internal partial class GameLauncherService
         using IDisposable launchScope = AcquireLaunchScope(gameId);
         try
         {
-            if (await GetGameProcessAsync(gameId, cancellation) is Process existingProcess)
+            string? targetFolder = installPath ?? GetGameInstallPath(gameId);
+            if (await GetGameProcessAsync(gameId, cancellation, targetFolder) is Process existingProcess)
             {
                 throw new Exception($"Game is running: {existingProcess.ProcessName}.exe ({existingProcess.Id}).");
             }
@@ -822,13 +911,9 @@ internal partial class GameLauncherService
                 return standalone.Process;
             }
             string? exe = null, verb = null;
-            if (Directory.Exists(installPath) && (!gameId.GameBiz.IsHypergryph() || CanDirectLaunchGame(gameId.GameBiz)))
+            if (installPath is not null)
             {
-                var e = Path.Join(installPath, await GetGameExeNameAsync(gameId, cancellation));
-                if (File.Exists(e))
-                {
-                    exe = e;
-                }
+                exe = ResolveExplicitExecutable(installPath, await GetGameExeNameAsync(gameId, cancellation));
             }
             bool thirdPartyTool = false;
             if (string.IsNullOrWhiteSpace(exe) && AppConfig.GetEnableThirdPartyTool(gameId))
@@ -852,7 +937,7 @@ internal partial class GameLauncherService
                 {
                     throw new NotSupportedException($"The executable for {gameId.GameBiz} is not verified. Configure a third-party launcher in game settings.");
                 }
-                var folder = GetGameInstallPath(gameId);
+                var folder = targetFolder ?? throw new DirectoryNotFoundException(Lang.FindGamesDialog_NoGameFilesWereFound);
                 var name = await GetGameExeNameAsync(gameId, cancellation);
                 exe = Path.Join(folder, name);
                 verb = "runas";
@@ -878,6 +963,7 @@ internal partial class GameLauncherService
             sb.Append(AppConfig.GetStartArgument(gameId)?.Trim());
             await AppendDX12Async(sb, gameId, token);
             await AppendLoginAuthTicketAsync(sb, gameId, token);
+            cancellation.ThrowIfCancellationRequested();
             SetGenshinEnableHDR(gameId);
             string arg = sb.ToString();
 
@@ -894,16 +980,17 @@ internal partial class GameLauncherService
                 Verb = verb,
                 WorkingDirectory = Path.GetDirectoryName(exe),
             };
+            cancellation.ThrowIfCancellationRequested();
             ShadeLaunchResult? shadeResult = shadeEnabled ? await shadeLauncher.StartAsync(gameId.GameBiz, exe, info, shadeConsent) : null;
             Process? process = shadeEnabled ? shadeResult!.StartedProcess : Process.Start(info);
             if (process != null)
             {
                 if (shadeResult?.DirectGame == false)
                 {
-                    return await RegisterShadeGameAsync(gameId, shadeLauncher, shadeResult.Session, cancellation);
+                    return await RegisterShadeGameAsync(gameId, shadeLauncher, shadeResult.Session, targetFolder);
                 }
                 Process? gameProcess;
-                if (gameId.GameBiz.IsHypergryph())
+                if (gameId.GameBiz.IsHypergryph() || gameId.GameBiz.IsLocalOnly())
                 {
                     if (!CanDirectLaunchGame(gameId.GameBiz))
                     {
@@ -912,7 +999,7 @@ internal partial class GameLauncherService
                     }
                     if (thirdPartyTool || AppConfig.StartGameWithCMD)
                     {
-                        gameProcess = await _playTimeRecorderService.StartProcessToLogAsync(gameId.GameBiz);
+                        gameProcess = await _playTimeRecorderService.StartProcessToLogAsync(gameId.GameBiz, targetFolder);
                     }
                     else
                     {
@@ -922,7 +1009,7 @@ internal partial class GameLauncherService
                 }
                 else if (thirdPartyTool || AppConfig.StartGameWithCMD)
                 {
-                    gameProcess = await _playTimeRecorderService.StartProcessToLogAsync(gameId);
+                    gameProcess = await _playTimeRecorderService.StartProcessToLogAsync(gameId, targetFolder);
                 }
                 else
                 {
@@ -966,23 +1053,24 @@ internal partial class GameLauncherService
         }
         var launcher = AppConfig.GetService<ShadeLaunchService>();
         var result = await launcher.StartAsync(gameId.GameBiz, target, new ProcessStartInfo(), consent);
-        return (true, result.WaitingForTarget ? null : await RegisterShadeGameAsync(gameId, launcher, result.Session, cancellation));
+        return (true, result.WaitingForTarget ? null : await RegisterShadeGameAsync(gameId, launcher, result.Session, null));
     }
 
 
-    private async Task<Process?> RegisterShadeGameAsync(GameId gameId, ShadeLaunchService launcher, ShadeLaunchSession? session, CancellationToken cancellation)
+    private async Task<Process?> RegisterShadeGameAsync(GameId gameId, ShadeLaunchService launcher, ShadeLaunchSession? session, string? installPath)
     {
         var settings = ShadeSettings.Current;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(settings.GameDetectionTimeoutSeconds));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, timeout.Token);
+        // 启动器已接手外部进程，离开页面不能中断后续记录与退出清理。
+        installPath ??= GetGameInstallPath(gameId);
         try
         {
             while (true)
             {
-                var process = await GetGameProcessAsync(gameId, linked.Token);
+                var process = await GetGameProcessAsync(gameId, timeout.Token, installPath);
                 if (process is not null)
                 {
-                    if (gameId.GameBiz.IsHypergryph())
+                    if (gameId.GameBiz.IsHypergryph() || gameId.GameBiz.IsLocalOnly())
                     {
                         _playTimeRecorderService.StartProcessToLog(gameId.GameBiz, process.Id);
                     }
@@ -996,7 +1084,7 @@ internal partial class GameLauncherService
                     }
                     return process;
                 }
-                await Task.Delay(settings.GameDetectionIntervalMilliseconds, linked.Token);
+                await Task.Delay(settings.GameDetectionIntervalMilliseconds, timeout.Token);
             }
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)

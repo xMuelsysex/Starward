@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.Win32;
 using Starward.Core.HoYoPlay;
 using Starward.Core.Hypergryph;
+using Starward.Features.GameInstall;
 using Starward.Features.GameLauncher;
 using Starward.GameInstall;
 using Starward.GameInstall.Model;
@@ -38,11 +39,6 @@ public sealed partial class FindGamesDialog : ContentDialogBase
 
 
     public List<FindGameModel> FindGames { get; set => SetProperty(ref field, value); }
-
-
-    public bool GameInstallPathChanged { get; set; }
-
-
 
 
     [RelayCommand]
@@ -81,22 +77,27 @@ public sealed partial class FindGamesDialog : ContentDialogBase
                     string? installPath = gameKey?.GetValue("GameInstallPath") as string;
                     if (Directory.Exists(installPath) && gameInfos.FirstOrDefault(x => x.GameBiz == gameBiz) is GameInfo gameInfo)
                     {
-                        GameConfig? gameConfig = await _hoYoPlayService.GetGameConfigAsync(gameInfo, UnloadCancellationToken);
-                        if (gameConfig is not null)
+                        var candidates = new List<FindGameModel>();
+                        foreach (GameId gameId in GetPackageIds(gameInfo))
                         {
-                            models.Add(new FindGameModel
+                            GameConfig? gameConfig = await _hoYoPlayService.GetGameConfigAsync(gameId, UnloadCancellationToken);
+                            if (gameConfig is not null && File.Exists(Path.Join(installPath, gameConfig.ExeFileName)))
                             {
-                                IsSelected = true,
-                                LauncherConfig = launcher,
-                                GameInfo = gameInfo,
-                                GameConfig = gameConfig,
-                                Paths = [new FindGameModelPath
-                                {
-                                    InstallPath = installPath,
-                                    Version = (await GameConfigService.GetGameConfigIniAsync(installPath, UnloadCancellationToken))?.GameVersion?.ToString(),
-                                    SizeText = GetFolderSize(installPath),
-                                }],
-                            });
+                                candidates.Add(new() { LauncherConfig = launcher, GameInfo = gameInfo, GameConfig = gameConfig });
+                            }
+                        }
+                        if (candidates.Count == 0) continue;
+                        var path = new FindGameModelPath
+                        {
+                            InstallPath = installPath,
+                            Version = (await GameConfigService.GetGameConfigIniAsync(installPath, UnloadCancellationToken))?.GameVersion?.ToString(),
+                            SizeText = await Task.Run(() => GetFolderSize(installPath, UnloadCancellationToken), UnloadCancellationToken),
+                        };
+                        foreach (FindGameModel model in candidates)
+                        {
+                            model.IsSelected = candidates.Count == 1;
+                            model.Paths.Add(path);
+                            models.Add(model);
                         }
                     }
                 }
@@ -237,38 +238,18 @@ public sealed partial class FindGamesDialog : ContentDialogBase
             {
                 if (gameInfo.DisplayStatus is GameInfoDisplayStatus.LAUNCHER_GAME_DISPLAY_STATUS_AVAILABLE)
                 {
-                    if (gameInfo.GameServerConfigs?.Count > 0)
+                    foreach (GameId gameId in GetPackageIds(gameInfo))
                     {
-                        foreach (GameServerConfig server in gameInfo.GameServerConfigs)
-                        {
-                            GameId gameId = new GameId(server.GameId, gameInfo.GameBiz);
-                            GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameId, cancellation);
-                            if (config is not null)
-                            {
-                                FindGameModel model = new()
-                                {
-                                    LauncherConfig = launcher,
-                                    GameInfo = gameInfo,
-                                    GameConfig = config,
-                                    ScanInfo = await _hoYoPlayService.GetGameScanInfoAsync(gameId, cancellation)
-                                };
-                                models.Add(model);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameInfo, cancellation);
+                        GameConfig? config = await _hoYoPlayService.GetGameConfigAsync(gameId, cancellation);
                         if (config is not null)
                         {
-                            FindGameModel model = new()
+                            models.Add(new()
                             {
                                 LauncherConfig = launcher,
                                 GameInfo = gameInfo,
                                 GameConfig = config,
-                                ScanInfo = await _hoYoPlayService.GetGameScanInfoAsync(gameInfo, cancellation)
-                            };
-                            models.Add(model);
+                                ScanInfo = await _hoYoPlayService.GetGameScanInfoAsync(gameId, cancellation)
+                            });
                         }
                     }
                 }
@@ -276,6 +257,16 @@ public sealed partial class FindGamesDialog : ContentDialogBase
         }
 
         return models;
+    }
+
+
+    private static IEnumerable<GameId> GetPackageIds(GameInfo info)
+    {
+        if (info.GameServerConfigs?.Count > 0)
+        {
+            return info.GameServerConfigs.Select(server => new GameId(server.GameId, info.GameBiz));
+        }
+        return [info];
     }
 
 
@@ -371,6 +362,8 @@ public sealed partial class FindGamesDialog : ContentDialogBase
                         {
                             list = GetFallbackMatches(models, name, configIni.GameBiz);
                         }
+                        if (list.Count == 0) continue;
+                        string? size = GetFolderSize(dir, cancellation);
                         if (list.Count == 1)
                         {
                             FindGameModel item = list[0];
@@ -378,23 +371,24 @@ public sealed partial class FindGamesDialog : ContentDialogBase
                             {
                                 InstallPath = dir,
                                 Version = GetGameVersion(item, md5, configIni),
-                                SizeText = GetFolderSize(dir),
+                                SizeText = size,
                             });
                             if (!result.Contains(item))
                             {
                                 result.Add(item);
                             }
                         }
-                        else if (list.Count > 0)
+                        else
                         {
-                            if (configIni is not null && list.FirstOrDefault(x => !x.GameInfo.GameBiz.IsHypergryph()
-                                && x.LauncherConfig.Channel == configIni.Channel && x.LauncherConfig.SubChannel == configIni.SubChannel) is FindGameModel item)
+                            var matches = list.Where(x => configIni is not null && !x.GameInfo.GameBiz.IsHypergryph()
+                                && x.LauncherConfig.Channel == configIni.Channel && x.LauncherConfig.SubChannel == configIni.SubChannel).ToList();
+                            if (matches.Count == 1 && matches[0] is FindGameModel item)
                             {
                                 item.Paths.Add(new FindGameModelPath
                                 {
                                     InstallPath = dir,
                                     Version = GetGameVersion(item, md5, configIni),
-                                    SizeText = GetFolderSize(dir),
+                                    SizeText = size,
                                 });
                                 if (!result.Contains(item))
                                 {
@@ -403,14 +397,14 @@ public sealed partial class FindGamesDialog : ContentDialogBase
                             }
                             else
                             {
-                                foreach (FindGameModel item1 in list)
+                                foreach (FindGameModel item1 in matches.Count > 0 ? matches : list)
                                 {
-                                    item1.RequiresServerConfirmation |= item1.GameInfo.GameBiz.IsHypergryph();
+                                    item1.RequiresServerConfirmation = true;
                                     item1.Paths.Add(new FindGameModelPath
                                     {
                                         InstallPath = dir,
                                         Version = GetGameVersion(item1, md5, configIni),
-                                        SizeText = GetFolderSize(dir),
+                                        SizeText = size,
                                     });
                                     if (!result.Contains(item1))
                                     {
@@ -428,10 +422,17 @@ public sealed partial class FindGamesDialog : ContentDialogBase
     }
 
 
-    private static string GetFolderSize(string folder)
+    private string? GetFolderSize(string folder, CancellationToken cancellation)
     {
-        long size = new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(x => x.Length);
-        return $"{(double)size / (1 << 30):F2} GB";
+        try
+        {
+            return GameLauncherService.GetGameSize(folder, cancellation);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Read game size for {Folder}.", folder);
+            return null;
+        }
     }
 
 
@@ -439,30 +440,47 @@ public sealed partial class FindGamesDialog : ContentDialogBase
     [RelayCommand]
     private async Task AddGames()
     {
+        bool changed = false;
         try
         {
             if (FindGames is null)
             {
                 return;
             }
-            if (FindGames.Count(x => x.IsSelected) is 0)
+            var selected = FindGames.Where(x => x.IsSelected)
+                .Select(x => (Item: x, Path: Path.GetFullPath(x.Paths[x.SelectIndex].InstallPath))).ToList();
+            if (selected.Count == 0) return;
+            foreach (var (item, path) in selected)
             {
-                return;
-            }
-
-            foreach (FindGameModel? item in FindGames.Where(x => x.IsSelected))
-            {
-                string path = Path.GetFullPath(item.Paths[item.SelectIndex].InstallPath);
                 string relativePath = GameLauncherService.GetRelativePathIfInRemovableStorage(path, out bool removable);
-                GameEntryService.SetInstallPath(item.GameInfo, item.LauncherConfig.Id, relativePath, removable);
+                GameId gameId = new(item.GameConfig.GameId.Id, item.GameInfo.GameBiz);
+                void ValidateExecutable()
+                {
+                    if (!File.Exists(Path.Join(path, item.GameConfig.ExeFileName)))
+                    {
+                        throw new FileNotFoundException(Lang.FindGamesDialog_NoGameFilesWereFound);
+                    }
+                }
+                ValidateExecutable();
+                await AppConfig.GetService<GameInstallService>().ChangePathAsync(gameId, path,
+                    () =>
+                    {
+                        ValidateExecutable();
+                        GameEntryService.SetInstallPath(gameId, item.LauncherConfig.Id, relativePath, removable);
+                    });
+                changed = true;
                 WeakReferenceMessenger.Default.Send(new PinGameIconMessage(item.GameInfo, item.LauncherConfig, true));
             }
-            GameInstallPathChanged = true;
             Close();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Find games: add games.");
+            InAppToast.MainWindow?.Error(ex);
+        }
+        finally
+        {
+            if (changed) WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
         }
     }
 }
@@ -483,6 +501,9 @@ public class FindGameModel : ObservableObject
 
     public bool RequiresServerConfirmation { get; set; }
 
+    public string DisplayName => GameInfo.GameServerConfigs?.FirstOrDefault(x => x.GameId == GameConfig.GameId.Id)?.I18nName
+        ?? GameInfo.Display.Name;
+
     public int SelectIndex { get; set; }
 
     public List<FindGameModelPath> Paths { get; set; } = new();
@@ -495,5 +516,5 @@ public class FindGameModelPath
 
     public string? Version { get; set; }
 
-    public string SizeText { get; set; }
+    public string? SizeText { get; set; }
 }

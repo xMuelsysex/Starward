@@ -21,6 +21,8 @@ public abstract partial class PageBase : Page
 
     protected CancellationToken UnloadCancellationToken => UnloadCancellationTokenSource.Token;
 
+    protected void CancelPageOperations() => UnloadCancellationTokenSource.Cancel();
+
 
     public PageBase()
     {

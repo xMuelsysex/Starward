@@ -44,10 +44,55 @@ internal class GameInstallService
     private readonly Dictionary<GameId, GameInstallProgress> _completedTasks = new(GameInstallIdentity.Comparer);
     private readonly object _progressLock = new();
 
+    private readonly ConcurrentDictionary<GameId, byte> _changingTasks = new(GameInstallIdentity.Comparer);
+
+
+    private sealed class TaskChange(GameInstallService owner, GameId gameId) : IDisposable
+    {
+        public void Dispose() => owner._changingTasks.TryRemove(gameId, out _);
+    }
+
+
+    private TaskChange BeginTaskChange(GameId gameId)
+    {
+        if (!_changingTasks.TryAdd(gameId, 0))
+        {
+            throw new InvalidOperationException($"An installation operation for {gameId} is already in progress.");
+        }
+        return new TaskChange(this, gameId);
+    }
+
 
     public GameInstallProgress? GetGameInstallTask(GameId gameId)
     {
         return _tasks.GetValueOrDefault(gameId);
+    }
+
+
+    public async Task ChangePathAsync(GameId gameId, string? newPath, Action applyChange)
+    {
+        using var change = BeginTaskChange(gameId);
+        if (GetGameInstallTask(gameId) is { State: not (RunnerState.Stop or RunnerState.Finish) } task
+            && (newPath is null || !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(newPath)),
+                Path.TrimEndingDirectorySeparator(task.InstallPath), StringComparison.OrdinalIgnoreCase)))
+        {
+            await StopTaskCoreAsync(task);
+            if (GetGameInstallTask(gameId) is { State: not (RunnerState.Stop or RunnerState.Finish) })
+            {
+                throw new InvalidOperationException($"The installation task for {gameId} is still active.");
+            }
+        }
+        applyChange();
+    }
+
+
+    private static async Task EnsureGameStoppedAsync(GameId gameId, GameInstallOperation operation, string path, CancellationToken cancellation)
+    {
+        if (operation != GameInstallOperation.Predownload
+            && await GameLauncherService.HasBlockingGameProcessCoreAsync(GameLauncherService.GetGameExeName(gameId.GameBiz), path, cancellation))
+        {
+            throw new InvalidOperationException(Lang.LauncherPage_GameIsRunning);
+        }
     }
 
 
@@ -262,9 +307,9 @@ internal class GameInstallService
     }
 
 
-    public async Task<GameInstallProgress?> StartInstallAsync(GameId gameId, string installPath, string categoryScenario, AudioLanguage audioLanguage, CancellationToken cancellation)
+    public async Task<GameInstallProgress?> StartInstallAsync(GameId gameId, string installPath, string categoryScenario, AudioLanguage audioLanguage, CancellationToken cancellation, Action onStarted)
     {
-        return await StartOrContinueTaskAsync(GameInstallOperation.Install, gameId, installPath, categoryScenario, audioLanguage, cancellation);
+        return await StartOrContinueTaskAsync(GameInstallOperation.Install, gameId, installPath, categoryScenario, audioLanguage, cancellation, onStarted: onStarted);
     }
 
 
@@ -324,9 +369,11 @@ internal class GameInstallService
     }
 
 
-    private async Task<GameInstallProgress?> StartOrContinueTaskAsync(GameInstallOperation operation, GameId gameId, string installPath, string? categoryScenario, AudioLanguage audioLanguage, CancellationToken cancellation, List<string>? blockList = null)
+    private async Task<GameInstallProgress?> StartOrContinueTaskAsync(GameInstallOperation operation, GameId gameId, string installPath, string? categoryScenario, AudioLanguage audioLanguage, CancellationToken cancellation, List<string>? blockList = null, Action? onStarted = null)
     {
         GameInstallIdentity.ValidateTask(gameId, operation);
+        using var change = BeginTaskChange(gameId);
+        await EnsureGameStoppedAsync(gameId, operation, installPath, cancellation);
         LauncherConfig? launcher;
         if (gameId.GameBiz.IsHypergryph())
         {
@@ -374,8 +421,17 @@ internal class GameInstallService
             int limit = (int)Math.Clamp(AppConfig.SpeedLimitKBPerSecond * 1024L, 0, int.MaxValue);
             await _gameInstallerClient.SetRateLimiterAsync(new RateLimiterMessage { Enable = limit > 0, BytesPerSecond = limit }, cancellationToken: cancellation);
             var created = await _gameInstallerClient.CreateContextAsync(request, cancellationToken: cancellation);
-            AddOrUpdateTask(created);
+            var prepared = AddOrUpdateTask(created);
             request.Generation = created.Generation;
+            try
+            {
+                await EnsureGameStoppedAsync(gameId, operation, installPath, cancellation);
+            }
+            catch
+            {
+                if (prepared.State == RunnerState.Queue) await StopTaskCoreAsync(prepared);
+                throw;
+            }
             GameInstallProgressDTO dto;
             try
             {
@@ -388,6 +444,7 @@ internal class GameInstallService
             }
             var task = AddOrUpdateTask(dto);
             StartUpdateTaskProgress();
+            if (task.State is not (RunnerState.Stop or RunnerState.Error)) onStarted?.Invoke();
             return task;
         }
         else
@@ -421,6 +478,9 @@ internal class GameInstallService
 
     public async Task<GameInstallProgress> ContinueTaskAsync(GameInstallProgress task)
     {
+        GameInstallIdentity.ValidateTask(task.GameId, task.Operation);
+        using var change = BeginTaskChange(task.GameId);
+        await EnsureGameStoppedAsync(task.GameId, task.Operation, task.InstallPath, CancellationToken.None);
         if (await RpcService.EnsureRpcServerRunningAsync())
         {
             _logger.LogInformation("Continue game install task: {gameId} {gameBiz}", task.GameId.Id, task.GameId.GameBiz);
@@ -444,11 +504,18 @@ internal class GameInstallService
 
     public async Task<GameInstallProgress> StopTaskAsync(GameInstallProgress task)
     {
+        using var change = BeginTaskChange(task.GameId);
+        return await StopTaskCoreAsync(task);
+    }
+
+
+    private async Task<GameInstallProgress> StopTaskCoreAsync(GameInstallProgress task)
+    {
         if (RpcService.CheckRpcServerRunning())
         {
             await RpcService.EnsureRpcServerRunningAsync();
             _logger.LogInformation("Stop game install task: {gameId} {gameBiz}", task.GameId.Id, task.GameId.GameBiz);
-            var dto = await _gameInstallerClient.StopTaskAsync(ToRequestDTO(task), deadline: DateTime.UtcNow.AddSeconds(3));
+            var dto = await _gameInstallerClient.StopTaskAsync(ToRequestDTO(task));
             task = AddOrUpdateTask(dto);
             StartUpdateTaskProgress();
         }
@@ -466,6 +533,7 @@ internal class GameInstallService
     public async Task<bool> StartUninstallAsync(GameId gameId, string installPath, CancellationToken cancellation = default)
     {
         GameInstallIdentity.ValidateUninstall(gameId);
+        using var change = BeginTaskChange(gameId);
         bool external = gameId.GameBiz.IsHypergryph();
         cancellation.ThrowIfCancellationRequested();
         if (!GameLauncherService.TryAcquireUninstallScope(gameId, out IDisposable? uninstallScope))

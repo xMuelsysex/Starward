@@ -94,7 +94,7 @@ internal class UrlProtocolService
                     if (GameBiz.TryParse(uri.AbsolutePath.Trim('/'), out GameBiz biz))
                     {
                         var kvs = HttpUtility.ParseQueryString(uri.Query);
-                        GameId? gameId = GameId.FromGameBiz(biz);
+                        GameId? gameId = biz.IsLocalOnly() ? null : GameId.FromGameBiz(biz);
                         var playTimeService = AppConfig.GetService<PlayTimeRecordService>();
                         if (int.TryParse(kvs["pid"], out int pid))
                         {
@@ -102,7 +102,7 @@ internal class UrlProtocolService
                             {
                                 await playTimeService.StartProcessToLogAsync(gameId, pid);
                             }
-                            else if (CanTrackHypergryphPlayTime(biz))
+                            else if (CanTrackLocalPlayTime(biz))
                             {
                                 playTimeService.StartProcessToLog(biz, pid);
                             }
@@ -113,7 +113,7 @@ internal class UrlProtocolService
                             {
                                 await playTimeService.StartProcessToLogAsync(gameId);
                             }
-                            else if (CanTrackHypergryphPlayTime(biz))
+                            else if (CanTrackLocalPlayTime(biz))
                             {
                                 await playTimeService.StartProcessToLogAsync(biz);
                             }
@@ -137,9 +137,9 @@ internal class UrlProtocolService
     }
 
 
-    private static bool CanTrackHypergryphPlayTime(GameBiz biz)
+    private static bool CanTrackLocalPlayTime(GameBiz biz)
     {
-        return GameLauncherService.IsHypergryphGame(biz)
+        return (GameLauncherService.IsHypergryphGame(biz) || biz.IsLocalOnly())
             && !string.IsNullOrWhiteSpace(GameLauncherService.GetGameExeName(biz));
     }
 

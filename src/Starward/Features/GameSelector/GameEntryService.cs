@@ -99,17 +99,6 @@ public class GameEntryService
 
 
 
-    public static void SetInstallPathNull(GameId gameId)
-    {
-        try
-        {
-            using var dapper = DatabaseService.CreateConnection();
-            dapper.Execute("UPDATE GameEntry SET InstallPath = NULL, Removable = 0 WHERE GameId = @gameId;", new { gameId = gameId.Id });
-        }
-        catch { }
-    }
-
-
     internal static List<GameInstallDirectory> GetInstallDirectories(GameId gameId)
     {
         GameEntry? entry = GetFromId(gameId);

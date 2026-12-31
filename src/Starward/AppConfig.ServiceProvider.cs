@@ -112,8 +112,8 @@ public static partial class AppConfig
             {
                 var game = GameId.FromAnyGameBiz(new(installation.GameBiz))
                     ?? throw new NotSupportedException($"无法识别 Mod 安装目录对应的游戏：{installation.GameBiz}。");
-                using var process = await sp.GetRequiredService<GameLauncherService>().GetGameProcessAsync(game, token).ConfigureAwait(false);
-                return process is not null;
+                return await sp.GetRequiredService<GameLauncherService>()
+                    .HasBlockingGameProcessAsync(game, installation.InstallPath, token).ConfigureAwait(false);
             }));
         sc.AddHttpClient<ModMarketService>();
         sc.AddSingleton<ShadeService>();

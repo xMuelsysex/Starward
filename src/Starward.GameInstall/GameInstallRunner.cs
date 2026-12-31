@@ -342,8 +342,23 @@ public class GameInstallRunner
     /// </summary>
     /// <param name="request"></param>
     /// <returns></returns>
-    public GameInstallProgress StopTask(GameInstallRequest request)
+    public GameInstallProgress StopTask(GameInstallRequest request) => StopTask(request, out _);
+
+
+    public async Task<GameInstallProgress> StopTaskAsync(GameInstallRequest request)
     {
+        GameInstallProgress progress = StopTask(request, out Task? running);
+        if (running is not null)
+        {
+            await AwaitTaskExitAsync(running).ConfigureAwait(false);
+        }
+        return progress;
+    }
+
+
+    private GameInstallProgress StopTask(GameInstallRequest request, out Task? running)
+    {
+        running = null;
         GameLifecycleSlot slot = GetTaskSlot(request);
         GameInstallProgress progress;
 
@@ -364,6 +379,7 @@ public class GameInstallRunner
 
                 if (ReferenceEquals(slot.RunningContext, context) && slot.RunningTask is not null)
                 {
+                    running = slot.RunningTask;
                     slot.RunningCancel?.Cancel();
                 }
                 else

@@ -405,7 +405,8 @@ public sealed partial class InstallGameDialog : ContentDialogBase
             ErrorMessage = null;
             string installPath = InstallationPath;
             AudioLanguage audio = CurrentGameId.GameBiz.IsHypergryph() ? AudioLanguage.None : GetDefaultAudioLanguage();
-            GameInstallProgress? task = await _gameInstallService.StartInstallAsync(CurrentGameId, installPath, SelectedCategoryScenario, audio, UnloadCancellationToken);
+            GameInstallProgress? task = await _gameInstallService.StartInstallAsync(CurrentGameId, installPath, SelectedCategoryScenario, audio, UnloadCancellationToken,
+                () => _gameLauncherService.ChangeGameInstallPath(CurrentGameId, installPath));
             if (task is null)
             {
                 ErrorMessage = Lang.GachaLogPage_OperationCanceled;
@@ -416,7 +417,6 @@ public sealed partial class InstallGameDialog : ContentDialogBase
                 ErrorMessage = string.IsNullOrWhiteSpace(task.ErrorMessage) ? Lang.DownloadGamePage_UnknownError : task.ErrorMessage;
                 return;
             }
-            _gameLauncherService.ChangeGameInstallPath(CurrentGameId, installPath);
             WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
             WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
             Close();

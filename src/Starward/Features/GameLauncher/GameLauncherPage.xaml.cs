@@ -57,6 +57,9 @@ public sealed partial class GameLauncherPage : PageBase
         _dispatchTimer = DispatcherQueue.CreateTimer();
         _dispatchTimer.Interval = TimeSpan.FromMilliseconds(100);
         _dispatchTimer.Tick += UpdateGameInstallTaskProgress;
+        _processTimer = DispatcherQueue.CreateTimer();
+        _processTimer.Interval = TimeSpan.FromSeconds(1);
+        _processTimer.Tick += CheckGameExited;
     }
 
 
@@ -78,7 +81,10 @@ public sealed partial class GameLauncherPage : PageBase
 
     protected override void OnUnloaded()
     {
+        CancelPageOperations();
         WeakReferenceMessenger.Default.UnregisterAll(this);
+        _processTimer.Tick -= CheckGameExited;
+        _processTimer.Stop();
         _dispatchTimer.Tick -= UpdateGameInstallTaskProgress;
         _dispatchTimer.Stop();
     }
@@ -147,7 +153,7 @@ public sealed partial class GameLauncherPage : PageBase
     [RelayCommand]
     private async Task ClickStartGameButtonAsync()
     {
-        await Task.Delay(1);
+        if (UnloadCancellationToken.IsCancellationRequested) return;
         switch (GameState)
         {
             case GameState.None:
@@ -156,6 +162,7 @@ public sealed partial class GameLauncherPage : PageBase
                 await StartGameAsync();
                 break;
             case GameState.GameIsRunning:
+                break;
             case GameState.InstallGame:
                 await InstallGameAsync();
                 break;
@@ -217,7 +224,8 @@ public sealed partial class GameLauncherPage : PageBase
         {
             if (CurrentGameBiz == GameBiz.bh3_global)
             {
-                GameInfo? gameInfo = await _hoYoPlayService.GetGameInfoAsync(CurrentGameId);
+                GameInfo? gameInfo = await _hoYoPlayService.GetGameInfoAsync(CurrentGameId, UnloadCancellationToken);
+                if (UnloadCancellationToken.IsCancellationRequested) return;
                 if (gameInfo?.GameServerConfigs?.Count > 0)
                 {
                     GameServers = gameInfo.GameServerConfigs;
@@ -230,7 +238,8 @@ public sealed partial class GameLauncherPage : PageBase
                         SelectedGameServer = GameServers.FirstOrDefault();
                         if (SelectedGameServer is not null)
                         {
-                            CurrentGameId = new GameId(SelectedGameServer.GameId, GameBiz.bh3_global);
+                            AppConfig.LastGameIdOfBH3Global = SelectedGameServer.GameId;
+                            WeakReferenceMessenger.Default.Send(new BH3GlobalGameServerChangedMessage(SelectedGameServer.GameId));
                         }
                     }
                 }
@@ -277,8 +286,6 @@ public sealed partial class GameLauncherPage : PageBase
 
     private Version? latestGameVersion;
 
-    private Version? predownloadGameVersion;
-
     private string? reservationUrl;
 
 
@@ -315,20 +322,39 @@ public sealed partial class GameLauncherPage : PageBase
 
     private async void CheckGameVersion()
     {
+        if (UnloadCancellationToken.IsCancellationRequested) return;
+        _checkGameVersionTokenSource?.Cancel();
+        using var check = CancellationTokenSource.CreateLinkedTokenSource(UnloadCancellationToken);
+        _checkGameVersionTokenSource = check;
+        CancellationToken cancellation = check.Token;
+
+        // 缓存命中或底层忽略取消时，仍需阻止旧请求写回页面。
+        async Task<T> CurrentAsync<T>(Task<T> task)
+        {
+            T value = await task;
+            cancellation.ThrowIfCancellationRequested();
+            return value;
+        }
+
         try
         {
-            _checkGameVersionTokenSource?.Cancel();
-            _checkGameVersionTokenSource = CancellationTokenSource.CreateLinkedTokenSource(UnloadCancellationToken);
-            CancellationToken cancellation = _checkGameVersionTokenSource.Token;
-
-            GameInstallPath = GameLauncherService.GetGameInstallPath(CurrentGameId, out bool storageRemoved);
-            IsInstallPathRemovableTipEnabled = storageRemoved;
-            if (CurrentGameBiz.IsHypergryph())
+            string? path = GameLauncherService.GetGameInstallPath(CurrentGameId, out bool storageRemoved);
+            if (storageRemoved || !string.Equals(path, GameInstallPath, StringComparison.OrdinalIgnoreCase))
             {
-                IsPredownloadButtonEnabled = false;
-                IsPredownloadFinished = false;
-                localGameVersion = null;
-                latestGameVersion = null;
+                GameProcess = null;
+                RunningGameTime = null;
+            }
+            GameInstallPath = path;
+            Button_PlayTime.Visibility = Visibility.Visible;
+            IsInstallPathRemovableTipEnabled = storageRemoved;
+            IsPredownloadButtonEnabled = _gameInstallService.GetGameInstallTask(CurrentGameId)?.Operation == GameInstallOperation.Predownload;
+            IsPredownloadFinished = false;
+            IsDX12OptionVisible = false;
+            reservationUrl = null;
+            localGameVersion = null;
+            latestGameVersion = null;
+            if (CurrentGameBiz.IsHypergryph() || CurrentGameBiz.IsLocalOnly())
+            {
                 GameState uninstalledState = GameLauncherService.CanInstallGamePackage(CurrentGameBiz) ? GameState.InstallGame
                     : GameLauncherService.CanDirectLaunchGame(CurrentGameBiz) ? GameState.LocateGame : GameState.Unsupported;
                 if (GameInstallPath is null || storageRemoved)
@@ -344,16 +370,16 @@ public sealed partial class GameLauncherPage : PageBase
                     return;
                 }
                 bool isHypergryphExeExists = GameLauncherService.CanDirectLaunchGame(CurrentGameBiz)
-                    && await _gameLauncherService.IsGameExeExistsAsync(CurrentGameId, cancellation: cancellation);
+                    && await CurrentAsync(_gameLauncherService.IsGameExeExistsAsync(CurrentGameId, cancellation: cancellation));
                 if (isHypergryphExeExists || (AppConfig.GetEnableThirdPartyTool(CurrentGameId) && File.Exists(GameLauncherService.GetThirdPartyToolPath(CurrentGameId))))
                 {
                     GameState = GameState.StartGame;
-                    bool running = await CheckGameRunningAsync(cancellation);
+                    bool running = await CurrentAsync(CheckGameRunningAsync(cancellation));
                     if (isHypergryphExeExists && !running && GameLauncherService.CanInstallGamePackage(CurrentGameBiz))
                     {
-                        localGameVersion = await _gameLauncherService.GetLocalGameVersionAsync(CurrentGameId, cancellation: cancellation);
-                        (latestGameVersion, _) = await _gameLauncherService.GetLatestGameVersionAsync(CurrentGameId, cancellation);
-                        if (latestGameVersion is not null && (localGameVersion is null || latestGameVersion > localGameVersion))
+                        localGameVersion = await CurrentAsync(_gameLauncherService.GetLocalGameVersionAsync(CurrentGameId, cancellation: cancellation));
+                        (latestGameVersion, _) = await CurrentAsync(_gameLauncherService.GetLatestGameVersionAsync(CurrentGameId, cancellation));
+                        if (GameState != GameState.GameIsRunning && latestGameVersion is not null && (localGameVersion is null || latestGameVersion > localGameVersion))
                         {
                             GameState = GameState.UpdateGame;
                         }
@@ -367,7 +393,7 @@ public sealed partial class GameLauncherPage : PageBase
             }
             if (GameInstallPath is null || storageRemoved)
             {
-                if (await CheckGameReservationAsync(cancellation))
+                if (await CurrentAsync(CheckGameReservationAsync(cancellation)))
                 {
                     Button_PlayTime.Visibility = Visibility.Collapsed;
                     GameState = GameState.Reservation;
@@ -378,8 +404,8 @@ public sealed partial class GameLauncherPage : PageBase
                 }
                 return;
             }
-            bool isGameExeExists = await _gameLauncherService.IsGameExeExistsAsync(CurrentGameId, cancellation: cancellation);
-            localGameVersion = await _gameLauncherService.GetLocalGameVersionAsync(CurrentGameId, cancellation: cancellation);
+            bool isGameExeExists = await CurrentAsync(_gameLauncherService.IsGameExeExistsAsync(CurrentGameId, cancellation: cancellation));
+            localGameVersion = await CurrentAsync(_gameLauncherService.GetLocalGameVersionAsync(CurrentGameId, cancellation: cancellation));
             if (isGameExeExists && localGameVersion != null)
             {
                 GameState = GameState.StartGame;
@@ -389,9 +415,9 @@ public sealed partial class GameLauncherPage : PageBase
                 GameState = GameState.ResumeDownload;
                 return;
             }
-            await CheckGameRunningAsync(cancellation);
-            (latestGameVersion, predownloadGameVersion) = await _gameLauncherService.GetLatestGameVersionAsync(CurrentGameId, cancellation);
-            if (latestGameVersion > localGameVersion)
+            bool gameRunning = await CurrentAsync(CheckGameRunningAsync(cancellation));
+            (latestGameVersion, var predownloadGameVersion) = await CurrentAsync(_gameLauncherService.GetLatestGameVersionAsync(CurrentGameId, cancellation));
+            if (!gameRunning && GameState != GameState.GameIsRunning && latestGameVersion > localGameVersion)
             {
                 GameState = GameState.UpdateGame;
                 return;
@@ -399,12 +425,13 @@ public sealed partial class GameLauncherPage : PageBase
             if (predownloadGameVersion > localGameVersion)
             {
                 IsPredownloadButtonEnabled = true;
-                IsPredownloadFinished = await _gameLauncherService.CheckPreDownloadFinishedAsync(CurrentGameId, cancellation: cancellation);
+                IsPredownloadFinished = await CurrentAsync(_gameLauncherService.CheckPreDownloadFinishedAsync(CurrentGameId, cancellation: cancellation));
             }
             await CheckDX12ConfigAsync(cancellation);
+            cancellation.ThrowIfCancellationRequested();
             if (GameState is not GameState.GameIsRunning)
             {
-                if (await _gameLauncherService.CheckPluginUpdateAsync(CurrentGameId, cancellation: cancellation))
+                if (await CurrentAsync(_gameLauncherService.CheckPluginUpdateAsync(CurrentGameId, cancellation: cancellation)))
                 {
                     GameState = GameState.UpdatePlugin;
                 }
@@ -412,11 +439,12 @@ public sealed partial class GameLauncherPage : PageBase
                 {
                     try
                     {
-                        if (await _gameLauncherService.CheckGenshinHotUpdateAsync(CurrentGameId, cancellation: cancellation))
+                        if (await CurrentAsync(_gameLauncherService.CheckGenshinHotUpdateAsync(CurrentGameId, cancellation: cancellation)))
                         {
                             GameState = GameState.HotUpdate;
                         }
                     }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
                     catch (Exception ex)
                     {
                         _logger.LogError(ex, "CheckGenshinHotUpdateAsync");
@@ -432,8 +460,8 @@ public sealed partial class GameLauncherPage : PageBase
                 }
             }
         }
-        catch (OperationCanceledException) when (UnloadCancellationToken.IsCancellationRequested) { }
-        catch (miHoYoApiException ex) when (ex.ReturnCode is -100 or -403)
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (miHoYoApiException ex) when (!cancellation.IsCancellationRequested && ex.ReturnCode is -100 or -403)
         {
             if (ex.ReturnCode is -100)
             {
@@ -448,6 +476,13 @@ public sealed partial class GameLauncherPage : PageBase
         {
             _logger.LogError(ex, "Check game version");
         }
+        finally
+        {
+            if (ReferenceEquals(_checkGameVersionTokenSource, check))
+            {
+                _checkGameVersionTokenSource = null;
+            }
+        }
     }
 
 
@@ -456,7 +491,7 @@ public sealed partial class GameLauncherPage : PageBase
         try
         {
             var gameInfo = await _hoYoPlayService.GetGameInfoAsync(CurrentGameId, cancellation);
-            if (gameInfo is null)
+            if (cancellation.IsCancellationRequested || gameInfo is null)
             {
                 return false;
             }
@@ -493,9 +528,11 @@ public sealed partial class GameLauncherPage : PageBase
         try
         {
             var gameConfig = await _hoYoPlayService.GetGameConfigAsync(CurrentGameId, cancellation);
-            if (gameConfig?.EnableDxSwitch is true)
+            if (!cancellation.IsCancellationRequested && gameConfig?.EnableDxSwitch is true)
             {
-                DXConfig = await _hoYoPlayService.GetDXConfigAsync(CurrentGameId, GPUInfoHelper.GetGPUInfos(), cancellation);
+                var config = await _hoYoPlayService.GetDXConfigAsync(CurrentGameId, GPUInfoHelper.GetGPUInfos(), cancellation);
+                if (cancellation.IsCancellationRequested) return;
+                DXConfig = config;
                 if (DXConfig?.EnableDXSwitch is true && !DXConfig.AutoMode)
                 {
                     IsDX12OptionVisible = true;
@@ -540,8 +577,9 @@ public sealed partial class GameLauncherPage : PageBase
                 }
                 else
                 {
-                    _gameLauncherService.ChangeGameInstallPath(CurrentGameId, folder);
-                    CheckGameVersion();
+                    await _gameLauncherService.ValidateLocatedGameAsync(CurrentGameId, folder, UnloadCancellationToken);
+                    await _gameInstallService.ChangePathAsync(CurrentGameId, folder,
+                        () => _gameLauncherService.ChangeGameInstallPath(CurrentGameId, folder));
                     WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
                 }
             }
@@ -549,6 +587,7 @@ public sealed partial class GameLauncherPage : PageBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Locate game");
+            InAppToast.MainWindow?.Error(ex);
         }
     }
 
@@ -605,7 +644,7 @@ public sealed partial class GameLauncherPage : PageBase
 
     #region Start Game
 
-    private System.Timers.Timer processTimer;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _processTimer;
 
 
     [ObservableProperty]
@@ -614,15 +653,10 @@ public sealed partial class GameLauncherPage : PageBase
 
     partial void OnGameProcessChanged(Process? oldValue, Process? newValue)
     {
-        processTimer?.Stop();
-        if (processTimer is null)
+        _processTimer.Stop();
+        if (newValue != null && !UnloadCancellationToken.IsCancellationRequested)
         {
-            processTimer = new(1000);
-            processTimer.Elapsed += (_, _) => CheckGameExited();
-        }
-        if (newValue != null)
-        {
-            processTimer?.Start();
+            _processTimer.Start();
             RunningGameInfo = $"{newValue.ProcessName}.exe ({newValue.Id})";
             RunningGameService.AddRuninngGame(CurrentGameBiz, newValue);
             if (CurrentGameBiz.Game is GameBiz.hyg)
@@ -648,7 +682,9 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            GameProcess = await _gameLauncherService.GetGameProcessAsync(CurrentGameId, cancellation);
+            var process = await _gameLauncherService.GetGameProcessAsync(CurrentGameId, cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            GameProcess = process;
             if (GameProcess != null)
             {
                 GameState = GameState.GameIsRunning;
@@ -657,30 +693,39 @@ public sealed partial class GameLauncherPage : PageBase
                 return true;
             }
         }
-        catch { }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Check running game {GameId}.", CurrentGameId);
+        }
         return false;
     }
 
 
-    private void CheckGameExited()
+    private void CheckGameExited(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
     {
+        if (GameProcess is not { } process || UnloadCancellationToken.IsCancellationRequested)
+        {
+            sender.Stop();
+            return;
+        }
         try
         {
-            if (GameProcess != null)
+            if (process.HasExited)
             {
-                if (GameProcess.HasExited)
-                {
-                    DispatcherQueue.TryEnqueue(() => RunningGameTime = null);
-                    DispatcherQueue.TryEnqueue(CheckGameVersion);
-                    GameProcess = null;
-                }
-                else
-                {
-                    DispatcherQueue?.TryEnqueue(() => RunningGameTime = TimeSpanToString(DateTime.Now - GameProcess.StartTime));
-                }
+                GameProcess = null;
+                RunningGameTime = null;
+                CheckGameVersion();
+            }
+            else
+            {
+                RunningGameTime = TimeSpanToString(DateTime.Now - process.StartTime);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Read running game state.");
+        }
     }
 
 
@@ -891,7 +936,9 @@ public sealed partial class GameLauncherPage : PageBase
                 }
                 shadeConsent = true;
             }
+            string? launchPath = GameInstallPath;
             var process = await _gameLauncherService.StartGameAsync(CurrentGameId, shadeConsent: shadeConsent, cancellation: UnloadCancellationToken);
+            if (UnloadCancellationToken.IsCancellationRequested || !string.Equals(launchPath, GameInstallPath, StringComparison.OrdinalIgnoreCase)) return;
             if (process is null && shadeConsent)
             {
                 var mode = AppConfig.GetService<ShadeService>().GetProfile(CurrentGameBiz).LaunchMode;
@@ -906,6 +953,7 @@ public sealed partial class GameLauncherPage : PageBase
             }
             if (process is not null)
             {
+                _checkGameVersionTokenSource?.Cancel();
                 GameState = GameState.GameIsRunning;
                 GameProcess = process;
                 WeakReferenceMessenger.Default.Send(new GameStartedMessage());
@@ -975,7 +1023,7 @@ public sealed partial class GameLauncherPage : PageBase
             if (task is not null)
             {
                 _gameInstallTask = task;
-                _dispatchTimer.Start();
+                StartProgressTimer();
             }
             else
             {
@@ -1004,12 +1052,12 @@ public sealed partial class GameLauncherPage : PageBase
                 if (_gameInstallTask.State is RunnerState.Stop or RunnerState.Paused or RunnerState.Error or RunnerState.Queue)
                 {
                     _gameInstallTask = await _gameInstallService.ContinueTaskAsync(_gameInstallTask);
-                    _dispatchTimer.Start();
+                    StartProgressTimer();
                 }
                 else if (_gameInstallTask.State is RunnerState.Running)
                 {
                     _gameInstallTask = await _gameInstallService.PauseTaskAsync(_gameInstallTask);
-                    _dispatchTimer.Start();
+                    StartProgressTimer();
                 }
                 else
                 {
@@ -1046,7 +1094,7 @@ public sealed partial class GameLauncherPage : PageBase
                 if (task is not null)
                 {
                     _gameInstallTask = task;
-                    _dispatchTimer.Start();
+                    StartProgressTimer();
                 }
                 else
                 {
@@ -1076,7 +1124,7 @@ public sealed partial class GameLauncherPage : PageBase
                 if (task is not null)
                 {
                     _gameInstallTask = task;
-                    _dispatchTimer.Start();
+                    StartProgressTimer();
                 }
             }
             else
@@ -1102,7 +1150,7 @@ public sealed partial class GameLauncherPage : PageBase
                 if (task is not null)
                 {
                     _gameInstallTask = task;
-                    _dispatchTimer.Start();
+                    StartProgressTimer();
                 }
             }
             else
@@ -1141,12 +1189,12 @@ public sealed partial class GameLauncherPage : PageBase
                 if (_gameInstallTask.State is RunnerState.Stop or RunnerState.Paused or RunnerState.Error or RunnerState.Queue)
                 {
                     _gameInstallTask = await _gameInstallService.ContinueTaskAsync(_gameInstallTask);
-                    _dispatchTimer.Start();
+                    StartProgressTimer();
                 }
                 else if (_gameInstallTask.State is RunnerState.Running)
                 {
                     _gameInstallTask = await _gameInstallService.PauseTaskAsync(_gameInstallTask);
-                    _dispatchTimer.Start();
+                    StartProgressTimer();
                 }
                 else
                 {
@@ -1163,6 +1211,15 @@ public sealed partial class GameLauncherPage : PageBase
     }
 
 
+    private void StartProgressTimer()
+    {
+        if (!UnloadCancellationToken.IsCancellationRequested)
+        {
+            _dispatchTimer.Start();
+        }
+    }
+
+
     private void UpdateGameInstallTask()
     {
         try
@@ -1174,7 +1231,7 @@ public sealed partial class GameLauncherPage : PageBase
                 {
                     IsPredownloadButtonEnabled = true;
                 }
-                _dispatchTimer.Start();
+                StartProgressTimer();
             }
         }
         catch { }
@@ -1183,10 +1240,10 @@ public sealed partial class GameLauncherPage : PageBase
 
     private void OnGameInstallTaskStarted(object _, GameInstallTaskStartedMessage message)
     {
-        if (message.InstallTask.GameId == CurrentGameId)
+        if (GameInstallIdentity.Comparer.Equals(message.InstallTask.GameId, CurrentGameId))
         {
             _gameInstallTask = message.InstallTask;
-            _dispatchTimer.Start();
+            StartProgressTimer();
         }
     }
 

@@ -59,9 +59,9 @@ public class GameInstallController : GameInstaller.GameInstallerBase
 
 
 
-    public override Task<GameInstallProgressDTO> StopTask(GameInstallRequestDTO request, ServerCallContext context)
+    public override async Task<GameInstallProgressDTO> StopTask(GameInstallRequestDTO request, ServerCallContext context)
     {
-        return Task.FromResult(_gameInstallRunner.StopTask(GameInstallRequest.FromDTO(request)).ToDTO());
+        return (await _gameInstallRunner.StopTaskAsync(GameInstallRequest.FromDTO(request)).ConfigureAwait(false)).ToDTO();
     }
 
 
