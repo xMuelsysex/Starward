@@ -105,16 +105,7 @@ public sealed partial class MainView : UserControl
         WeakReferenceMessenger.Default.Register<BH3GlobalGameServerChangedMessage>(this, OnBH3GlobalGameServerChanged);
         WeakReferenceMessenger.Default.Register<MainWindowStateChangedMessage>(this, (_, _) => _ = CheckUpdateOrShowRecentUpdateContentAsync());
         WeakReferenceMessenger.Default.Register<EnabledLauncherConfigChangedMessage>(this, OnEnabledLauncherConfigChanged);
-        GameId? gameId = GameSwitcher.CurrentGameIcon?.GameId;
-        if (gameId?.GameBiz == GameBiz.bh3_global)
-        {
-            string? id = AppConfig.LastGameIdOfBH3Global;
-            if (!string.IsNullOrWhiteSpace(id))
-            {
-                gameId = new GameId(id, GameBiz.bh3_global);
-            }
-        }
-        CurrentGameId = gameId;
+        CurrentGameId = NormalizeNavigationGameId(GameSwitcher.CurrentGameIcon?.GameId);
         CurrentLauncherConfig = LauncherConfigModel.FromId(GameSwitcher.CurrentGameIcon?.LauncherId);
         UpdateNavigationView();
         InitializePassportUser();
@@ -193,16 +184,7 @@ public sealed partial class MainView : UserControl
 
     private void GameSwitcher_CurrentGameChanged(object? sender, PinnedGameIcon icon)
     {
-        GameId gameId = icon.GameId;
-        if (icon.GameId.GameBiz == GameBiz.bh3_global)
-        {
-            string? id = AppConfig.LastGameIdOfBH3Global;
-            if (!string.IsNullOrWhiteSpace(id))
-            {
-                gameId = new GameId(id, GameBiz.bh3_global);
-            }
-        }
-        CurrentGameId = gameId;
+        CurrentGameId = NormalizeNavigationGameId(icon.GameId);
         var newConfig = LauncherConfigModel.FromId(icon.LauncherId);
         if (CurrentLauncherConfig != newConfig)
         {
@@ -232,10 +214,10 @@ public sealed partial class MainView : UserControl
         {
             return null;
         }
-        if (gameId.GameBiz == GameBiz.bh3_global)
+        if (gameId.GameBiz == GameBiz.bh3_global && gameId.Id == GameId.bh3_glb)
         {
             string? id = AppConfig.LastGameIdOfBH3Global;
-            if (!string.IsNullOrWhiteSpace(id))
+            if (id is GameId.bh3_jp or GameId.bh3_os or GameId.bh3_asia or GameId.bh3_kr)
             {
                 gameId = new GameId { GameBiz = GameBiz.bh3_global, Id = id };
             }
@@ -432,7 +414,11 @@ public sealed partial class MainView : UserControl
     {
         if (message.GameId is not null)
         {
-            CurrentGameId = NormalizeNavigationGameId(message.GameId);
+            if (NormalizeNavigationGameId(message.GameId) is not { } normalized)
+            {
+                return;
+            }
+            CurrentGameId = normalized;
             UpdateNavigationView();
             string? launcherId = CurrentGameId?.GameBiz.IsHypergryph() is true
                 ? LauncherConfigModel.HypergryphLauncherId
@@ -451,7 +437,7 @@ public sealed partial class MainView : UserControl
                 CurrentLauncherConfig = null;
             }
         }
-        NavigateTo(message.Page, message.GameId);
+        NavigateTo(message.Page, CurrentGameId);
         HideLauncherConfigView();
     }
 

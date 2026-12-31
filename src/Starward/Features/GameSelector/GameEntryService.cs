@@ -203,7 +203,7 @@ public class GameEntryService
     }
 
 
-    public static void SavePinnedIcons(IList<PinnedGameIcon> icons)
+    public static void SavePinnedIcons(IList<PinnedGameIcon> icons, IEnumerable<string> removedIds)
     {
         List<GameEntry> list = new(icons.Count);
         for (int i = 0; i < icons.Count; i++)
@@ -220,13 +220,15 @@ public class GameEntryService
         }
         using var dapper = DatabaseService.CreateConnection();
         using var t = dapper.BeginTransaction();
-        dapper.Execute("UPDATE GameEntry SET IsPinned = 0, PinnedOrder = 0 WHERE TRUE;", transaction: t);
+        // 未启用渠道和暂时取不到元数据的图标不在可见列表里，只有明确移除的项目才取消固定。
+        string[] removed = removedIds.ToArray();
+        dapper.Execute("UPDATE GameEntry SET IsPinned = 0, PinnedOrder = 0 WHERE GameId IN @removed;", new { removed }, t);
         dapper.Execute("""
                 INSERT INTO GameEntry (GameId, GameBiz, LauncherId, InstallPath, Removable, IsPinned, PinnedOrder)
                 VALUES (@GameId, @GameBiz, @LauncherId, @InstallPath, @Removable, @IsPinned, @PinnedOrder)
                 ON CONFLICT DO UPDATE SET IsPinned = excluded.IsPinned, PinnedOrder = excluded.PinnedOrder;
                 """, list, t);
-        dapper.Execute("DELETE FROM GameEntry WHERE InstallPath IS NULL AND InstallDirectories IS NULL AND IsPinned = 0;", transaction: t);
+        dapper.Execute("DELETE FROM GameEntry WHERE GameId IN @removed AND InstallPath IS NULL AND InstallDirectories IS NULL AND IsPinned = 0;", new { removed }, t);
         t.Commit();
     }
 

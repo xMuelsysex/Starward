@@ -26,7 +26,9 @@ public class HoYoPlayService
 
     private readonly IHttpClientFactory _httpClientFactory;
 
-    private readonly ConcurrentDictionary<GameId, IHoYoPlayClient> _clients;
+    private volatile ConcurrentDictionary<GameId, IHoYoPlayClient> _clients;
+
+    private int _clientMapRevision;
 
     private readonly ReadOnlyCollection<string> _tags = [nameof(HoYoPlayService)];
 
@@ -61,6 +63,11 @@ public class HoYoPlayService
                     foreach (var gameId in item.GameIds)
                     {
                         _clients[gameId] = client;
+                        // 旧缓存只保存子服，图标和通用元数据仍按父标识读取。
+                        if (gameId.GameBiz == GameBiz.bh3_global)
+                        {
+                            _clients[new GameId(GameId.bh3_glb, GameBiz.bh3_global)] = client;
+                        }
                     }
                 }
             }
@@ -150,8 +157,13 @@ public class HoYoPlayService
 
     public async Task UpdateLauncherClientMapAsync(IEnumerable<LauncherConfig> launcherConfigs, CancellationToken cancellation = default)
     {
+        int revision;
+        lock (_storeLock)
+        {
+            revision = ++_clientMapRevision;
+        }
         var hoyoConfigs = launcherConfigs.Where(x => !string.Equals(x.Id, "hypergryph", StringComparison.OrdinalIgnoreCase));
-        List<(GameId GameId, IHoYoPlayClient Client)> list = new();
+        ConcurrentDictionary<GameId, IHoYoPlayClient> clients = new(GameInstallIdentity.Comparer);
         await Parallel.ForEachAsync(hoyoConfigs, cancellation, async (config, token) =>
         {
             IHoYoPlayClient client = config.IsBeta
@@ -159,28 +171,13 @@ public class HoYoPlayService
                 : new HoYoPlayClient(_serviceProvider.GetRequiredService<HttpClient>()) { LauncherConfig = config, Language = CultureInfo.CurrentUICulture.Name };
             List<GameInfo> games = await client.GetGameInfoAsync(cancellation).ConfigureAwait(false);
             await _cache.SetAsync($"{nameof(GameInfo)}_{config.Id}", games, _cache.CreateEntryOptions().SetFailSafe(true, TimeSpan.MaxValue), tags: _tags, token: cancellation).ConfigureAwait(false);
-            lock (list)
-            {
-                foreach (GameInfo game in games)
-                {
-                    if (game.GameServerConfigs?.Count > 0)
-                    {
-                        foreach (GameServerConfig server in game.GameServerConfigs)
-                        {
-                            list.Add((new GameId { Id = server.GameId, GameBiz = game.GameBiz }, client));
-                        }
-                    }
-                    else
-                    {
-                        list.Add((new GameId { Id = game.Id, GameBiz = game.GameBiz }, client));
-                    }
-                }
-            }
+            RegisterGames(clients, games, client);
         }).ConfigureAwait(false);
-        _clients.Clear();
-        foreach (var item in list)
+        lock (_storeLock)
         {
-            _clients[item.GameId] = item.Client;
+            cancellation.ThrowIfCancellationRequested();
+            if (_clientMapRevision != revision) return;
+            _clients = clients;
         }
         StoreClients();
     }
@@ -203,22 +200,25 @@ public class HoYoPlayService
         {
             return await client.GetGameInfoAsync(token).ConfigureAwait(false);
         }, _cache.CreateEntryOptions().SetFailSafe(true, TimeSpan.MaxValue), tags: _tags, token: cancellation).ConfigureAwait(false);
-        foreach (GameInfo game in infos)
+        RegisterGames(_clients, infos, client);
+        StoreClients();
+        return infos;
+    }
+
+
+    private static void RegisterGames(ConcurrentDictionary<GameId, IHoYoPlayClient> clients, List<GameInfo> games, IHoYoPlayClient client)
+    {
+        foreach (GameInfo game in games)
         {
+            clients[new GameId(game.Id, game.GameBiz)] = client;
             if (game.GameServerConfigs?.Count > 0)
             {
                 foreach (GameServerConfig server in game.GameServerConfigs)
                 {
-                    _clients[new GameId { Id = server.GameId, GameBiz = game.GameBiz }] = client;
+                    clients[new GameId(server.GameId, game.GameBiz)] = client;
                 }
             }
-            else
-            {
-                _clients[new GameId { Id = game.Id, GameBiz = game.GameBiz }] = client;
-            }
         }
-        StoreClients();
-        return infos;
     }
 
 

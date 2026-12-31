@@ -27,6 +27,11 @@ public sealed partial class GameSwitcher : UserControl
 
     public event EventHandler<PinnedGameIcon>? CurrentGameChanged;
 
+    private int _pinRevision;
+    private int _navigationRevision;
+    private readonly Dictionary<string, PinGameIconMessage> _pendingPins = new();
+    private HashSet<string> _visibleIds = [];
+
     public ObservableCollection<PinnedGameIcon> PinnedGameIcons { get; set => SetProperty(ref field, value); } = new();
 
     public PinnedGameIcon? CurrentGameIcon { get; set => SetProperty(ref field, value); }
@@ -46,6 +51,8 @@ public sealed partial class GameSwitcher : UserControl
 
     public void InitializeSwitcher()
     {
+        int revision = ++_pinRevision;
+        _pendingPins.Clear();
         try
         {
             PinnedGameIcons.CollectionChanged -= PinnedGameIcons_CollectionChanged;
@@ -74,7 +81,7 @@ public sealed partial class GameSwitcher : UserControl
             {
                 CurrentGameIcon.IsSelected = true;
             }
-            if (!AppConfig.IsDesktopTest) _ = UpdatePinnedGameIconsAsync(entries);
+            if (!AppConfig.IsDesktopTest) _ = UpdatePinnedGameIconsAsync(entries, revision);
         }
         catch (Exception ex)
         {
@@ -82,46 +89,79 @@ public sealed partial class GameSwitcher : UserControl
         }
         finally
         {
-            PinnedGameIcons.CollectionChanged += PinnedGameIcons_CollectionChanged;
+            ObserveIcons();
         }
     }
 
 
-
-    private async Task UpdatePinnedGameIconsAsync(List<GameEntry> list)
+    private void ObserveIcons()
     {
-        await Task.Delay(1000);
-        var launchers = LauncherConfigModel.GetEnabled();
-        try
-        {
-            await _hoYoPlayService.UpdateLauncherClientMapAsync(launchers.Select(x => x.ToLauncherConfig()));
-        }
-        catch { }
+        _visibleIds = PinnedGameIcons.Select(icon => icon.GameId.Id).ToHashSet();
+        PinnedGameIcons.CollectionChanged += PinnedGameIcons_CollectionChanged;
+    }
 
-        PinnedGameIcons.CollectionChanged -= PinnedGameIcons_CollectionChanged;
+
+    private async Task UpdatePinnedGameIconsAsync(List<GameEntry> list, int revision)
+    {
         try
         {
+            int navigation = _navigationRevision;
+            await Task.Delay(1000);
+            if (revision != _pinRevision) return;
+            var launchers = LauncherConfigModel.GetEnabled();
+            try
+            {
+                await _hoYoPlayService.UpdateLauncherClientMapAsync(launchers.Select(x => x.ToLauncherConfig()));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Refresh launcher clients. Continue with cached metadata.");
+            }
             int index = 0;
             foreach (var item in list)
             {
+                if (revision != _pinRevision) return;
                 GameId gameId = new(item.GameId, item.GameBiz);
                 LauncherConfigModel? launcher = launchers.FirstOrDefault(x => x.Id == item.LauncherId);
-                if (launcher is null)
+                if (launcher is null) continue;
+                GameInfo? gameInfo;
+                try
                 {
+                    gameInfo = gameId.GameBiz.IsHypergryph()
+                        ? HypergryphGameCatalog.GetGameInfo(gameId)
+                        : await _hoYoPlayService.GetGameInfoAsync(gameId);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Refresh pinned game {GameId}.", gameId);
+                    if (PinnedGameIcons.Any(x => x.GameId == gameId)) index++;
                     continue;
                 }
-                GameInfo? gameInfo = gameId.GameBiz.IsHypergryph()
-                    ? HypergryphGameCatalog.GetGameInfo(gameId)
-                    : await _hoYoPlayService.GetGameInfoAsync(gameId);
+                if (revision != _pinRevision) return;
+                PinnedGameIcon? icon = PinnedGameIcons.FirstOrDefault(x => x.GameId == gameId);
                 if (gameInfo is null)
                 {
+                    if (icon is not null) index++;
                     continue;
                 }
-                PinnedGameIcon? icon = PinnedGameIcons.FirstOrDefault(x => x.GameId == gameId);
                 if (icon is null)
                 {
                     icon = new PinnedGameIcon(launcher, gameInfo);
-                    PinnedGameIcons.Insert(index, icon);
+                    PinnedGameIcons.CollectionChanged -= PinnedGameIcons_CollectionChanged;
+                    try
+                    {
+                        PinnedGameIcons.Insert(index, icon);
+                    }
+                    finally
+                    {
+                        ObserveIcons();
+                    }
+                    if (navigation == _navigationRevision && CurrentGameIcon is null && icon.GameId.Id == AppConfig.CurrentGameId)
+                    {
+                        CurrentGameIcon = icon;
+                        icon.IsSelected = true;
+                        CurrentGameChanged?.Invoke(this, icon);
+                    }
                 }
                 else
                 {
@@ -130,52 +170,60 @@ public sealed partial class GameSwitcher : UserControl
                 index++;
             }
         }
-        finally
+        catch (Exception ex)
         {
-            PinnedGameIcons.CollectionChanged += PinnedGameIcons_CollectionChanged;
+            _logger.LogWarning(ex, "Refresh pinned game icons.");
         }
     }
 
 
     private async void HandlePinGameIconMessage(object sender, PinGameIconMessage e)
     {
+        GameId gameId = e.GameId.GameBiz == GameBiz.bh3_global
+            ? new GameId(GameId.bh3_glb, GameBiz.bh3_global) : e.GameId;
+        _pendingPins[gameId.Id] = e;
         try
         {
-            GameId gameId = e.GameId;
-            if (gameId.GameBiz == GameBiz.bh3_global)
+            if (!e.IsPinned)
             {
-                gameId = new GameId(GameId.bh3_glb, GameBiz.bh3_global);
-            }
-            var icon = PinnedGameIcons.FirstOrDefault(x => x.GameId == gameId);
-            if (e.IsPinned)
-            {
-                GameInfo? gameInfo = gameId as GameInfo
-                    ?? (gameId.GameBiz.IsHypergryph() ? HypergryphGameCatalog.GetGameInfo(gameId) : await _hoYoPlayService.GetGameInfoAsync(gameId));
-                if (gameInfo is null)
+                var pinned = PinnedGameIcons.FirstOrDefault(x => x.GameId == gameId);
+                if (pinned is not null)
                 {
-                    return;
-                }
-                if (icon is null)
-                {
-                    LauncherConfigModel? model = e.LauncherModel ?? LauncherConfigModel.FromId(e.LauncherConfig?.Id);
-                    if (model is null)
-                    {
-                        return;
-                    }
-                    icon = new PinnedGameIcon(model, gameInfo);
-                    PinnedGameIcons.Add(icon);
+                    PinnedGameIcons.Remove(pinned);
                 }
                 else
                 {
-                    icon.UpdateInfo(gameInfo);
+                    ++_pinRevision;
+                    GameEntryService.SavePinnedIcons(PinnedGameIcons, [gameId.Id]);
                 }
+                return;
             }
-            else if (icon is not null)
+            GameInfo? gameInfo = gameId as GameInfo
+                ?? (gameId.GameBiz.IsHypergryph() ? HypergryphGameCatalog.GetGameInfo(gameId) : await _hoYoPlayService.GetGameInfoAsync(gameId));
+            if (gameInfo is null || !ReferenceEquals(_pendingPins.GetValueOrDefault(gameId.Id), e))
             {
-                PinnedGameIcons.Remove(icon);
+                return;
+            }
+            if (PinnedGameIcons.FirstOrDefault(x => x.GameId == gameId) is { } icon)
+            {
+                icon.UpdateInfo(gameInfo);
+            }
+            else if ((e.LauncherModel ?? LauncherConfigModel.FromId(e.LauncherConfig?.Id)) is { } model)
+            {
+                PinnedGameIcons.Add(new PinnedGameIcon(model, gameInfo));
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Change pinned game {GameId}.", gameId);
+        }
+        finally
+        {
+            if (ReferenceEquals(_pendingPins.GetValueOrDefault(gameId.Id), e))
+            {
+                _pendingPins.Remove(gameId.Id);
+            }
+        }
     }
 
 
@@ -185,8 +233,11 @@ public sealed partial class GameSwitcher : UserControl
         {
             if (e.GameId is not null)
             {
+                ++_navigationRevision;
                 CurrentGameIcon?.IsSelected = false;
-                if (PinnedGameIcons.FirstOrDefault(x => x.GameId == e.GameId) is PinnedGameIcon icon)
+                CurrentGameIcon = null;
+                if (PinnedGameIcons.FirstOrDefault(x => x.GameId == e.GameId
+                    || (e.GameId.GameBiz == GameBiz.bh3_global && x.GameId.GameBiz == GameBiz.bh3_global)) is PinnedGameIcon icon)
                 {
                     icon.IsSelected = true;
                     CurrentGameIcon = icon;
@@ -213,9 +264,15 @@ public sealed partial class GameSwitcher : UserControl
     {
         try
         {
-            GameEntryService.SavePinnedIcons(PinnedGameIcons);
+            ++_pinRevision;
+            var visible = PinnedGameIcons.Select(icon => icon.GameId.Id).ToHashSet();
+            GameEntryService.SavePinnedIcons(PinnedGameIcons, _visibleIds.Except(visible));
+            _visibleIds = visible;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Save pinned game icons.");
+        }
     }
 
 
@@ -229,6 +286,7 @@ public sealed partial class GameSwitcher : UserControl
     {
         if (sender is FrameworkElement fe && fe.DataContext is PinnedGameIcon icon)
         {
+            ++_navigationRevision;
             CurrentGameIcon?.IsSelected = false;
             CurrentGameIcon = icon;
             icon.IsSelected = true;
