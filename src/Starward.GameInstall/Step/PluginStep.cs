@@ -90,17 +90,11 @@ internal class PluginStep : StepBase
                     continue;
                 }
                 _context.Step = RunnerStep.Downloading;
-                string path = Path.Join(_context.InstallPath, Helper.GetUrlFileName(plugin.PluginPackage.Url));
+                string path = GameFileBatch.FilePath(_context.InstallPath, Helper.GetUrlFileName(plugin.PluginPackage.Url));
                 _logger.LogInformation("Start installing plugin {pluginId}, version {version}, size: {size} bytes.", plugin.PluginId, plugin.Version, size);
                 await _polly.ExecuteAsync(async token =>
                 {
-                    await _downloadService.DownloadToFileAsync(path, plugin.PluginPackage.Url, size, _context, token).ConfigureAwait(false);
-                    if (!await HashService.CheckFileMD5Async(path, size, plugin.PluginPackage.MD5, token).ConfigureAwait(false))
-                    {
-                        File.Delete(path);
-                        _context.AddNetworkBytes(-size);
-                        throw new FileMD5FailedException(path, plugin.PluginPackage.MD5);
-                    }
+                    await _downloadService.DownloadVerifiedAsync(path, path, plugin.PluginPackage.Url, size, plugin.PluginPackage.MD5, _context, token).ConfigureAwait(false);
                 }, cancellation).ConfigureAwait(false);
 
                 _context.Step = RunnerStep.Decompressing;

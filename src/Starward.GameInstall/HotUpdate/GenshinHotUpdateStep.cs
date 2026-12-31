@@ -372,20 +372,12 @@ internal class GenshinHotUpdateStep : StepBase
             if (item.IsFinished)
             {
                 _context.AddNetworkBytes(item.Size);
+                _context.AddStorageBytes(item.Size);
                 return;
             }
             string tmp = item.Path + ".tmp";
-            await _downloadService.DownloadToFileAsync(tmp, item.Url, item.Size, _context, token);
-            if (await HashService.CheckFileMD5Async(tmp, item.Size, item.MD5, cancellation))
-            {
-                File.Move(tmp, item.Path, true);
-                item.IsFinished = true;
-            }
-            else
-            {
-                DeleteFileIfExists(tmp);
-                throw new FileMD5FailedException(tmp, item.MD5);
-            }
+            await _downloadService.DownloadVerifiedAsync(tmp, item.Path, item.Url, item.Size, item.MD5, _context, token).ConfigureAwait(false);
+            item.IsFinished = true;
         });
     }
 

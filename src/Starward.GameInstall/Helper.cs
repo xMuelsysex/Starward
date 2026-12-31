@@ -107,11 +107,10 @@ internal static class Helper
 
     public static string GetUrlFileName(string url)
     {
-        string name = Path.GetFileName(url);
-        int i = name.IndexOf('?');
-        if (i > 0)
+        string name = UrlFileName.GetFromUrlPath(url);
+        if (string.IsNullOrWhiteSpace(name) || name.EndsWith('.') || name.EndsWith(' ') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
-            name = name[..i];
+            throw new InvalidDataException("Package URL has no valid file name.");
         }
         return name;
     }

@@ -47,7 +47,7 @@ internal class PackageInstallStep : PackageStepBase
             throw new NotSupportedException($"Main major package resource of game ({_context.GameId.Id}, {_context.GameId.GameBiz}) is null.");
         }
         (_gamePackages, _audioPackages) = GameResourceService.GetDownloadPackageFiles(_package.Main.Major, _context.AudioLanguage);
-        _packageFiles = [.. _gamePackages, .. _audioPackages];
+        _packageFiles = CollectPackages(_gamePackages, _audioPackages);
     }
 
 

@@ -42,9 +42,10 @@ internal class PackageUpdateStep : PackageStepBase
             throw new NotSupportedException($"Main package resource of game ({_context.GameId.Id}, {_context.GameId.GameBiz}) is null.");
         }
         string? localVersion = _context.ConfigIni.GameVersion?.ToString();
-        GamePackageResource resource = _package.Main.Patches.FirstOrDefault(x => x.Version == localVersion) ?? _package.Main.Major!;
+        GamePackageResource resource = _package.Main.Patches?.FirstOrDefault(x => x.Version == localVersion) ?? _package.Main.Major
+            ?? throw new InvalidDataException("No matching game update package.");
         (_gamePackages, _audioPackages) = GameResourceService.GetDownloadPackageFiles(resource, _context.AudioLanguage);
-        _packageFiles = [.. _gamePackages, .. _audioPackages];
+        _packageFiles = CollectPackages(_gamePackages, _audioPackages);
         _logger.LogInformation("Update package resource version: {version}, file count: {count}.", resource.Version, _packageFiles.Count);
     }
 
@@ -64,7 +65,7 @@ internal class PackageUpdateStep : PackageStepBase
 
         await _polly.ForEachAsync(_packageFiles, _context.DownloadParallelism, cancellation, async (item, token) =>
         {
-            string path = Path.Combine(_context.InstallPath, Helper.GetUrlFileName(item.Url));
+            string path = GetPackagePath(item.Url);
             await DownloadFileAndVerifyAsync(path, item.Url, item.Size, item.MD5, token).ConfigureAwait(false);
         }).ConfigureAwait(false);
 

@@ -36,11 +36,7 @@ internal class PackagePredownloadStep : PackageStepBase
         string? localVersion = _context.ConfigIni.GameVersion?.ToString();
         GamePackageResource resource = _package.PreDownload.Patches?.FirstOrDefault(x => x.Version == localVersion) ?? _package.PreDownload.Major!;
         (var game, var audio) = GameResourceService.GetDownloadPackageFiles(resource, _context.AudioLanguage);
-        if (game.Count == 0)
-        {
-            throw new InvalidDataException("Pre-download package contains no game files.");
-        }
-        _packageFiles = [.. game, .. audio];
+        _packageFiles = CollectPackages(game, audio);
         _logger.LogInformation("Pre-download package resource version: {version}, file count: {count}.", resource.Version, _packageFiles.Count);
     }
 
@@ -56,7 +52,7 @@ internal class PackagePredownloadStep : PackageStepBase
 
         await _polly.ForEachAsync(_packageFiles, _context.DownloadParallelism, cancellation, async (item, token) =>
         {
-            string path = Path.Combine(_context.InstallPath, Helper.GetUrlFileName(item.Url));
+            string path = GetPackagePath(item.Url);
             await DownloadFileAndVerifyAsync(path, item.Url, item.Size, item.MD5, token).ConfigureAwait(false);
         }).ConfigureAwait(false);
     }

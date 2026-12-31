@@ -81,18 +81,10 @@ internal class GameChannelSdkStep : StepBase
             _context.ProgressDisplay = ProgressDisplay.NetworkSpeed | ProgressDisplay.NetworkBytes;
             _logger.LogInformation("Start downloading GameChannelSDK {version}, size: {size} bytes.", _sdk.Version, size);
 
-            string path = Path.Combine(_context.InstallPath, Helper.GetUrlFileName(url));
+            string path = GameFileBatch.FilePath(_context.InstallPath, Helper.GetUrlFileName(url));
             await _polly.ExecuteAsync(async token =>
             {
-                await _downloadService.DownloadToFileAsync(path, url, size, _context, token).ConfigureAwait(false);
-                if (!await HashService.CheckFileMD5Async(path, size, md5, token).ConfigureAwait(false))
-                {
-                    _context.AddNetworkBytes(-size);
-                    _context.AddStorageBytes(-size);
-                    File.Delete(path);
-                    _logger.LogError("GameChannelSDK MD5 check failed, path: {path}, md5: {md5}.", path, md5);
-                    throw new FileMD5FailedException(path, md5);
-                }
+                await _downloadService.DownloadVerifiedAsync(path, path, url, size, md5, _context, token).ConfigureAwait(false);
             }, cancellation).ConfigureAwait(false);
 
             _context.Step = RunnerStep.Decompressing;

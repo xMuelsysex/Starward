@@ -43,10 +43,9 @@ internal class HttpService
     public async Task<HttpResponseMessage> GetAsync(string url, RangeHeaderValue? range, CancellationToken cancellation)
     {
         using HttpClient httpClient = _httpClientFactor.CreateClient();
-        HttpResponseMessage result = null!;
-        for (int i = 0; i < MAX_ATTEMPT; i++)
+        for (int i = 1; ; i++)
         {
-            HttpRequestMessage request = new(HttpMethod.Get, url) { VersionPolicy = HttpVersionPolicy.RequestVersionOrHigher };
+            using HttpRequestMessage request = new(HttpMethod.Get, url) { VersionPolicy = HttpVersionPolicy.RequestVersionOrHigher };
             request.Headers.Range = range;
             HttpResponseMessage response;
             try
@@ -64,21 +63,12 @@ internal class HttpService
                 response.Dispose();
                 throw new HttpRequestException($"HTTP {(int)statusCode} ({reason}) for '{Helper.GetSafeUrlDisplay(url)}'.", null, statusCode);
             }
-            result?.Dispose();
-            result = response;
-            if (response.RequestMessage?.RequestUri?.IsDefaultPort ?? true)
-            {
-                break;
-            }
+            if (i >= MAX_ATTEMPT || (response.RequestMessage?.RequestUri?.IsDefaultPort ?? true)) return response;
             using RateLimitLease lease = _rateLimiter.AttemptAcquire();
-            if (lease.IsAcquired)
-            {
-                await Task.Delay(300, cancellation).ConfigureAwait(false);
-                continue;
-            }
-            break;
+            if (!lease.IsAcquired) return response;
+            response.Dispose();
+            await Task.Delay(300, cancellation).ConfigureAwait(false);
         }
-        return result;
     }
 
 
