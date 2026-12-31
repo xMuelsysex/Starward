@@ -20,11 +20,14 @@ namespace Starward.Features.Shade;
 internal sealed partial class ShadeNetworkService(ShadeService storage)
 {
     private string OptionsPath => Path.Join(storage.Root, "network.json");
+    // 编辑时保留迁移后暂时不可用的 curl 路径，实际传输和保存时仍完整校验。
+    public ShadeNetworkOptions ReadOptionsForEditing() => File.Exists(OptionsPath)
+        ? JsonSerializer.Deserialize(File.ReadAllText(OptionsPath), ShadeJsonContext.Default.ShadeNetworkOptions)
+            ?? throw new InvalidDataException("网络配置为空。") : new();
+
     public ShadeNetworkOptions GetOptions()
     {
-        var options = File.Exists(OptionsPath)
-            ? JsonSerializer.Deserialize(File.ReadAllText(OptionsPath), ShadeJsonContext.Default.ShadeNetworkOptions)
-              ?? throw new InvalidDataException("网络配置为空。") : new();
+        var options = ReadOptionsForEditing();
         ValidateOptions(options);
         return options;
     }
@@ -33,7 +36,7 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
     {
         ValidateOptions(options);
         Directory.CreateDirectory(storage.Root);
-        File.WriteAllText(OptionsPath, JsonSerializer.Serialize(options, ShadeJsonContext.Default.ShadeNetworkOptions));
+        ShadeService.Write(OptionsPath, options, ShadeJsonContext.Default.ShadeNetworkOptions);
     }
 
     public static void ValidateOptions(ShadeNetworkOptions options)
@@ -247,7 +250,8 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
         ValidateOptions(options);
         var clock = Stopwatch.StartNew();
         string text = await GetTextAsync(ShadeSettings.Current.NetworkProbeUrl, options, token);
-        return ShadeToolService.Sanitize($"请求成功 · {clock.ElapsedMilliseconds} ms\n代理：{options.ProxyUrl ?? "系统默认"}\nDoH：{options.DohUrl ?? "系统DNS"}\n自举 DNS：{options.DohBootstrapDns ?? "系统解析 DoH 主机"}\nECH：{options.EnableEch}\n{text}");
+        string proxy = ShadeToolService.DescribeProxy(options);
+        return ShadeToolService.Sanitize($"请求成功 · {clock.ElapsedMilliseconds} ms\n代理：{proxy}\nDoH：{options.DohUrl ?? "系统DNS"}\n自举 DNS：{options.DohBootstrapDns ?? "系统解析 DoH 主机"}\nECH：{options.EnableEch}\n{text}");
     }
 
     public Task<string> ProbeSourcesAsync(CancellationToken token) => ProbeSourcesAsync(GetOptions(), token);

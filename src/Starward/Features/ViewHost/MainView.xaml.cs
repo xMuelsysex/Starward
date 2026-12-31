@@ -27,7 +27,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Foundation;
@@ -172,10 +171,10 @@ public sealed partial class MainView : UserControl
         try
         {
             await Task.Delay(1500);
-            Uri? proxy = HttpClient.DefaultProxy.GetProxy(new Uri("https://starward.scighost.com"));
-            if (proxy is not null)
+            Uri target = new("https://starward.scighost.com");
+            if (SystemProxy.GetEndpoint(target) is string endpoint)
             {
-                InAppToast.MainWindow?.Information(Lang.MainView_CheckSystemProxy_SystemProxyIsEnabled, proxy.ToString(), 5000);
+                InAppToast.MainWindow?.Information(Lang.MainView_CheckSystemProxy_SystemProxyIsEnabled, endpoint, 5000);
             }
         }
         catch { }

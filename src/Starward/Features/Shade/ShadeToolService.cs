@@ -154,7 +154,7 @@ internal sealed partial class ShadeToolService(ShadeService storage, ShadeNetwor
         if (includeNetwork)
         {
             var options = network.GetOptions();
-            text.AppendLine($"网络：代理 {RedactProxy(options.ProxyUrl)} · DoH {options.DohUrl} · ECH {options.EnableEch}");
+            text.AppendLine($"网络：代理 {DescribeProxy(options)} · DoH {options.DohUrl} · ECH {options.EnableEch}");
             AppendDiagnostics(await GetNetworkDiagnosticsAsync(token));
             foreach (string url in ShadeSettings.Current.DiagnosticUrls)
             {
@@ -183,14 +183,25 @@ internal sealed partial class ShadeToolService(ShadeService storage, ShadeNetwor
 
     public Task ExportReportAsync(string destination, string report) => Task.Run(() =>
     {
-        using var zip = ZipFile.Open(destination, ZipArchiveMode.Create);
-        using (var writer = new StreamWriter(zip.CreateEntry("diagnostic.txt").Open(), Encoding.UTF8)) writer.Write(Sanitize(report));
-        if (File.Exists(AppConfig.LogFile))
+        string temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
         {
-            using var input = new FileStream(AppConfig.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(input);
-            using var writer = new StreamWriter(zip.CreateEntry("Starward.log").Open(), Encoding.UTF8);
-            writer.Write(Sanitize(reader.ReadToEnd()));
+            using (var zip = ZipFile.Open(temporary, ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(zip.CreateEntry("diagnostic.txt").Open(), Encoding.UTF8)) writer.Write(Sanitize(report));
+                if (File.Exists(AppConfig.LogFile))
+                {
+                    using var input = new FileStream(AppConfig.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(input);
+                    using var writer = new StreamWriter(zip.CreateEntry("Starward.log").Open(), Encoding.UTF8);
+                    writer.Write(Sanitize(reader.ReadToEnd()));
+                }
+            }
+            File.Move(temporary, destination, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
         }
     });
 
@@ -207,8 +218,13 @@ internal sealed partial class ShadeToolService(ShadeService storage, ShadeNetwor
         return Regex.Replace(text, @"(?i)(https?://)[^/\s@]+@", "$1<REDACTED>@");
     }
 
-    private static string RedactProxy(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
-        ? uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.SafeUnescaped) : "系统默认";
+    internal static string DescribeProxy(ShadeNetworkOptions options)
+    {
+        if (Uri.TryCreate(options.ProxyUrl, UriKind.Absolute, out var proxy))
+            return proxy.GetComponents(UriComponents.SchemeAndServer, UriFormat.SafeUnescaped);
+        if (options.EnableEch) return "curl 默认";
+        return string.IsNullOrWhiteSpace(options.DohUrl) ? "系统默认" : "直连";
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

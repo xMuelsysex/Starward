@@ -384,7 +384,7 @@ public sealed partial class WelcomeWindow : WindowBase
             if (draft is not null)
             {
                 var network = AppConfig.GetService<ShadeNetworkService>();
-                var options = network.GetOptions();
+                var options = network.ReadOptionsForEditing();
                 options.DownloadSource = draft.DownloadSource;
                 options.ProxyUrl = draft.ProxyUrl;
                 options.DohUrl = draft.DohUrl;
