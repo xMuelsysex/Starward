@@ -81,7 +81,7 @@ internal class GenshinBeyondGachaService
         using var t = dapper.BeginTransaction();
         int count = dapper.Execute("""
             INSERT OR REPLACE INTO GenshinBeyondGachaItem(Uid, Id, Region, OpGachaType, ScheduleId, ItemType, ItemId, ItemName, RankType, IsUp, Time)
-            VALUES (@Uid, @Id, @Region, @OpGachaType, @ScheduleId, @ItemType, @ItemId, @ItemName, @RankType, @IsUp, @Time);
+            VALUES (@Uid, @Id, @Region, @OpGachaType, @ScheduleId, @ItemType, @ItemId, @ItemName, @RankType, @IsUpValue, @Time);
             """, items, t);
         t.Commit();
         return count;

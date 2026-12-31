@@ -389,19 +389,7 @@ internal class ZZZGachaService : GachaLogService
         var obj = JsonSerializer.Deserialize<UIGF3File<ZZZGachaItem>>(str);
         if (obj != null)
         {
-            string lang = obj.Info.Lang ?? "";
-            long uid = obj.Info.Uid;
-            foreach (var item in obj.List)
-            {
-                if (item.Lang is null)
-                {
-                    item.Lang = lang;
-                }
-                if (item.Uid == 0)
-                {
-                    item.Uid = uid;
-                }
-            }
+            obj.ValidateAndFillIdentity();
             var count = InsertGachaLogItems(obj.List.ToList<GachaLogItem>());
             // 成功导入调频记录 {count} 条
             InAppToast.MainWindow?.Success($"Uid {obj.Info.Uid}", string.Format(Lang.ZZZGachaService_ImportSignalSearchRecordsSuccessfully, count), 5000);

@@ -2,6 +2,7 @@
 // 注意：此注释仅用于帮助理解代码，不改变程序行为。
 using Starward.Core.Gacha;
 using System.Collections.Generic;
+using System.IO;
 using System.Text.Json.Serialization;
 
 namespace Starward.Features.Gacha.UIGF;
@@ -15,6 +16,23 @@ public class UIGF3File<T> where T : GachaLogItem
 
     [JsonPropertyName("list")]
     public List<T> List { get; set; }
+
+    internal void ValidateAndFillIdentity()
+    {
+        if (Info?.Uid is not > 0)
+        {
+            throw new InvalidDataException(string.Format(Lang.UIGFGachaService_0FieldIsMissingInAGachaRecord, "uid"));
+        }
+        foreach (T item in List)
+        {
+            if (item.Uid != 0 && item.Uid != Info.Uid)
+            {
+                throw new InvalidDataException(string.Format(Lang.UIGFGachaService_UidMismatchDetectedExpected0ButFound1, Info.Uid, item.Uid));
+            }
+            item.Uid = Info.Uid;
+            item.Lang ??= Info.Lang ?? "";
+        }
+    }
 
 }
 

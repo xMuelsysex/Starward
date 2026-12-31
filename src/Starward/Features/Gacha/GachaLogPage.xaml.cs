@@ -45,6 +45,8 @@ public sealed partial class GachaLogPage : PageBase
 
     private bool isResettingGachaPageState;
 
+    private const string SavedZZZBannersKey = "SavedZZZBannersSinceVersion2.5";
+
 
 
     public GachaLogPage()
@@ -280,9 +282,9 @@ public sealed partial class GachaLogPage : PageBase
         try
         {
             InitializeGachaBanners();
+            var lastUid = AppConfig.GetLastUidInGachaLogPage(GetLastUidPreferenceGameBiz());
             SelectUid = null;
             UidList = new(_gachaLogService.GetUids());
-            var lastUid = AppConfig.GetLastUidInGachaLogPage(GetLastUidPreferenceGameBiz());
             if (UidList.Contains(lastUid))
             {
                 SelectUid = lastUid;
@@ -377,6 +379,7 @@ public sealed partial class GachaLogPage : PageBase
 
     private void InitializeGachaBanners()
     {
+        ListView_GachaBanners.SelectionChanged -= ListView_GachaBanners_SelectionChanged;
         GachaBanners = _gachaLogService.QueryGachaTypes.Select(x => new GachaBanner(x)).ToList();
         string? banner = AppConfig.GetDisplayGachaBanners(CurrentGameBiz.Game);
         if (!string.IsNullOrWhiteSpace(banner))
@@ -410,7 +413,7 @@ public sealed partial class GachaLogPage : PageBase
                 ListView_GachaBanners.SelectedItems.Add(GachaBanners.FirstOrDefault(x => x.Value == 22));
             }
         }
-        if (CurrentGameBiz.Game is GameBiz.nap && !AppConfig.GetValue(false, "SavedZZZBannersSinceVersion2"))
+        if (CurrentGameBiz.Game is GameBiz.nap && !AppConfig.GetValue(false, SavedZZZBannersKey))
         {
             if (ListView_GachaBanners.SelectedItems.Cast<GachaBanner>().FirstOrDefault(x => x.Value == 102) is null)
             {
@@ -421,7 +424,6 @@ public sealed partial class GachaLogPage : PageBase
                 ListView_GachaBanners.SelectedItems.Add(GachaBanners.FirstOrDefault(x => x.Value == 103));
             }
         }
-        ListView_GachaBanners.SelectionChanged -= ListView_GachaBanners_SelectionChanged;
         ListView_GachaBanners.SelectionChanged += ListView_GachaBanners_SelectionChanged;
     }
 
@@ -438,7 +440,7 @@ public sealed partial class GachaLogPage : PageBase
             }
             if (CurrentGameBiz.Game is GameBiz.nap)
             {
-                AppConfig.SetValue(true, "SavedZZZBannersSinceVersion2.5");
+                AppConfig.SetValue(true, SavedZZZBannersKey);
             }
             UpdateDisplayGachaTypeStats();
         }
@@ -1415,7 +1417,7 @@ public sealed partial class GachaLogPage : PageBase
             var result = await dialog.ShowAsync();
             if (dialog.Deleted)
             {
-                UpdateGachaTypeStats(dialog.SelectUid);
+                Initialize();
             }
         }
         catch (Exception ex)

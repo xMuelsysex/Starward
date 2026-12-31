@@ -167,19 +167,7 @@ internal class StarRailGachaService : GachaLogService
         var obj = JsonSerializer.Deserialize<UIGF3File<StarRailGachaItem>>(str);
         if (obj != null)
         {
-            string lang = obj.Info.Lang ?? "";
-            long uid = obj.Info.Uid;
-            foreach (var item in obj.List)
-            {
-                if (item.Lang is null)
-                {
-                    item.Lang = lang;
-                }
-                if (item.Uid == 0)
-                {
-                    item.Uid = uid;
-                }
-            }
+            obj.ValidateAndFillIdentity();
             var count = InsertGachaLogItems(obj.List.ToList<GachaLogItem>());
             // 成功导入跃迁记录 {count} 条
             InAppToast.MainWindow?.Success($"Uid {obj.Info.Uid}", string.Format(Lang.StarRailGachaService_ImportWarpRecordsSuccessfully, count), 5000);
