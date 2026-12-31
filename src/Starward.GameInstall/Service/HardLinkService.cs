@@ -19,7 +19,8 @@ public static class HardLinkService
                 return false;
             }
             path = Path.GetFullPath(path);
-            if (new DriveInfo(path).DriveFormat is not "NTFS" and not "ReFS")
+            if (path.StartsWith(@"\\", StringComparison.Ordinal)
+                || new DriveInfo(path).DriveFormat is not "NTFS" and not "ReFS")
             {
                 return false;
             }
