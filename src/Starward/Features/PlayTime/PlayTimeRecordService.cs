@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Windows.AppLifecycle;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Features.CloudGame;
 using Starward.Features.Database;
 using Starward.Features.GameLauncher;
 using Starward.GameInstall;
@@ -129,7 +130,8 @@ internal class PlayTimeRecordService
             _logger.LogWarning("Game process ({biz}, {gamePid}) has no verified executable identity.", biz, process.Id);
             return false;
         }
-        if (!string.Equals(process.ProcessName, processName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(process.ProcessName, processName, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(process.ProcessName, CloudGameService.GetProcessName(biz), StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogWarning("Game process ({biz}, {gamePid}) is not the expected process ({name})", biz, process.Id, process.ProcessName);
             return false;
