@@ -979,7 +979,7 @@ internal partial class GameLauncherService
                 WorkingDirectory = Path.GetDirectoryName(exe),
             };
             cancellation.ThrowIfCancellationRequested();
-            ShadeLaunchResult? shadeResult = shadeEnabled ? await shadeLauncher.StartAsync(gameId.GameBiz, exe, info, shadeConsent) : null;
+            ShadeLaunchResult? shadeResult = shadeEnabled ? await shadeLauncher.StartAsync(gameId.GameBiz, exe, info, shadeConsent, () => directoryLease?.HandOff()) : null;
             Process? process = shadeEnabled ? shadeResult!.StartedProcess : Process.Start(info);
             if (process != null)
             {

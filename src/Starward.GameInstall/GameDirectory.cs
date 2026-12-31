@@ -67,25 +67,48 @@ public static class GameDirectory
     private static string Key(string path) =>
         Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(Resolve(path).ToUpperInvariant())));
 
-    public static IDisposable BeginLaunch(string path) => Claim(Key(path), "Launch");
+    public static LaunchScope BeginLaunch(string path) => new(Key(path));
+
+    public sealed class LaunchScope : IDisposable
+    {
+        private readonly string _key;
+        private Mutex _handle;
+
+        internal LaunchScope(string key)
+        {
+            _key = key;
+            _handle = Claim(key, "Launch");
+        }
+
+        // 外部 Starward 接管启动，父进程等待游戏期间仍需排斥目录写入。
+        public void HandOff()
+        {
+            var pending = Claim(_key, "Handoff");
+            _handle.Dispose();
+            _handle = pending;
+        }
+
+        public void Dispose() => _handle.Dispose();
+    }
 
     public static IDisposable BeginWrite(string path, bool allowLaunch = false)
     {
         string key = Key(path);
-        var write = Claim(key, "Write");
-        if (allowLaunch) return write;
+        IDisposable scope = Claim(key, "Write");
+        if (allowLaunch) return scope;
         try
         {
-            return new WriteScope(write, Claim(key, "Launch"));
+            scope = new WriteScope(scope, Claim(key, "Launch"));
+            return new WriteScope(scope, Claim(key, "Handoff"));
         }
         catch
         {
-            write.Dispose();
+            scope.Dispose();
             throw;
         }
     }
 
-    private sealed class WriteScope(Mutex write, Mutex launch) : IDisposable
+    private sealed class WriteScope(IDisposable write, IDisposable launch) : IDisposable
     {
         public void Dispose()
         {
