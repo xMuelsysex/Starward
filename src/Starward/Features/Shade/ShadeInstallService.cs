@@ -82,6 +82,7 @@ internal sealed class ShadeInstallService(ShadeService storage, ShadeNetworkServ
         using var downloadUse = network.UseDownloads();
         if (items.Count == 0) throw new InvalidOperationException("请选择至少一个效果包或Addon。");
         var files = new List<(ShadeCatalogItem Item, string File)>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int index = 0; index < items.Count; index++)
         {
             var item = items[index];
@@ -89,7 +90,9 @@ internal sealed class ShadeInstallService(ShadeService storage, ShadeNetworkServ
             string label = $"组件 {index + 1}/{items.Count} · {item.Name}";
             IProgress<ShadeProgress> batch = new Progress<ShadeProgress>(value => progress.Report(value with { Message = label + " · " + value.Message }));
             progress.Report(new(label));
-            string file = await network.DownloadAsync(item.Url, SafeFileName(item.Kind + "-" + item.Id) + Path.GetExtension(new Uri(item.Url).AbsolutePath), batch, token);
+            string name = SafeFileName(item.Kind + "-" + item.Id) + Path.GetExtension(new Uri(item.Url).AbsolutePath);
+            if (!names.Add(name)) throw new InvalidDataException($"同批组件下载文件重名：{name}");
+            string file = await network.DownloadAsync(item.Url, name, batch, token);
             files.Add((item, file));
         }
         return await Task.Run(() => storage.DerivePackage(package, files, token), token);
@@ -164,6 +167,24 @@ internal sealed partial class ShadeService
         }
     }
 
+    private static HashSet<string> OwnedFiles(string root, IEnumerable<ShadeComponent> components) =>
+        components.Where(component => component.Kind != "Framework").SelectMany(component => component.Files)
+            .Select(relative => Child(root, relative)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static string ComponentPath(string root, string relative)
+    {
+        string path = Child(root, relative);
+        if (!path.StartsWith(Path.Join(root, "reshade-shaders") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"组件文件超出着色器资源目录：{relative}");
+        return path;
+    }
+
+    private static void ClaimFile(HashSet<string> occupied, string destination, string relative)
+    {
+        if (!occupied.Add(destination))
+            throw new InvalidOperationException($"组件文件已由其他组件或同批文件占用：{relative}");
+    }
+
     public ShadePackage DerivePackage(ShadePackage package, IReadOnlyList<(ShadeCatalogItem Item, string File)> items, CancellationToken token)
     {
         return Derive(package, root =>
@@ -175,22 +196,24 @@ internal sealed partial class ShadeService
                 string extracted = Path.Join(Root, "imports", Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(extracted);
                 var installed = new List<string>();
+                if (changed.Any(component => component.Kind == item.Kind && component.Id == item.Id))
+                    throw new InvalidDataException($"同一批次重复选择组件：{item.Name}");
+                var otherFiles = OwnedFiles(root, package.Components
+                    .Where(other => other.Kind != item.Kind || other.Id != item.Id).Concat(changed));
                 void InstallFile(string input, string relative)
                 {
                     token.ThrowIfCancellationRequested();
-                    string destination = Child(root, relative);
+                    string destination = ComponentPath(root, relative);
+                    ClaimFile(otherFiles, destination, relative);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     File.Copy(input, destination, overwrite: true);
                     installed.Add(Path.GetRelativePath(root, destination));
                 }
-                var otherFiles = package.Components
-                    .Where(other => (other.Kind != item.Kind || other.Id != item.Id) && other.Kind != "Framework")
-                    .SelectMany(other => other.Files).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 foreach (string relative in package.Components.Where(component => component.Kind == item.Kind && component.Id == item.Id).SelectMany(component => component.Files))
                 {
-                    if (otherFiles.Contains(relative))
+                    string oldFile = ComponentPath(root, relative);
+                    if (otherFiles.Contains(oldFile))
                         throw new InvalidOperationException($"组件文件被其他组件共用，无法更新：{relative}");
-                    string oldFile = Child(root, relative);
                     if (File.Exists(oldFile)) File.Delete(oldFile);
                 }
                 using var signature = File.OpenRead(file);
@@ -218,7 +241,7 @@ internal sealed partial class ShadeService
                     string shaderRoot = shaders.Length == 1 ? shaders[0] : extracted;
                     foreach (string input in Directory.EnumerateFiles(shaderRoot, "*", SearchOption.AllDirectories))
                     {
-                        string extension = Path.GetExtension(input);
+                        string extension = Path.GetExtension(input).ToLowerInvariant();
                         if (extension is not (".fx" or ".fxh" or ".addonfx")) continue;
                         string name = Path.GetFileName(input);
                         if (item.DeniedEffects.Contains(name, StringComparer.OrdinalIgnoreCase)) continue;
@@ -251,10 +274,16 @@ internal sealed partial class ShadeService
         CopyDirectory(PackagePath(original.Id), staging, token);
         var components = apply(staging);
         ValidateRuntime(staging);
+        // 新组件可替换框架底包资源，备份恢复可显式覆盖。派生版仅保留实际写入者的文件归属。
+        var claimed = OwnedFiles(staging, components);
         var package = new ShadePackage { Id = id, SchemaVersion = 2, Framework = original.Framework, Version = original.Version,
             Source = original.Source, ImportedAt = DateTimeOffset.Now, Components = original.Components.Where(old => !components.Any(item => item.Kind == old.Kind && item.Id == old.Id))
                 .Select(old => new ShadeComponent { Id = old.Id, Kind = old.Kind, Source = old.Source, Version = old.Version,
-                    Files = old.Files.Where(relative => File.Exists(Child(staging, relative))).ToArray() })
+                    Files = old.Files.Where(relative =>
+                    {
+                        string path = Child(staging, relative);
+                        return File.Exists(path) && !claimed.Contains(path);
+                    }).ToArray() })
                 .Where(old => old.Kind == "Framework" || old.Files.Length > 0).Concat(components).ToList() };
         Write(Path.Join(staging, "package.json"), package, ShadeJsonContext.Default.ShadePackage);
         token.ThrowIfCancellationRequested();
@@ -269,6 +298,7 @@ internal sealed partial class ShadeService
         return Derive(package, root =>
         {
             var files = new List<string>();
+            var occupied = OwnedFiles(root, package.Components);
             foreach (string folderName in new[] { "Shaders", "Textures", "Addons" })
             {
                 string folder = Path.Join(extracted, folderName);
@@ -277,7 +307,8 @@ internal sealed partial class ShadeService
                 {
                     token.ThrowIfCancellationRequested();
                     string relative = Path.Join("reshade-shaders", folderName, Path.GetRelativePath(folder, file));
-                    string destination = Child(root, relative);
+                    string destination = ComponentPath(root, relative);
+                    ClaimFile(occupied, destination, relative);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     File.Copy(file, destination, overwrite: true);
                     files.Add(relative);
@@ -308,9 +339,15 @@ internal sealed partial class ShadeService
 
     public Task RemovePackageAsync(ShadePackage package) => Task.Run(() =>
     {
-        var profiles = Directory.Exists(Profiles) ? Directory.EnumerateFiles(Profiles, "*.json").Select(path => Read(path, ShadeJsonContext.Default.ShadeProfile)) : [];
-        if (profiles.Any(profile => profile.PackageId == package.Id)) throw new InvalidOperationException("该版本仍被游戏配置引用，请先选择其他版本并保存。");
-        Directory.Delete(PackagePath(package.Id), recursive: true);
+        lock (ProfileLock)
+        {
+            var profiles = Directory.Exists(Profiles) ? Directory.EnumerateFiles(Profiles, "*.json").Select(path => Read(path, ShadeJsonContext.Default.ShadeProfile)) : [];
+            if (profiles.Any(profile => string.Equals(profile.PackageId, package.Id, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("该版本仍被游戏配置引用，请先选择其他版本并保存。");
+            string folder = PackagePath(package.Id);
+            _ = ReadPackage(Path.Join(folder, "package.json"));
+            Directory.Delete(folder, recursive: true);
+        }
     });
 
     public Task<ShadePackage> RemoveEffectsAsync(ShadePackage package, CancellationToken token) => Task.Run(() => Derive(package, root =>
