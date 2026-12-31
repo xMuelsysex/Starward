@@ -30,12 +30,8 @@ public static class RpcRunner
         {
             return;
         }
-        if (!AppConfig.IsAdmin || !AppInstance.FindOrRegisterForKey("Starward.RPC").IsCurrent)
-        {
-            return;
-        }
-
-        if (!int.TryParse(args[2], out int pid))
+        if (!AppConfig.IsAdmin || !int.TryParse(args[2], out int pid)
+            || !AppInstance.FindOrRegisterForKey(RpcService.InstanceKey(pid)).IsCurrent)
         {
             return;
         }
@@ -66,7 +62,7 @@ public static class RpcRunner
 
         builder.WebHost.ConfigureKestrel(serverOptions =>
         {
-            serverOptions.ListenNamedPipe(RpcService.PipeName, listenOptions =>
+            serverOptions.ListenNamedPipe(RpcService.GetPipeName(pid), listenOptions =>
             {
                 listenOptions.Protocols = HttpProtocols.Http2;
             });
