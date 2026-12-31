@@ -12,7 +12,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -246,37 +245,28 @@ public class BackgroundService
     }
 
 
-    public async Task<string> GetBackgroundFileAsync(string url, CancellationToken cancellationToken = default)
+    public Task<string> GetBackgroundFileAsync(string url, CancellationToken cancellationToken = default) =>
+        GetBackgroundFileAsync(url, null, cancellationToken);
+
+
+    public Task<string> GetBackgroundFileAsync(GameBackground gameBackground, CancellationToken cancellationToken = default)
     {
-        string file = Path.Combine(AppConfig.CacheFolder, "bg", Path.GetFileName(url));
-        if (!File.Exists(file))
-        {
-            Directory.CreateDirectory(Path.Combine(AppConfig.CacheFolder, "bg"));
-            string tmp = file + ".tmp";
-            using var fs = File.Open(tmp, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Range = new RangeHeaderValue(fs.Length, null);
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            fs.Position = response.Content.Headers.ContentRange?.From ?? 0;
-            using var hs = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await hs.CopyToAsync(fs, cancellationToken);
-            fs.Dispose();
-            File.Move(tmp, file, true);
-        }
-        return file;
+        string? md5 = IsHypergryphMainBackground(gameBackground) ? gameBackground.Id["hypergryph-main-bg:".Length..] : null;
+        return GetBackgroundFileAsync(gameBackground.Background.Url, md5, cancellationToken);
     }
 
 
-    public async Task<string> GetBackgroundFileAsync(GameBackground gameBackground, CancellationToken cancellationToken = default)
+    private async Task<string> GetBackgroundFileAsync(string url, string? md5, CancellationToken cancellationToken)
     {
-        string url = gameBackground.Background.Url;
-        string file = await GetBackgroundFileAsync(url, cancellationToken);
-        if (IsHypergryphMainBackground(gameBackground))
-        {
-            string md5 = gameBackground.Id["hypergryph-main-bg:".Length..];
-            await EnsureFileMd5Async(file, md5, cancellationToken);
-        }
+        string name = UrlFileName.GetFromUrlPath(url);
+        if (string.IsNullOrWhiteSpace(name) || name is "." or "..") throw new InvalidDataException("Invalid background file name.");
+        // 不同来源经常共用文件名。签名参数只参与请求，不进入缓存标识。
+        string key = FileCache.GetCacheFileName(new Uri(url).GetLeftPart(UriPartial.Path) + "|" + md5);
+        string folder = Path.Combine(AppConfig.CacheFolder, "bg");
+        Directory.CreateDirectory(folder);
+        string file = Path.Combine(folder, "bg-" + key + Path.GetExtension(name).ToLowerInvariant());
+        await DownloadResponse.SaveCacheFileAsync(_httpClient, url, file, cancellationToken,
+            md5 is null ? null : (path, token) => EnsureFileMd5Async(path, md5, token));
         return file;
     }
 
@@ -424,8 +414,11 @@ public class BackgroundService
 
     private static async Task EnsureFileMd5Async(string file, string expectedMd5, CancellationToken cancellationToken)
     {
-        await using FileStream stream = File.OpenRead(file);
-        byte[] hash = await MD5.HashDataAsync(stream, cancellationToken);
+        byte[] hash;
+        await using (FileStream stream = File.OpenRead(file))
+        {
+            hash = await MD5.HashDataAsync(stream, cancellationToken);
+        }
         string actualMd5 = Convert.ToHexString(hash).ToLowerInvariant();
         if (!string.Equals(actualMd5, expectedMd5, StringComparison.OrdinalIgnoreCase))
         {

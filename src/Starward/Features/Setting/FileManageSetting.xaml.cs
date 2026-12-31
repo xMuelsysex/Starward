@@ -409,7 +409,7 @@ public sealed partial class FileManageSetting : PageBase
                 {
 
                     string name = Path.GetFileNameWithoutExtension(file);
-                    if (Regex.IsMatch(name, @"^[a-fA-F0-9]{32}_\d+$"))
+                    if (!file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(name, @"^(?:[a-fA-F0-9]{32}_\d+|bg-[A-F0-9]{48})$"))
                     {
                         try
                         {

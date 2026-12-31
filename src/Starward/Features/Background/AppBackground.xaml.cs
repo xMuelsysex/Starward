@@ -701,6 +701,16 @@ public sealed partial class AppBackground : UserControl
 
 
 
+    private async Task<(string Path, string Name)> GetCurrentBackgroundFileAsync(GameBackground game)
+    {
+        bool video = game.Type is GameBackground.BACKGROUND_TYPE_VIDEO && IsVideoPlaying;
+        string url = video ? game.Video.Url : game.Background.Url;
+        string path = video ? await _backgroundService.GetBackgroundFileAsync(url)
+            : await _backgroundService.GetBackgroundFileAsync(game);
+        return (path, Starward.Core.UrlFileName.GetFromUrlPath(url));
+    }
+
+
     public async Task CopyCurrentBackgroundAsync()
     {
         try
@@ -709,15 +719,7 @@ public sealed partial class AppBackground : UserControl
             {
                 return;
             }
-            string path;
-            if (CurrentGameBackground.GameBackground.Type is GameBackground.BACKGROUND_TYPE_VIDEO && IsVideoPlaying)
-            {
-                path = await _backgroundService.GetBackgroundFileAsync(CurrentGameBackground.GameBackground.Video.Url);
-            }
-            else
-            {
-                path = await _backgroundService.GetBackgroundFileAsync(CurrentGameBackground.GameBackground.Background.Url);
-            }
+            (string path, _) = await GetCurrentBackgroundFileAsync(CurrentGameBackground.GameBackground);
             var file = await StorageFile.GetFileFromPathAsync(path);
             ClipboardHelper.SetStorageItems(DataPackageOperation.Copy, file);
             InAppToast.MainWindow?.Information(Lang.Common_CopiedToClipboard);
@@ -738,16 +740,8 @@ public sealed partial class AppBackground : UserControl
             {
                 return;
             }
-            string path;
-            if (CurrentGameBackground.GameBackground.Type is GameBackground.BACKGROUND_TYPE_VIDEO && IsVideoPlaying)
-            {
-                path = await _backgroundService.GetBackgroundFileAsync(CurrentGameBackground.GameBackground.Video.Url);
-            }
-            else
-            {
-                path = await _backgroundService.GetBackgroundFileAsync(CurrentGameBackground.GameBackground.Background.Url);
-            }
-            var savePath = await FileDialogHelper.OpenSaveFileDialogAsync(this.XamlRoot, Path.GetFileName(path));
+            (string path, string name) = await GetCurrentBackgroundFileAsync(CurrentGameBackground.GameBackground);
+            var savePath = await FileDialogHelper.OpenSaveFileDialogAsync(this.XamlRoot, name);
             if (!string.IsNullOrWhiteSpace(savePath))
             {
                 File.Copy(path, savePath, true);

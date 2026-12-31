@@ -75,6 +75,9 @@ public sealed partial class BackgroundViewPage : PageBase
     }
 
 
+    private static bool IsPublishedFile(string path) => !path.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+
+
     private void LoadBackgroundItems()
     {
         try
@@ -83,7 +86,7 @@ public sealed partial class BackgroundViewPage : PageBase
             if (Directory.Exists(folder))
             {
                 string[] files = Directory.GetFiles(folder);
-                var result = files.Where(x => !x.EndsWith(".tmp")).Select(x => new BackgroundFileItem(x));
+                var result = files.Where(IsPublishedFile).Select(x => new BackgroundFileItem(x));
                 if (RadioMenuFlyoutItem_Filter_Image.IsChecked)
                 {
                     result = result.Where(x => !x.IsVideo);
@@ -145,7 +148,7 @@ public sealed partial class BackgroundViewPage : PageBase
                 int count = 0;
                 string[] files = Directory.GetFiles(folder);
                 ConcurrentDictionary<string, bool> dict = new();
-                await Parallel.ForEachAsync(files, async (file, _) =>
+                await Parallel.ForEachAsync(files.Where(IsPublishedFile), async (file, _) =>
                 {
                     using FileStream fs = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     string hash = Convert.ToHexString(await MD5.HashDataAsync(fs));

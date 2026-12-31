@@ -1,3 +1,4 @@
+using Starward.Helpers;
 using Starward.Setup.Core.Github;
 using System;
 using System.Buffers.Binary;
@@ -5,7 +6,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -160,36 +160,63 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
             string? validator = GetValidator(remote);
             long offset = File.Exists(partial) && validator is not null && record.Validator == validator ? new FileInfo(partial).Length : 0;
             long? total = remote.ContentLength;
+            if (total is long size && offset >= size) offset = 0;
+            token.ThrowIfCancellationRequested();
+            if (offset == 0 && File.Exists(partial)) File.Open(partial, FileMode.Truncate, FileAccess.Write, FileShare.Read).Dispose();
             record.Validator = validator;
             SaveTransfer(name, record);
-            if (total != offset || offset == 0)
-                await CurlAsync(source, partial, options, token, progress, headers, offset, expectedTotal: total);
-            if (offset > 0 && total != offset && ReadHeaders(headers).RangeStart != offset)
-                throw new IOException("ECH下载返回了不匹配的续传位置。");
-            if (total is long expected && new FileInfo(partial).Length != expected)
-                throw new IOException("ECH下载长度与服务器声明不一致，部分文件已保留。");
+            File.Delete(headers);
+            try
+            {
+                await CurlAsync(source, partial, options, token, progress, headers, offset, expectedTotal: total, validator: validator);
+            }
+            catch (IOException) when (offset > 0 && !token.IsCancellationRequested && File.Exists(headers)
+                && ReadHeaders(headers).Status is HttpStatusCode.RequestedRangeNotSatisfiable or HttpStatusCode.OK)
+            {
+                // curl 对不支持续传的 200 和已到文件尾的 416 都会先返回非零退出码。
+                offset = 0;
+                File.Open(partial, FileMode.Truncate, FileAccess.Write, FileShare.Read).Dispose();
+                await CurlAsync(source, partial, options, token, progress, headers, expectedTotal: total);
+            }
+            try
+            {
+                var received = ReadHeaders(headers);
+                long? declared = DownloadResponse.ExpectedLength(received.Status, received.Range, received.ContentLength, offset);
+                if (offset > 0 && received.Status != HttpStatusCode.PartialContent)
+                    throw new InvalidDataException("ECH 下载未按要求续传。");
+                if (GetValidator(received) is { } current && validator is not null && current != validator)
+                    throw new InvalidDataException("ECH 下载期间远端文件已改变。");
+                long count = new FileInfo(partial).Length;
+                if (count == 0 || (total.HasValue && count != total) || (declared.HasValue && count != declared))
+                    throw new InvalidDataException("ECH 下载长度与服务器声明不一致。");
+            }
+            catch (Exception ex) when (ex is InvalidDataException or FormatException or OverflowException)
+            {
+                // curl 已写入本地文件。响应与请求不一致时，下一次不能沿用这份断点。
+                record.Validator = null;
+                SaveTransfer(name, record);
+                throw;
+            }
         }
         else
         {
             using var client = CreateClient(options);
-            using var request = new HttpRequestMessage(HttpMethod.Get, source);
             long offset = File.Exists(partial) && !string.IsNullOrWhiteSpace(record.Validator) ? new FileInfo(partial).Length : 0;
-            if (offset > 0)
+            using var response = await DownloadResponse.GetAsync(client, source, offset, token, record.Validator);
+            long? total = DownloadResponse.ExpectedLength(response, offset);
+            if (response.StatusCode == HttpStatusCode.OK) offset = 0;
+            string? validator = DownloadResponse.GetValidator(response);
+            if (offset > 0 && validator is not null && validator != record.Validator)
             {
-                request.Headers.Range = new RangeHeaderValue(offset, null);
-                request.Headers.TryAddWithoutValidation("If-Range", record.Validator);
+                record.Validator = null;
+                SaveTransfer(name, record);
+                throw new InvalidDataException("下载期间远端文件已改变，请重新下载。");
             }
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
-            response.EnsureSuccessStatusCode();
-            bool append = response.StatusCode == HttpStatusCode.PartialContent && offset > 0;
-            if (response.StatusCode == HttpStatusCode.PartialContent && response.Content.Headers.ContentRange?.From != offset)
-                throw new IOException("下载服务器返回了不匹配的续传位置。");
-            if (!append) offset = 0;
-            record.Validator = response.Headers.ETag?.ToString() ?? response.Content.Headers.LastModified?.ToString("R");
-            SaveTransfer(name, record);
-            long? total = response.Content.Headers.ContentLength is long length ? length + offset : null;
             await using var input = await response.Content.ReadAsStreamAsync(token);
-            await using var output = new FileStream(partial, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read);
+            await using var output = new FileStream(partial, offset > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read);
+            // 先清空旧内容，随后才能把新验证器写入任务记录。
+            record.Validator = offset > 0 ? record.Validator : validator;
+            SaveTransfer(name, record);
             byte[] buffer = new byte[ShadeSettings.Current.DownloadBufferBytes];
             var clock = Stopwatch.StartNew();
             long count = offset;
@@ -200,7 +227,7 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
                 count += read;
                 progress.Report(new(Path.GetFileName(name), count, total, (count - offset) / Math.Max(clock.Elapsed.TotalSeconds, .001)));
             }
-            if (total is long expected && count != expected) throw new IOException("下载长度与服务器声明不一致，部分文件已保留。");
+            if (count == 0 || (total is long expected && count != expected)) throw new IOException("下载长度与服务器声明不一致，部分文件已保留。");
         }
         lock (_transferLock)
         {
@@ -414,40 +441,46 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
 
     private static string ApplySource(string url, string prefix) => string.IsNullOrWhiteSpace(prefix) ? url : prefix.TrimEnd('/') + "/" + url;
 
-    private static (string? ETag, string? Modified, long? ContentLength, long? RangeStart) ReadHeaders(string file)
+    private readonly record struct TransferHeaders(HttpStatusCode Status, string? ETag, string? Modified, long? ContentLength, ContentRangeHeaderValue? Range);
+
+    private static TransferHeaders ReadHeaders(string file)
     {
-        string? etag = null, modified = null;
-        long? length = null, start = null;
+        TransferHeaders result = default;
         foreach (string line in File.ReadLines(file))
         {
-            if (line.StartsWith("HTTP/", StringComparison.OrdinalIgnoreCase)) { etag = modified = null; length = start = null; }
+            if (line.StartsWith("HTTP/", StringComparison.OrdinalIgnoreCase))
+            {
+                // 重定向时只使用最后一个响应头。
+                if (line.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [_, var status, ..] || !int.TryParse(status, out int code))
+                    throw new InvalidDataException("ECH 下载响应状态无效。");
+                result = new((HttpStatusCode)code, null, null, null, null);
+                continue;
+            }
             int colon = line.IndexOf(':');
             if (colon < 0) continue;
             string value = line[(colon + 1)..].Trim();
-            switch (line[..colon].ToLowerInvariant())
+            result = line[..colon].ToLowerInvariant() switch
             {
-                case "etag": etag = value; break;
-                case "last-modified": modified = value; break;
-                case "content-length": length = long.Parse(value, CultureInfo.InvariantCulture); break;
-                case "content-range":
-                    var match = Regex.Match(value, @"^bytes (\d+)-");
-                    if (match.Success) start = long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-                    break;
-            }
+                "etag" => result with { ETag = value },
+                "last-modified" => result with { Modified = value },
+                "content-length" => result with { ContentLength = long.Parse(value, CultureInfo.InvariantCulture) },
+                "content-range" => result with { Range = ContentRangeHeaderValue.Parse(value) },
+                _ => result,
+            };
         }
-        return (etag, modified, length, start);
+        return result;
     }
 
-    private static string? GetValidator((string? ETag, string? Modified, long? ContentLength, long? RangeStart) headers) =>
+    private static string? GetValidator(TransferHeaders headers) =>
         headers.ETag is string tag && !tag.StartsWith("W/", StringComparison.Ordinal) ? tag : headers.Modified;
 
     private static async Task CurlAsync(string url, string file, ShadeNetworkOptions options, CancellationToken token,
-        IProgress<ShadeProgress>? progress = null, string? headers = null, long offset = 0, bool head = false, long? expectedTotal = null)
+        IProgress<ShadeProgress>? progress = null, string? headers = null, long offset = 0, bool head = false, long? expectedTotal = null, string? validator = null)
     {
         if (!File.Exists(options.CurlPath)) throw new FileNotFoundException("请选择支持ECH的curl.exe。", options.CurlPath);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var info = new ProcessStartInfo(options.CurlPath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-        foreach (string arg in new[] { "--fail-with-body", "--location", "--ech", "hard", "--doh-url", options.DohUrl!,
+        foreach (string arg in new[] { "--fail", "--location", "--ech", "hard", "--doh-url", options.DohUrl!,
             progress is null ? "--max-time" : "--connect-timeout", ShadeSettings.Current.NetworkTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
             "--output", head ? "NUL" : file, url }) info.ArgumentList.Add(arg);
         if (!string.IsNullOrWhiteSpace(options.ProxyUrl)) { info.ArgumentList.Add("--proxy"); info.ArgumentList.Add(options.ProxyUrl); }
@@ -466,8 +499,7 @@ internal sealed partial class ShadeNetworkService(ShadeService storage)
         if (offset > 0)
         {
             info.ArgumentList.Add("--continue-at"); info.ArgumentList.Add(offset.ToString(CultureInfo.InvariantCulture));
-            var remote = ReadHeaders(headers!);
-            info.ArgumentList.Add("--header"); info.ArgumentList.Add("If-Range: " + GetValidator(remote));
+            info.ArgumentList.Add("--header"); info.ArgumentList.Add("If-Range: " + validator);
         }
         using var process = Process.Start(info) ?? throw new IOException("无法启动curl。");
         Task<string> error = process.StandardError.ReadToEndAsync();
