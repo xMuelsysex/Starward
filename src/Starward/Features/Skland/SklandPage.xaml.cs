@@ -286,6 +286,7 @@ public sealed partial class SklandPage : PageBase
             return;
         }
         CancelAndClearCts(ref _loginCts);
+        CancelAndClearCts(ref _refreshCts);
         using var cts = new CancellationTokenSource();
         _loginCts = cts;
         try
@@ -301,7 +302,7 @@ public sealed partial class SklandPage : PageBase
             ContentDialog dialog = CreateLoginDialog(scanUrl, cts);
             var progress = new Progress<string>(message =>
             {
-                if (!_isUnloaded)
+                if (!_isUnloaded && ReferenceEquals(_loginCts, cts) && !cts.IsCancellationRequested)
                 {
                     OverviewSubtitle = message;
                 }
@@ -314,7 +315,7 @@ public sealed partial class SklandPage : PageBase
                 try
                 {
                     SklandLoginResult result = await loginTask;
-                    if (!_isUnloaded)
+                    if (!_isUnloaded && ReferenceEquals(_loginCts, cts) && !cts.IsCancellationRequested)
                     {
                         ApplyResult(result);
                     }
@@ -327,7 +328,7 @@ public sealed partial class SklandPage : PageBase
             else
             {
                 try { cts.Cancel(); } catch (ObjectDisposedException) { }
-                if (!_isUnloaded)
+                if (!_isUnloaded && ReferenceEquals(_loginCts, cts))
                 {
                     RestoreCurrentOrLoginState();
                 }
@@ -335,7 +336,7 @@ public sealed partial class SklandPage : PageBase
         }
         catch (OperationCanceledException)
         {
-            if (!_isUnloaded)
+            if (!_isUnloaded && ReferenceEquals(_loginCts, cts))
             {
                 RestoreCurrentOrLoginState();
             }
@@ -343,7 +344,7 @@ public sealed partial class SklandPage : PageBase
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Skland login failed.");
-            if (!_isUnloaded)
+            if (!_isUnloaded && ReferenceEquals(_loginCts, cts))
             {
                 RestoreCurrentOrLoginState(GetUserMessage(ex));
             }
@@ -559,7 +560,7 @@ public sealed partial class SklandPage : PageBase
     [RelayCommand]
     private async Task RefreshAsync()
     {
-        if (_currentResult is null)
+        if (_isUnloaded || _loginCts is not null || _currentResult is null)
         {
             return;
         }
@@ -571,22 +572,22 @@ public sealed partial class SklandPage : PageBase
         {
             OverviewSubtitle = current.IsEndfield ? "正在刷新终末地角色资料..." : "正在刷新森空岛角色练度...";
             SklandLoginResult result = await _sklandService.RefreshPlayerInfoAsync(current, cts.Token);
-            if (!_isUnloaded)
+            if (!_isUnloaded && !cts.IsCancellationRequested && ReferenceEquals(_refreshCts, cts) && ReferenceEquals(current, _currentResult))
             {
                 ApplyResult(result);
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            if (!_isUnloaded && ReferenceEquals(_refreshCts, cts) && _currentResult is not null)
+            if (!_isUnloaded && ReferenceEquals(_refreshCts, cts) && ReferenceEquals(current, _currentResult))
             {
-                ApplyResult(_currentResult);
+                ApplyResult(current);
             }
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Refresh Skland player info failed for uid {Uid}.", RedactUid(current.Uid));
-            if (!_isUnloaded && ReferenceEquals(_refreshCts, cts))
+            if (!_isUnloaded && ReferenceEquals(_refreshCts, cts) && ReferenceEquals(current, _currentResult))
             {
                 OverviewSubtitle = "刷新失败，请重新登录森空岛。";
             }

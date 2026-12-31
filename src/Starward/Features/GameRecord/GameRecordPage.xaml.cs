@@ -311,6 +311,18 @@ public sealed partial class GameRecordPage : PageBase
             if (SetProperty(ref field, value))
             {
                 OnPropertyChanged(nameof(AvatarUrl));
+                if (IsLoaded && frame.SourcePageType is { } page && page != typeof(BlankPage))
+                {
+                    if (value is null)
+                    {
+                        NavigationView_Toolbox.SelectedItem = null;
+                        NavigateTo(typeof(BlankPage));
+                    }
+                    else
+                    {
+                        NavigateTo(page, value, force_navigate: true);
+                    }
+                }
             }
         }
     }
@@ -431,7 +443,7 @@ public sealed partial class GameRecordPage : PageBase
             {
                 try
                 {
-                    var passport = PassportService.GetPassportUserInfo(aid);
+                    var passport = PassportService.GetPassportUserInfo(GameRecordServiceBase.GameBizToServerRegion(CurrentGameBiz), aid);
                     if (passport is null || passport.ErrorType is not PassportErrorType.Success)
                     {
                         return;

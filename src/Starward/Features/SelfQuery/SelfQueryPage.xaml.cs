@@ -87,6 +87,9 @@ public sealed partial class SelfQueryPage : PageBase
         {
             if (SetProperty(ref field, value))
             {
+                SelectTypeStats = null!;
+                SelectTypeStatsMonth = null;
+                TypeStatsMonthList = [];
                 LoadQueryTypeStats();
             }
         }
@@ -125,6 +128,7 @@ public sealed partial class SelfQueryPage : PageBase
             {
                 if (value is null)
                 {
+                    MonthAddNum = MonthSubNum = 0;
                     GenshinQueryItemList = null;
                     StarRailQueryItemList = null;
                     ZZZQueryItemList = null;
@@ -257,7 +261,7 @@ public sealed partial class SelfQueryPage : PageBase
                 UidList = new(_selfQueryService.GetZZZUids(CurrentGameBiz));
             }
             var info = _selfQueryService.UserInfo;
-            if (info != null && info.GameBiz.ToGame() == CurrentGameBiz.ToGame())
+            if (info != null && info.GameBiz == CurrentGameBiz)
             {
                 QueryUserInfo = info;
                 if (!UidList.Contains(QueryUserInfo.Uid))
@@ -410,6 +414,7 @@ public sealed partial class SelfQueryPage : PageBase
             {
                 if (!string.IsNullOrWhiteSpace(textBox.Text))
                 {
+                    QueryUserInfo = null;
                     QueryUserInfo = await _selfQueryService.InitializeAsync(textBox.Text, CurrentGameBiz);
                     if (QueryUserInfo != null)
                     {
@@ -475,6 +480,20 @@ public sealed partial class SelfQueryPage : PageBase
 
 
 
+    private async Task<bool> EnsureQueryAccountAsync(TypeStats stats)
+    {
+        var info = _selfQueryService.UserInfo;
+        if (info is null || info.GameBiz != CurrentGameBiz || info.Uid != SelectUid)
+        {
+            if (!await InputURLAsync())
+            {
+                return false;
+            }
+        }
+        return TypeStatsList?.Contains(stats) == true && !tokenSource.IsCancellationRequested;
+    }
+
+
     private async Task UpdateGenshinQueryItemsAsync(TypeStats stats, GenshinQueryType type, bool all = false)
     {
         try
@@ -483,22 +502,18 @@ public sealed partial class SelfQueryPage : PageBase
             {
                 return;
             }
-            try
+            if (!await EnsureQueryAccountAsync(stats) || SelectUid is not long uid)
             {
-                _selfQueryService.EnsureInitialized(CurrentGameBiz);
-            }
-            catch (Exception ex) when (ex.Message is "Not initialized.")
-            {
-                if (!await InputURLAsync())
-                {
-                    return;
-                }
+                return;
             }
             var progress = new Progress<int>(i => stats.Page = i);
-            (stats.Add, stats.Sub) = await _selfQueryService.UpdateGenshinQueryItemsAsync(CurrentGameBiz, type, progress, all, tokenSource.Token);
-            TypeStatsChanged((int)type);
+            (stats.Add, stats.Sub) = await _selfQueryService.UpdateGenshinQueryItemsAsync(CurrentGameBiz, uid, type, progress, all, tokenSource.Token);
+            if (SelectUid == uid && ReferenceEquals(SelectTypeStats, stats))
+            {
+                TypeStatsChanged((int)type);
+            }
         }
-        catch (TaskCanceledException ex)
+        catch (OperationCanceledException ex)
         {
             _logger.LogWarning(ex, "Update Genshin query items");
         }
@@ -519,22 +534,18 @@ public sealed partial class SelfQueryPage : PageBase
             {
                 return;
             }
-            try
+            if (!await EnsureQueryAccountAsync(stats) || SelectUid is not long uid)
             {
-                _selfQueryService.EnsureInitialized(CurrentGameBiz);
-            }
-            catch (Exception ex) when (ex.Message is "Not initialized.")
-            {
-                if (!await InputURLAsync())
-                {
-                    return;
-                }
+                return;
             }
             var progress = new Progress<int>(i => stats.Page = i);
-            (stats.Add, stats.Sub) = await _selfQueryService.UpdateStarRailQueryItemsAsync(CurrentGameBiz, type, progress, all, tokenSource.Token);
-            TypeStatsChanged((int)type);
+            (stats.Add, stats.Sub) = await _selfQueryService.UpdateStarRailQueryItemsAsync(CurrentGameBiz, uid, type, progress, all, tokenSource.Token);
+            if (SelectUid == uid && ReferenceEquals(SelectTypeStats, stats))
+            {
+                TypeStatsChanged((int)type);
+            }
         }
-        catch (TaskCanceledException ex)
+        catch (OperationCanceledException ex)
         {
             _logger.LogWarning(ex, "Update Star Rail query items");
         }
@@ -555,22 +566,18 @@ public sealed partial class SelfQueryPage : PageBase
             {
                 return;
             }
-            try
+            if (!await EnsureQueryAccountAsync(stats) || SelectUid is not long uid)
             {
-                _selfQueryService.EnsureInitialized(CurrentGameBiz);
-            }
-            catch (Exception ex) when (ex.Message is "Not initialized.")
-            {
-                if (!await InputURLAsync())
-                {
-                    return;
-                }
+                return;
             }
             var progress = new Progress<int>(i => stats.Page = i);
-            (stats.Add, stats.Sub) = await _selfQueryService.UpdateZZZQueryItemsAsync(CurrentGameBiz, type, progress, all, tokenSource.Token);
-            TypeStatsChanged((int)type);
+            (stats.Add, stats.Sub) = await _selfQueryService.UpdateZZZQueryItemsAsync(CurrentGameBiz, uid, type, progress, all, tokenSource.Token);
+            if (SelectUid == uid && ReferenceEquals(SelectTypeStats, stats))
+            {
+                TypeStatsChanged((int)type);
+            }
         }
-        catch (TaskCanceledException ex)
+        catch (OperationCanceledException ex)
         {
             _logger.LogWarning(ex, "Update ZZZ query items");
         }
@@ -618,6 +625,7 @@ public sealed partial class SelfQueryPage : PageBase
                     SELECT DISTINCT STRFTIME('%Y-%m', DateTime) FROM ZZZQueryItem WHERE Uid=@uid AND Type=@type ORDER BY DateTime DESC;
                     """, new { uid, type }).ToList();
             }
+            SelectTypeStatsMonth = null;
             SelectTypeStatsMonth = TypeStatsMonthList?.FirstOrDefault();
         }
         catch (Exception ex)
@@ -671,8 +679,9 @@ public sealed partial class SelfQueryPage : PageBase
                     }
                 }
                 ZZZQueryItemList = list;
-                MonthAddNum = ZZZQueryItemList.Where(x => x.AddNum > 0).Sum(x => x.AddNum);
-                MonthSubNum = ZZZQueryItemList.Where(x => x.AddNum < 0).Sum(x => x.AddNum);
+                bool gifts = type is (int)ZZZQueryType.PurchaseGift;
+                MonthAddNum = gifts ? list.Count : list.Where(x => x.AddNum > 0).Sum(x => x.AddNum);
+                MonthSubNum = gifts ? 0 : list.Where(x => x.AddNum < 0).Sum(x => x.AddNum);
             }
         }
         catch (Exception ex)
@@ -692,24 +701,25 @@ public sealed partial class SelfQueryPage : PageBase
             {
                 return;
             }
-            if (SelectUid is null || SelectTypeStats is null || SelectTypeStatsMonth is null)
+            if (SelectUid is null || SelectTypeStats is null || SelectTypeStatsMonth is null || SelectTypeStats.IsUpdating)
             {
                 return;
             }
             long uid = SelectUid.Value;
+            var stats = SelectTypeStats;
             string type = "";
             string month = SelectTypeStatsMonth;
             if (CurrentGameBiz.ToGame() == GameBiz.hk4e)
             {
-                type = ((GenshinQueryType)SelectTypeStats.Type).ToLocalization();
+                type = ((GenshinQueryType)stats.Type).ToLocalization();
             }
             if (CurrentGameBiz.ToGame() == GameBiz.hkrpg)
             {
-                type = ((StarRailQueryType)SelectTypeStats.Type).ToLocalization();
+                type = ((StarRailQueryType)stats.Type).ToLocalization();
             }
             if (CurrentGameBiz.ToGame() == GameBiz.nap)
             {
-                type = ((ZZZQueryType)SelectTypeStats.Type).ToLocalization();
+                type = ((ZZZQueryType)stats.Type).ToLocalization();
             }
             var dialog = new ContentDialog
             {
@@ -720,7 +730,8 @@ public sealed partial class SelfQueryPage : PageBase
                 DefaultButton = ContentDialogButton.Secondary,
                 XamlRoot = this.XamlRoot,
             };
-            if (await dialog.ShowAsync() is ContentDialogResult.Primary)
+            if (await dialog.ShowAsync() is ContentDialogResult.Primary
+                && SelectUid == uid && ReferenceEquals(SelectTypeStats, stats) && !stats.IsUpdating)
             {
                 _logger.LogInformation($"Ready to delete records of {type} in {month}.");
                 using var dapper = DatabaseService.CreateConnection();
@@ -729,22 +740,25 @@ public sealed partial class SelfQueryPage : PageBase
                 {
                     count = dapper.Execute("""
                         DELETE FROM GenshinQueryItem WHERE Uid=@uid AND Type=@Type AND DateTime LIKE @time;
-                        """, new { uid, SelectTypeStats.Type, time = month + "%" });
+                        """, new { uid, stats.Type, time = month + "%" });
+                    (stats.Add, stats.Sub) = _selfQueryService.GetGenshinQueryItemsNumSum(CurrentGameBiz, uid, (GenshinQueryType)stats.Type);
                 }
                 if (CurrentGameBiz.ToGame() == GameBiz.hkrpg)
                 {
                     count = dapper.Execute("""
                         DELETE FROM StarRailQueryItem WHERE Uid=@uid AND Type=@Type AND Time LIKE @time;
-                        """, new { uid, SelectTypeStats.Type, time = month + "%" });
+                        """, new { uid, stats.Type, time = month + "%" });
+                    (stats.Add, stats.Sub) = _selfQueryService.GetStarRailQueryItemsNumSum(CurrentGameBiz, uid, (StarRailQueryType)stats.Type);
                 }
                 if (CurrentGameBiz.ToGame() == GameBiz.nap)
                 {
                     count = dapper.Execute("""
                         DELETE FROM ZZZQueryItem WHERE Uid=@uid AND Type=@Type AND DateTime LIKE @time;
-                        """, new { uid, SelectTypeStats.Type, time = month + "%" });
+                        """, new { uid, stats.Type, time = month + "%" });
+                    (stats.Add, stats.Sub) = _selfQueryService.GetZZZQueryItemsNumSum(CurrentGameBiz, uid, (ZZZQueryType)stats.Type);
                 }
                 InAppToast.MainWindow?.Success(string.Format(Lang.SelfQueryPage_DeleteThisMonthSData_DeleteSuccessful, count, type, month));
-                TypeStatsChanged(SelectTypeStats.Type);
+                TypeStatsChanged(stats.Type);
             }
         }
         catch (Exception ex)

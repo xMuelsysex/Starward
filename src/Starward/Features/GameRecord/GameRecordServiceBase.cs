@@ -119,7 +119,7 @@ internal abstract class GameRecordServiceBase
     }
 
 
-    protected static ServerRegion GameBizToServerRegion(GameBiz gameBiz)
+    internal static ServerRegion GameBizToServerRegion(GameBiz gameBiz)
     {
         if (gameBiz.Server.Equals("cn", StringComparison.OrdinalIgnoreCase))
         {

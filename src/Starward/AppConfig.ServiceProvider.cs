@@ -16,7 +16,6 @@ using Starward.Core.GameRecord.ZZZ;
 using Starward.Core.HoYoPlay;
 using Starward.Core.Hypergryph;
 using Starward.Core.Passport;
-using Starward.Core.SelfQuery;
 using Starward.Core.Skland;
 using Starward.Features.Background;
 using Starward.Features.Database;
@@ -163,7 +162,6 @@ public static partial class AppConfig
         sc.AddSingleton<PassportClient>();
         sc.AddSingleton<PassportService>();
 
-        sc.AddSingleton<SelfQueryClient>();
         sc.AddSingleton<SelfQueryService>();
 
         sc.AddHttpClient<ReleaseClient>().ConfigStarwardHttpClient();
