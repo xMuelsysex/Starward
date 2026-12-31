@@ -962,7 +962,7 @@ internal sealed class HypergryphServerSwitchService
     public static bool IsSupported(GameBiz gameBiz);
     public LocalServerSwitchPlan CreatePlan(GameBiz gameBiz, string? gameRootPath, string payloadPath, string? expectedExecutablePath);
     public bool IsExpectedGameRunning(LocalServerSwitchPlan plan);
-    public Task<LocalServerSwitchResult> SwitchAsync(LocalServerSwitchPlan plan, CancellationToken cancellationToken = default);
+    public Task<LocalServerSwitchResult> SwitchAsync(LocalServerSwitchPlan plan, CancellationToken cancellationToken = default, Func<bool>? stillSelected = null);
 }
 
 internal sealed record LocalServerSwitchPlan
@@ -989,6 +989,7 @@ AppConfig.SetHypergryphServerSwitchPayloadPath(GameBiz biz, string? value);
 - Payload directories are user-provided local files. Starward must not vendor Xel `load/**`, game files, or generated proprietary payloads.
 - The service must validate before writing: supported `GameBiz`, existing game root, existing non-empty payload directory, source/target path separation, expected executable when known, and relative paths that cannot escape the game root.
 - The launcher page must require explicit user confirmation after plan creation and before `SwitchAsync(...)`. The confirmation must say that files are overlaid into the game root and that the payload is not an official package install.
+- Resolve root aliases, reject linked payload entries and linked destination children, and compare the selected directories, file names, lengths and modification times again after confirmation. This detects ordinary changes without asserting byte identity. Hold the installation write lease during staging and replacement. Restore replaced files in reverse order on failure or cancellation and retain originals on rollback failure.
 - Running game processes must block the overlay unless a future task adds explicit process-close confirmation. Do not kill processes silently.
 - Prefer hard links only when payload and game root are on the same volume; copy fallback must be visible in the result/UI/log.
 - Server switching must not set or imply `PackageMetadata`, `PackageInstall`, `Repair`, `Predownload`, or package-view support.

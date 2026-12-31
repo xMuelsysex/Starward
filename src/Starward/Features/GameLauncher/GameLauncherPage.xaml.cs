@@ -842,7 +842,9 @@ public sealed partial class GameLauncherPage : PageBase
         }
         try
         {
-            string? installPath = GameLauncherService.GetGameInstallPath(CurrentGameId);
+            var gameId = CurrentGameId;
+            string? registeredPath = GameLauncherService.GetGameInstallPath(gameId);
+            string? installPath = registeredPath;
             string? exeName = GameLauncherService.GetGameExeName(CurrentGameBiz);
             string? expectedExecutablePath = string.IsNullOrWhiteSpace(installPath) || string.IsNullOrWhiteSpace(exeName)
                 ? null
@@ -882,8 +884,17 @@ public sealed partial class GameLauncherPage : PageBase
             {
                 return false;
             }
-            await _hypergryphServerSwitchService.SwitchAsync(plan, UnloadCancellationToken);
-            return true;
+            bool StillSelected() => !UnloadCancellationToken.IsCancellationRequested
+                && GameInstallIdentity.Comparer.Equals(gameId, CurrentGameId)
+                && string.Equals(registeredPath, GameLauncherService.GetGameInstallPath(gameId), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(payloadPath, AppConfig.GetHypergryphServerSwitchPayloadPath(CurrentGameBiz), StringComparison.OrdinalIgnoreCase)
+                && (registeredPath is not null || (AppConfig.GetEnableThirdPartyTool(gameId)
+                    && string.Equals(expectedExecutablePath, GameLauncherService.GetThirdPartyToolPath(gameId), StringComparison.OrdinalIgnoreCase)))
+                && GameDirectory.Resolve(installPath!).Equals(plan.GameRootPath, StringComparison.OrdinalIgnoreCase)
+                && GameDirectory.Resolve(payloadPath).Equals(plan.PayloadPath, StringComparison.OrdinalIgnoreCase);
+            if (!StillSelected()) return false;
+            await _hypergryphServerSwitchService.SwitchAsync(plan, UnloadCancellationToken, StillSelected);
+            return StillSelected();
         }
         catch (Exception ex)
         {
@@ -914,10 +925,7 @@ public sealed partial class GameLauncherPage : PageBase
     {
         try
         {
-            if (CurrentGameBiz.IsHypergryph() && !await TrySwitchHypergryphServerAsync())
-            {
-                return;
-            }
+            var gameId = CurrentGameId;
             bool shadeConsent = false;
             if (AppConfig.GetService<ShadeService>().IsEnabled(CurrentGameBiz))
             {
@@ -936,9 +944,12 @@ public sealed partial class GameLauncherPage : PageBase
                 }
                 shadeConsent = true;
             }
+            if (UnloadCancellationToken.IsCancellationRequested || !GameInstallIdentity.Comparer.Equals(gameId, CurrentGameId)) return;
+            if (CurrentGameBiz.IsHypergryph() && !await TrySwitchHypergryphServerAsync()) return;
             string? launchPath = GameInstallPath;
-            var process = await _gameLauncherService.StartGameAsync(CurrentGameId, shadeConsent: shadeConsent, cancellation: UnloadCancellationToken);
-            if (UnloadCancellationToken.IsCancellationRequested || !string.Equals(launchPath, GameInstallPath, StringComparison.OrdinalIgnoreCase)) return;
+            var process = await _gameLauncherService.StartGameAsync(gameId, shadeConsent: shadeConsent, cancellation: UnloadCancellationToken);
+            if (UnloadCancellationToken.IsCancellationRequested || !GameInstallIdentity.Comparer.Equals(gameId, CurrentGameId)
+                || !string.Equals(launchPath, GameInstallPath, StringComparison.OrdinalIgnoreCase)) return;
             if (process is null && shadeConsent)
             {
                 var mode = AppConfig.GetService<ShadeService>().GetProfile(CurrentGameBiz).LaunchMode;
