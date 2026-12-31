@@ -85,7 +85,12 @@ internal sealed class ModMarketService(HttpClient http, ModManagementService mod
     {
         string folder = Path.Join(DownloadRoot, biz.Game);
         if (!Directory.Exists(folder)) return [];
-        return Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+        return Directory.EnumerateFiles(folder, "*", new EnumerationOptions
+        {
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = false,
+        })
             .Where(path => mods.Settings.ArchiveExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
             .OrderByDescending(File.GetLastWriteTimeUtc)
             .Select(path => new ModMarketDownload(path, Path.GetRelativePath(folder, path)))
@@ -98,7 +103,12 @@ internal sealed class ModMarketService(HttpClient http, ModManagementService mod
         string gameFolder = Path.Join(DownloadRoot, repo.Game);
         string folder = Path.Join(gameFolder, repo.Repository, FormattableString.Invariant($"{asset.Id}"));
         string destination = Path.Join(folder, repo.Asset);
-        if (!File.Exists(destination))
+        if (File.Exists(destination))
+        {
+            if (new FileInfo(destination).Length != asset.Size)
+                throw new IOException($"已有附件大小与 Release 记录不符，请移走后重新下载：{destination}");
+        }
+        else
         {
             Directory.CreateDirectory(folder);
             string temporary = Path.Join(folder, Guid.NewGuid().ToString("N") + ".partial");

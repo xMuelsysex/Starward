@@ -39,9 +39,10 @@ public sealed partial class ModManagementService
         return path is null ? new() { Installation = installation } : ReadProfile(path);
     }
 
-    public ModEntry[] GetMods(ModInstallation installation)
+    public ModEntry[] GetMods(ModInstallation installation) => GetMods(GetBoundEnvironment(installation));
+
+    private ModEntry[] GetMods(ModEnvironment environment)
     {
-        var environment = GetBoundEnvironment(installation);
         var entries = new List<ModEntry>();
         foreach (string path in Directory.EnumerateDirectories(environment.ModsPath))
         {
@@ -72,6 +73,7 @@ public sealed partial class ModManagementService
             EnsureIndependentEnvironment(installation, environment);
             var profile = GetProfile(installation);
             profile.Environment = environment;
+            token.ThrowIfCancellationRequested();
             SaveProfile(profile);
         }, token);
 
@@ -80,6 +82,7 @@ public sealed partial class ModManagementService
         {
             var entry = GetMods(installation).SingleOrDefault(mod => string.Equals(mod.Id, id, StringComparison.OrdinalIgnoreCase))
                 ?? throw new IOException("所选 Mod 目录已改变，请刷新后重新选择：" + id);
+            token.ThrowIfCancellationRequested();
             RenameMod(entry, enabled);
         }, token);
 
@@ -93,6 +96,7 @@ public sealed partial class ModManagementService
                 throw new IOException("组合预设名称已存在，请使用新名称：" + name);
             var enabled = GetMods(installation).Where(mod => mod.CanToggle && mod.Enabled).Select(mod => mod.Id).ToArray();
             profile.Presets = [.. profile.Presets, new(name, enabled)];
+            token.ThrowIfCancellationRequested();
             SaveProfile(profile);
         }, token);
 
@@ -108,6 +112,7 @@ public sealed partial class ModManagementService
             var changes = mods.Where(mod => mod.CanToggle && mod.Enabled != enabled.Contains(mod.Id)).ToArray();
             foreach (var mod in changes) EnsureDestinationAvailable(GetTogglePath(mod, !mod.Enabled));
             // 预先检查整个计划；IO 中断时保留磁盘现状，刷新后显示实际已完成的状态。
+            token.ThrowIfCancellationRequested();
             foreach (var mod in changes) RenameMod(mod, !mod.Enabled);
         }, token);
 
@@ -124,10 +129,14 @@ public sealed partial class ModManagementService
             string name = Directory.Exists(source) ? Path.GetFileName(NormalizePath(source)) : Path.GetFileNameWithoutExtension(source);
             if (name.Length == 0 || IsExcluded(name)) throw new ArgumentException("导入名称需为启用状态的独立 Mod 目录名。", nameof(source));
             string destination = GetModPath(environment.ModsPath, name, enabled);
-            if (GetMods(installation).Any(mod => string.Equals(mod.Id, name, StringComparison.OrdinalIgnoreCase)))
-                throw new IOException("已有同名 Mod，原目录保持原样：" + name);
-            EnsureDestinationAvailable(destination);
-            if (!enabled) EnsureDestinationAvailable(GetModPath(environment.ModsPath, name, enabled: true));
+            void CheckName()
+            {
+                if (GetMods(environment).Any(mod => string.Equals(mod.Id, name, StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("已有同名 Mod，原目录保持原样：" + name);
+                EnsureDestinationAvailable(GetModPath(environment.ModsPath, name, enabled: true));
+                EnsureDestinationAvailable(GetModPath(environment.ModsPath, name, enabled: false));
+            }
+            CheckName();
             // 在实际 Mods 的同盘外侧暂存，发布前保持加载器扫描目录原样。
             string staging = Path.Join(Path.GetDirectoryName(environment.ModsPath)!, _settings.ImportStagingDirectory, Guid.NewGuid().ToString("N"), name);
             progress.Report("导入暂存目录（失败或取消时保留）：" + staging);
@@ -135,24 +144,28 @@ public sealed partial class ModManagementService
             if (!EnumerateIniFiles(staging).Any()) throw new InvalidDataException("导入内容中没有 Mod INI；暂存内容保留于：" + staging);
             token.ThrowIfCancellationRequested();
             await EnsureStoppedAsync(installation, token).ConfigureAwait(false);
-            if (GetBoundEnvironment(installation) != environment) throw new InvalidDataException("加载环境已改变，请重新绑定后导入。暂存目录：" + staging);
+            if (!SameEnvironment(GetBoundEnvironment(installation), environment)) throw new InvalidDataException("加载环境已改变，请重新绑定后导入。暂存目录：" + staging);
+            CheckName();
+            token.ThrowIfCancellationRequested();
             Directory.Move(staging, destination);
         }, token);
 
     public Task ImportEnvironmentAsync(ModInstallation installation, string source, IProgress<string> progress, CancellationToken token) =>
-        MutateAsync(installation, () =>
+        MutateAsync(installation, async () =>
         {
             string destination = Path.Join(Root, "environments", Guid.NewGuid().ToString("N"));
             progress.Report("独立环境导入目录（失败或取消时保留）：" + destination);
             CopyOrExtract(source, destination, token);
             string[] launchers = Directory.GetFiles(destination, _settings.LauncherExecutable, SearchOption.AllDirectories);
             if (launchers.Length != 1) throw new InvalidDataException("完整离线环境需包含唯一的 " + _settings.LauncherExecutable + "；保留目录：" + destination);
+            await EnsureStoppedAsync(installation, token).ConfigureAwait(false);
             var environment = InspectEnvironment(installation, launchers[0]);
             if (!IsWithin(environment.ImporterPath, ResolveDirectoryPath(destination)) || !IsWithin(environment.ModsPath, ResolveDirectoryPath(destination)))
                 throw new InvalidDataException("离线副本中的 importer 仍引用外部目录。请在保留目录中将 importer 调整至副本内，再绑定环境：" + destination);
             EnsureIndependentEnvironment(installation, environment);
             var profile = GetProfile(installation);
             profile.Environment = environment;
+            token.ThrowIfCancellationRequested();
             SaveProfile(profile);
         }, token);
 
@@ -172,7 +185,10 @@ public sealed partial class ModManagementService
 
     private async Task EnsureStoppedAsync(ModInstallation installation, CancellationToken token)
     {
-        if (await _isGameRunning(installation, token).ConfigureAwait(false))
+        token.ThrowIfCancellationRequested();
+        bool running = await _isGameRunning(installation, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (running)
             throw new InvalidOperationException("请退出当前游戏后再应用 Mod、环境或预设变更。");
     }
 

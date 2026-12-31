@@ -30,6 +30,7 @@ using Starward.Features.GameRecord.Genshin;
 using Starward.Features.GameRecord.Planet;
 using Starward.Features.GameRecord.StarRail;
 using Starward.Features.GameRecord.ZZZ;
+using Starward.Features.GameSelector;
 using Starward.Features.Mods;
 using Starward.Features.Passport;
 using Starward.Features.PlayTime;
@@ -44,8 +45,10 @@ using Starward.GameInstall.HotUpdate;
 using Starward.Setup.Core;
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Threading.Tasks;
 using ZiggyCreatures.Caching.Fusion;
 using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
@@ -55,6 +58,25 @@ public static partial class AppConfig
 {
 
     private static IServiceProvider _serviceProvider;
+
+
+    private static GameId RequireModGame(ModInstallation installation)
+    {
+        // 工作区可独立于启动页存活。崩坏 3 国际服的多个包共用同一个 GameBiz。
+        foreach (GameEntry entry in GameEntryService.GetAllEntries().Where(x => x.GameBiz == installation.GameBiz))
+        {
+            foreach (var directory in GameEntryService.ReadInstallDirectories(entry))
+            {
+                string folder = GameLauncherService.GetFullPathIfRelativePath(directory.Path);
+                if (Directory.Exists(folder) && string.Equals(ModManagementService.ResolveDirectoryPath(folder),
+                    installation.InstallPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new GameId(entry.GameId, entry.GameBiz);
+                }
+            }
+        }
+        throw new InvalidOperationException("目标游戏安装目录已移除或不可用，请重新打开 Mod 工作区并选择目录。");
+    }
 
 
     private static void BuildServiceProvider()
@@ -110,8 +132,7 @@ public static partial class AppConfig
         sc.AddSingleton(sp => new ModManagementService(Path.Join(UserDataFolder!, "Mods"), ModSettings.Current,
             async (installation, token) =>
             {
-                var game = GameId.FromAnyGameBiz(new(installation.GameBiz))
-                    ?? throw new NotSupportedException($"无法识别 Mod 安装目录对应的游戏：{installation.GameBiz}。");
+                GameId game = await Task.Run(() => RequireModGame(installation), token).ConfigureAwait(false);
                 return await sp.GetRequiredService<GameLauncherService>()
                     .HasBlockingGameProcessAsync(game, installation.InstallPath, token).ConfigureAwait(false);
             }));

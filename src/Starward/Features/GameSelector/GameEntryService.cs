@@ -222,7 +222,7 @@ public class GameEntryService
     }
 
 
-    private static List<GameInstallDirectory> ReadInstallDirectories(GameEntry? entry)
+    internal static List<GameInstallDirectory> ReadInstallDirectories(GameEntry? entry)
     {
         List<GameInstallDirectory> directories = [];
         if (entry is null)
