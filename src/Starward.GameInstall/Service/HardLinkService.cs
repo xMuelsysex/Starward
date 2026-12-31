@@ -24,70 +24,49 @@ public static class HardLinkService
                 return false;
             }
             using var con = GameFileDatabase.CreateConnection();
-            IEnumerable<GameFileItem> list = con.Query<GameFileItem>("SELECT * FROM GameFile WHERE Path != @path AND Size = @size AND MD5 = @md5 ORDER BY LastWriteTime;", new { path, size, md5 });
+            IEnumerable<GameFileItem> list = con.Query<GameFileItem>("SELECT * FROM GameFile WHERE Path != @path COLLATE NOCASE AND Size = @size AND MD5 = @md5 COLLATE NOCASE ORDER BY LastWriteTime;", new { path, size, md5 });
             foreach (GameFileItem item in list)
             {
+                cancellation.ThrowIfCancellationRequested();
                 if (!File.Exists(item.Path))
                 {
                     DeleteGameFileItem(item.Path);
                     continue;
                 }
-                if (Path.GetPathRoot(path) != Path.GetPathRoot(item.Path))
+                if (!string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(item.Path), StringComparison.OrdinalIgnoreCase)
+                    || File.GetAttributes(item.Path).HasFlag(FileAttributes.ReparsePoint))
                 {
                     continue;
                 }
-                await UpdateGameFileItemAsync(item, cancellation).ConfigureAwait(false);
-                if (item.Size == size && string.Equals(item.MD5, md5, StringComparison.OrdinalIgnoreCase))
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                string link = path + $".{Guid.NewGuid():N}.link";
+                if (!Kernel32.CreateHardLink(link, item.Path)) continue;
+                try
                 {
-                    if (TryHardLink(path, item.Path))
+                    // 先固定候选文件，再验证实际要发布的链接。验证期间不允许第三方改写其内容。
+                    using FileStream source = File.Open(link, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    if (source.Length != size || !await HashService.CheckStreamMD5Async(source, size, md5, cancellation).ConfigureAwait(false))
                     {
-                        await InsertGameFileItemAsync(gameId, path, size, md5).ConfigureAwait(false);
-                        return true;
+                        DeleteGameFileItem(item.Path);
+                        continue;
                     }
+                    cancellation.ThrowIfCancellationRequested();
+                    File.Move(link, path, true);
+                    await InsertGameFileItemAsync(gameId, path, size, md5).ConfigureAwait(false);
+                    return true;
+                }
+                finally
+                {
+                    File.Delete(link);
                 }
             }
         }
-        catch { }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            // 硬链是可选优化，候选不可用时继续常规下载。
+        }
         return false;
-    }
-
-
-
-    private static bool TryHardLink(string path, string pathToTarget)
-    {
-        string? folder = Path.GetDirectoryName(path);
-        if (folder is not null)
-        {
-            Directory.CreateDirectory(folder);
-        }
-        string link = path + ".link";
-        if (File.Exists(link))
-        {
-            File.Delete(link);
-        }
-        if (Kernel32.CreateHardLink(link, pathToTarget))
-        {
-            File.Move(link, path, true);
-            return true;
-        }
-        else
-        {
-            return false;
-        }
-    }
-
-
-    private static async Task UpdateGameFileItemAsync(GameFileItem item, CancellationToken cancellation = default)
-    {
-        var info = new FileInfo(item.Path);
-        item.Size = info.Length;
-        item.LastWriteTime = info.LastWriteTime.ToFileTimeUtc();
-        item.MD5 = await HashService.GetFileMD5Async(item.Path, cancellation).ConfigureAwait(false);
-        using var handle = File.OpenHandle(item.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        var id = Kernel32.GetFileInformationByHandleEx<Kernel32.FILE_ID_INFO>(handle, Kernel32.FILE_INFO_BY_HANDLE_CLASS.FileIdInfo);
-        item.VolumeSerialNumber = id.VolumeSerialNumber;
-        item.FileId = id.FileId;
-        InsertGameFileItem(item);
     }
 
 
