@@ -176,12 +176,12 @@ public partial class App : Application
 
 
 
-    private bool _exiting;
+    internal bool IsExiting { get; private set; }
 
     public async void Exit(bool quickExit = false)
     {
-        if (_exiting) return;
-        _exiting = true;
+        if (IsExiting) return;
+        IsExiting = true;
         await AppConfig.GetService<HypergryphServerSwitchService>().StopAsync();
         m_MainWindow?.Close();
         m_SystemTrayWindow?.Close();

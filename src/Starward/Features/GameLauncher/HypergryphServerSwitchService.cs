@@ -152,9 +152,11 @@ internal sealed class HypergryphServerSwitchService
         var current = CreatePlan(plan.GameBiz, plan.GameRootPath, plan.PayloadPath, plan.ExpectedExecutablePath);
         if (!current.Files.SequenceEqual(plan.Files))
             throw new InvalidOperationException("Server switch files changed. Confirm the new plan before continuing.");
-        if (current.ExpectedExecutablePath is null
-            ? await GameLauncherService.HasBlockingGameProcessCoreAsync(null, current.GameRootPath, cancellation)
-            : IsExpectedGameRunning(current))
+        string? verifiedName = GameLauncherService.GetGameExeName(current.GameBiz);
+        bool checkDirectory = string.IsNullOrWhiteSpace(verifiedName)
+            || !string.Equals(verifiedName, Path.GetFileName(current.ExpectedExecutablePath), StringComparison.OrdinalIgnoreCase);
+        if (IsExpectedGameRunning(current) || (checkDirectory
+            && await GameLauncherService.HasBlockingGameProcessCoreAsync(verifiedName, current.GameRootPath, cancellation)))
             throw new InvalidOperationException("Close the game before switching server files.");
     }
 
@@ -179,7 +181,9 @@ internal sealed class HypergryphServerSwitchService
         try
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
-            return await SwitchCoreAsync(plan, linked.Token, stillSelected);
+            var result = await SwitchCoreAsync(plan, linked.Token, stillSelected);
+            linked.Token.ThrowIfCancellationRequested();
+            return result;
         }
         finally
         {

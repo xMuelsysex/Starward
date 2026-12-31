@@ -896,6 +896,10 @@ public sealed partial class GameLauncherPage : PageBase
             await _hypergryphServerSwitchService.SwitchAsync(plan, UnloadCancellationToken, StillSelected);
             return StillSelected();
         }
+        catch (OperationCanceledException) when (UnloadCancellationToken.IsCancellationRequested || App.Current.IsExiting)
+        {
+            return false;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Hypergryph server switch failed for {GameBiz}", CurrentGameBiz);
@@ -946,6 +950,7 @@ public sealed partial class GameLauncherPage : PageBase
             }
             if (UnloadCancellationToken.IsCancellationRequested || !GameInstallIdentity.Comparer.Equals(gameId, CurrentGameId)) return;
             if (CurrentGameBiz.IsHypergryph() && !await TrySwitchHypergryphServerAsync()) return;
+            if (App.Current.IsExiting || UnloadCancellationToken.IsCancellationRequested) return;
             string? launchPath = GameInstallPath;
             var process = await _gameLauncherService.StartGameAsync(gameId, shadeConsent: shadeConsent, cancellation: UnloadCancellationToken);
             if (UnloadCancellationToken.IsCancellationRequested || !GameInstallIdentity.Comparer.Equals(gameId, CurrentGameId)
