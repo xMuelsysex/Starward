@@ -1,6 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SharpSevenZip;
 using Starward.Core.HoYoPlay;
 using Starward.GameInstall.Model;
 using Starward.GameInstall.Service;
@@ -38,25 +37,33 @@ internal class GameChannelSdkStep : StepBase
         {
             if (!string.IsNullOrWhiteSpace(_sdk.PkgVersionFileName))
             {
-                string pkg_version = Path.Combine(_context.InstallPath, _sdk.PkgVersionFileName);
+                string pkg_version = GameFileBatch.FilePath(_context.InstallPath, _sdk.PkgVersionFileName);
                 if (File.Exists(pkg_version))
                 {
-                    using FileStream fs_pkg = File.Open(pkg_version, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    IAsyncEnumerable<PkgVersionItem?> items = JsonSerializer.DeserializeAsyncEnumerable<PkgVersionItem>(fs_pkg, true, cancellationToken: cancellation);
-                    await foreach (PkgVersionItem? item in items.ConfigureAwait(false))
+                    try
                     {
-                        if (item is not null)
+                        using FileStream fs = File.OpenRead(pkg_version);
+                        bool verified = false;
+                        await foreach (var item in JsonSerializer.DeserializeAsyncEnumerable<PkgVersionItem>(fs, true, cancellationToken: cancellation).ConfigureAwait(false))
                         {
-                            string file = Path.Combine(_context.InstallPath, item.RemoteName);
+                            if (item is null || string.IsNullOrWhiteSpace(item.RemoteName) || string.IsNullOrWhiteSpace(item.MD5))
+                                throw new InvalidDataException("Incomplete SDK manifest entry.");
+                            string file = GameFileBatch.FilePath(_context.InstallPath, item.RemoteName);
                             if (!await HashService.CheckFileMD5Async(file, item.FileSize, item.MD5, cancellation).ConfigureAwait(false))
                             {
                                 _logger.LogInformation("SDK file verification failed, path: {file}.", file);
                                 return;
                             }
+                            verified = true;
                         }
+                        if (!verified) throw new InvalidDataException("Empty SDK manifest.");
+                        _logger.LogInformation("SDK is up to date ({version}), skip.", _sdk.Version);
+                        SkipStep = true;
                     }
-                    _logger.LogInformation("SDK is up to date ({version}), skip.", _sdk.Version);
-                    SkipStep = true;
+                    catch (Exception ex) when (ex is JsonException or InvalidDataException)
+                    {
+                        _logger.LogWarning(ex, "Invalid local SDK manifest. Reinstalling the SDK.");
+                    }
                 }
                 else
                 {
@@ -89,10 +96,7 @@ internal class GameChannelSdkStep : StepBase
 
             _context.Step = RunnerStep.Decompressing;
             _logger.LogInformation("Extracting GameChannelSDK.");
-            using var archive = new SharpSevenZipExtractor(path);
-            archive.ExtractArchive(_context.InstallPath);
-            archive.Dispose();
-            File.Delete(path);
+            ExtractComponent(path, cancellation);
 
             _context.ConfigIni.SdkVersion = _sdk.Version;
             _logger.LogInformation("Updated GameChannelSDK to version {version}.", _sdk.Version);

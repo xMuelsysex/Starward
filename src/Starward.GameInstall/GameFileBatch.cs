@@ -48,7 +48,7 @@ public sealed class GameFileBatch : IDisposable, IAsyncDisposable
         return path;
     }
 
-    private static string Child(string root, string relative)
+    internal static string Child(string root, string relative)
     {
         string path = Path.GetFullPath(Path.Combine(root, relative));
         string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;

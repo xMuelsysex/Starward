@@ -98,7 +98,16 @@ internal class PluginStep : StepBase
                 }, cancellation).ConfigureAwait(false);
 
                 _context.Step = RunnerStep.Decompressing;
-                ZipFile.ExtractToDirectory(path, _context.InstallPath, true);
+                using (var batch = new GameFileBatch(_context.InstallPath, _logger))
+                {
+                    ZipFile.ExtractToDirectory(path, batch.StagingPath);
+                    if (!GameFileBatch.SourceFiles(batch.StagingPath, cancellation).Any())
+                        throw new InvalidDataException("Plugin archive contains no files.");
+                    if (File.Exists(Path.Join(batch.StagingPath, Path.GetFileName(path))))
+                        throw new InvalidDataException("Plugin output conflicts with its downloaded archive.");
+                    batch.Publish(cancellation);
+                    batch.Commit();
+                }
 
                 string command = plugin.PluginPackage.Command;
                 if (!string.IsNullOrWhiteSpace(command))
@@ -140,7 +149,7 @@ internal class PluginStep : StepBase
                 cancellation.ThrowIfCancellationRequested();
                 _logger.LogInformation("Plugin {pluginId} installed, version {version}.", plugin.PluginId, plugin.Version);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException && _context.Operation != GameInstallOperation.UpdatePlugin)
+            catch (Exception ex) when (ex is not (OperationCanceledException or GameFileRollbackException) && _context.Operation != GameInstallOperation.UpdatePlugin)
             {
                 _logger.LogError(ex, "Install plugin {pluginId} failed.", plugin.PluginId);
             }

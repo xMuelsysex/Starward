@@ -1,8 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SharpSevenZip;
 using Starward.Core.HoYoPlay;
-using Starward.GameInstall.Service;
 
 namespace Starward.GameInstall.Step;
 
@@ -61,10 +59,7 @@ internal class WpfPackageStep : StepBase
 
             _context.Step = RunnerStep.Decompressing;
             _logger.LogInformation("Extracting WPF package.");
-            using var archive = new SharpSevenZipExtractor(path);
-            archive.ExtractArchive(_context.InstallPath);
-            archive.Dispose();
-            File.Delete(path);
+            ExtractComponent(path, cancellation);
 
             _context.ConfigIni.WpfVersion = _wpf.WPFPackage.Version;
             _logger.LogInformation("Updated WPF package to version {version}.", _wpf.WPFPackage.Version);
