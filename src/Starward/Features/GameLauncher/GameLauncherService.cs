@@ -65,6 +65,26 @@ internal partial class GameLauncherService
     #region Install Path
 
 
+    internal static readonly EnumerationOptions GameFiles = new()
+    {
+        RecurseSubdirectories = true,
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = false,
+    };
+
+
+    internal static string GetGameSize(string folder, CancellationToken cancellation)
+    {
+        long size = 0;
+        foreach (FileInfo file in new DirectoryInfo(folder).EnumerateFiles("*", GameFiles))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            size += file.Length;
+        }
+        return $"{(double)size / (1 << 30):F2} GB";
+    }
+
+
     public static bool IsHoYoPlayGame(GameBiz gameBiz)
     {
         return GameId.FromGameBiz(gameBiz) is not null;

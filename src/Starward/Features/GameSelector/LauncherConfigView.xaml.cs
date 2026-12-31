@@ -194,10 +194,6 @@ public sealed partial class LauncherConfigView : UserControl
                 XamlRoot = this.XamlRoot,
             };
             await dialog.ShowAsync();
-            if (dialog.GameInstallPathChanged)
-            {
-                await UpdateInstalledGamesAsync();
-            }
         }
         catch (Exception ex)
         {
@@ -212,33 +208,47 @@ public sealed partial class LauncherConfigView : UserControl
     private async Task UpdateInstalledGamesAsync()
     {
         _updateInstalledGamesTokenSource?.Cancel();
-        _updateInstalledGamesTokenSource = new();
-        CancellationToken cancellation = _updateInstalledGamesTokenSource.Token;
+        using var scan = new CancellationTokenSource();
+        _updateInstalledGamesTokenSource = scan;
+        CancellationToken cancellation = scan.Token;
         try
         {
             ActualStorageSizeText = null;
-            List<GameEntry> entries = GameEntryService.GetInstalledEntries();
             List<InstalledGameModel> models = await GetInstalledGameModelsAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
             InstalledGames = new(models);
-            await Parallel.ForEachAsync(models, cancellation, UpdateGameResourceDatabaseAsync);
-            await UpdateHardLinkSharedSizeAsync(models, cancellation);
+            Task metadata = Task.WhenAll(models.Select(model => RefreshGameInfoAsync(model, cancellation)));
+            Task stats = UpdateStorageStatsAsync(models, cancellation);
+            await Task.WhenAll(metadata, stats);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Update installed games.");
         }
+        finally
+        {
+            if (ReferenceEquals(scan, _updateInstalledGamesTokenSource))
+            {
+                _updateInstalledGamesTokenSource = null;
+            }
+        }
+    }
+
+
+    private static string GetDirectoryPrefix(string path)
+    {
+        string root = System.IO.Path.GetFullPath(path);
+        return System.IO.Path.EndsInDirectorySeparator(root) ? root : root + System.IO.Path.DirectorySeparatorChar;
     }
 
 
     private async Task<List<InstalledGameModel>> GetInstalledGameModelsAsync(CancellationToken cancellation)
     {
-        const double GB = 1 << 30;
         List<LauncherConfigModel> launchers = LauncherConfigs?.ToList() ?? LauncherConfigModel.GetEnabled();
         List<GameEntry> entries = GameEntryService.GetInstalledEntries();
         List<InstalledGameModel> models = new();
-        await Task.Run(async () =>
+        await Task.Run(() =>
         {
             foreach (var item in entries)
             {
@@ -256,10 +266,6 @@ public sealed partial class LauncherConfigView : UserControl
                     {
                         continue;
                     }
-                    GameInfo? gameInfo = LauncherConfigModel.IsHypergryph(item.LauncherId) || gameId.GameBiz.IsHypergryph()
-                        ? HypergryphGameCatalog.GetGameInfo(gameId)
-                        : await _hoYoPlayService.GetGameInfoAsync(gameId, cancellation);
-                    long size = new DirectoryInfo(installPath).EnumerateFiles("*", SearchOption.AllDirectories).Sum(x => x.Length);
                     InstalledGameModel model = new()
                     {
                         GameId = gameId,
@@ -267,16 +273,12 @@ public sealed partial class LauncherConfigView : UserControl
                         InstallPath = installPath,
                         Removable = item.Removable,
                         IsPinned = item.IsPinned,
-                        GameName = gameInfo?.Display.Name!,
-                        GameIcon = PinnedGameIcon.GetGameIcon(gameId.GameBiz.Game) ?? gameInfo?.Display.Icon.Url!,
+                        GameName = gameId.GameBiz.Value,
+                        GameIcon = PinnedGameIcon.GetGameIcon(gameId.GameBiz.Game) ?? "",
                         LauncherName = launcher.Name,
                         LauncherIcon = launcher.SmallIcon,
-                        SizeText = $"{size / GB:F2} GB",
+                        SizeText = "",
                     };
-                    if (gameInfo?.GameServerConfigs?.FirstOrDefault(x => x.GameId == item.GameId) is GameServerConfig serverConfig)
-                    {
-                        model.GameName = serverConfig.I18nName;
-                    }
                     models.Add(model);
                 }
             }
@@ -285,12 +287,62 @@ public sealed partial class LauncherConfigView : UserControl
     }
 
 
+    private async Task RefreshGameInfoAsync(InstalledGameModel model, CancellationToken cancellation)
+    {
+        try
+        {
+            var info = model.GameId.GameBiz.IsHypergryph()
+                ? HypergryphGameCatalog.GetGameInfo(model.GameId)
+                : await _hoYoPlayService.GetGameInfoAsync(model.GameId, cancellation);
+            if (info is null || cancellation.IsCancellationRequested) return;
+            model.GameName = info.GameServerConfigs?.FirstOrDefault(x => x.GameId == model.GameId.Id)?.I18nName ?? info.Display.Name;
+            model.GameIcon = PinnedGameIcon.GetGameIcon(model.GameId.GameBiz.Game) ?? info.Display.Icon.Url;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Get installed game metadata for {GameId}.", model.GameId);
+        }
+    }
+
+
+    private async Task UpdateStorageStatsAsync(List<InstalledGameModel> models, CancellationToken cancellation)
+    {
+        var sizes = new string?[models.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, models.Count), cancellation, (i, token) =>
+        {
+            try
+            {
+                sizes[i] = GameLauncherService.GetGameSize(models[i].InstallPath, token);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Read installed game size for {GameId}.", models[i].GameId);
+            }
+            return ValueTask.CompletedTask;
+        });
+        cancellation.ThrowIfCancellationRequested();
+        for (int i = 0; i < models.Count; i++)
+        {
+            if (sizes[i] is string size) models[i].SizeText = size;
+        }
+        await Parallel.ForEachAsync(models, cancellation, UpdateGameResourceDatabaseAsync);
+        if (sizes.All(x => x is not null))
+        {
+            await UpdateHardLinkSharedSizeAsync(models, cancellation);
+        }
+    }
+
+
     private async ValueTask UpdateGameResourceDatabaseAsync(InstalledGameModel model, CancellationToken cancellation)
     {
         await Task.Run(() =>
         {
             using var dapper = GameFileDatabase.CreateConnection();
-            var oldDict = dapper.Query<GameFileItem>("SELECT * FROM GameFile WHERE GameId = @Id;", new { model.GameId.Id }).ToDictionary(x => x.Path);
+            string prefix = GetDirectoryPrefix(model.InstallPath);
+            var oldDict = dapper.Query<GameFileItem>("""
+                SELECT * FROM GameFile WHERE GameId = @Id AND substr(Path, 1, length(@prefix)) = @prefix COLLATE NOCASE;
+                """, new { model.GameId.Id, prefix }).ToDictionary(x => x.Path);
 
             List<GameFileItem> upserts = new();
             if (new DriveInfo(model.InstallPath).DriveFormat is "NTFS" or "ReFS")
@@ -314,7 +366,8 @@ public sealed partial class LauncherConfigView : UserControl
                     cancellation.ThrowIfCancellationRequested();
                     if (oldDict.Remove(Path, out GameFileItem? oldItem))
                     {
-                        if (LastWriteTime != oldItem.LastWriteTime)
+                        if (LastWriteTime != oldItem.LastWriteTime || Size != oldItem.Size
+                            || oldItem.VolumeSerialNumber != volumeSerialNumber || !oldItem.FileId.Equals(FileId))
                         {
                             oldItem.LastWriteTime = LastWriteTime;
                             oldItem.Size = Size;
@@ -341,16 +394,17 @@ public sealed partial class LauncherConfigView : UserControl
             }
             else
             {
-                foreach (FileInfo fileInfo in new DirectoryInfo(model.InstallPath).EnumerateFiles("*", SearchOption.AllDirectories))
+                foreach (FileInfo fileInfo in new DirectoryInfo(model.InstallPath).EnumerateFiles("*", GameLauncherService.GameFiles))
                 {
                     cancellation.ThrowIfCancellationRequested();
                     if (oldDict.Remove(fileInfo.FullName, out GameFileItem? oldItem))
                     {
                         long time = fileInfo.LastWriteTime.ToFileTimeUtc();
-                        if (time != oldItem.LastWriteTime)
+                        if (time != oldItem.LastWriteTime || fileInfo.Length != oldItem.Size || oldItem.VolumeId != 0)
                         {
                             oldItem.LastWriteTime = time;
                             oldItem.Size = fileInfo.Length;
+                            oldItem.VolumeId = oldItem.FileIdHigh = oldItem.FileIdLow = 0;
                             oldItem.MD5 = null;
                             upserts.Add(oldItem);
                         }
@@ -376,7 +430,7 @@ public sealed partial class LauncherConfigView : UserControl
             {
                 foreach (GameFileItem? item in oldDict.Values)
                 {
-                    dapper.Execute("DELETE FROM GameFile WHERE Path = @Path;", item, t);
+                    dapper.Execute("DELETE FROM GameFile WHERE Path = @Path AND GameId = @GameId;", item, t);
                 }
             }
             if (upserts.Count > 0)
@@ -393,6 +447,7 @@ public sealed partial class LauncherConfigView : UserControl
                                                      LastWriteTime = excluded.LastWriteTime;
                     """, upserts, t);
             }
+            cancellation.ThrowIfCancellationRequested();
             t.Commit();
         }, cancellation);
     }
@@ -402,28 +457,51 @@ public sealed partial class LauncherConfigView : UserControl
     {
         const double GB = 1 << 30;
         const double MB = 1 << 20;
-        string[] allIds = models.Select(x => x.GameId.Id).ToArray();
+        if (models.Count == 0)
+        {
+            ActualStorageSizeText = null;
+            return;
+        }
+        // 文件索引还包含未选中的安装目录，统计范围与当前展示的目录保持一致。
+        var parameters = new DynamicParameters();
+        var rows = new List<string>();
+        for (int i = 0; i < models.Count; i++)
+        {
+            parameters.Add($"id{i}", models[i].GameId.Id);
+            parameters.Add($"prefix{i}", GetDirectoryPrefix(models[i].InstallPath));
+            rows.Add($"(@id{i}, @prefix{i})");
+        }
+        string activeFiles = $"""
+            WITH Roots(Id, Prefix) AS (VALUES {string.Join(", ", rows)}),
+            Active AS (
+                SELECT g.* FROM GameFile AS g JOIN Roots AS r
+                ON g.GameId = r.Id AND substr(g.Path, 1, length(r.Prefix)) = r.Prefix COLLATE NOCASE
+            )
+            """ + "\n";
         using var dapper = GameFileDatabase.CreateConnection();
         foreach (InstalledGameModel model in models)
         {
             cancellation.ThrowIfCancellationRequested();
-            long sharedSize = await Task.Run(() => dapper.QuerySingleOrDefault<long>("""
-                SELECT COALESCE(SUM(g.Size), 0) AS HardLinkSize FROM GameFile AS g
+            parameters.Add("GameId", model.GameId.Id);
+            long sharedSize = await Task.Run(() => dapper.QuerySingleOrDefault<long>(activeFiles + """
+                SELECT COALESCE(SUM(g.Size), 0) AS HardLinkSize FROM Active AS g
                 WHERE g.GameId = @GameId AND g.VolumeId <> 0 AND (g.FileIdLow <> 0 OR g.FileIdHigh <> 0)
-                AND EXISTS (SELECT 1 FROM GameFile AS o WHERE o.VolumeId = g.VolumeId AND o.FileIdLow = g.FileIdLow AND o.FileIdHigh = g.FileIdHigh AND o.Path <> g.Path);
-                """, new { GameId = model.GameId.Id }), cancellation);
+                AND EXISTS (SELECT 1 FROM Active AS o WHERE o.VolumeId = g.VolumeId AND o.FileIdLow = g.FileIdLow AND o.FileIdHigh = g.FileIdHigh AND o.Path <> g.Path);
+                """, parameters), cancellation);
+            cancellation.ThrowIfCancellationRequested();
             if (sharedSize >= (1 << 30))
             {
                 model.SharedSizeText = $"{sharedSize / GB:F2} GB";
-                var res = await Task.Run(() => dapper.Query<(string GameId, long HardLinkSize)>("""
-                    WITH Partners AS (
-                        SELECT DISTINCT g.Path, g.Size, o.GameId FROM GameFile AS g JOIN GameFile AS o
+                var res = await Task.Run(() => dapper.Query<(string GameId, long HardLinkSize)>(activeFiles + """
+                    , Partners AS (
+                        SELECT DISTINCT g.Path, g.Size, o.GameId FROM Active AS g JOIN Active AS o
                         ON o.VolumeId = g.VolumeId AND o.FileIdLow = g.FileIdLow AND o.FileIdHigh = g.FileIdHigh AND o.Path <> g.Path
-                        WHERE g.GameId = @GameId AND g.VolumeId <> 0 AND (g.FileIdLow <> 0 OR g.FileIdHigh <> 0) AND o.GameId <> @GameId AND o.GameId IN @AllGameIds
+                        WHERE g.GameId = @GameId AND g.VolumeId <> 0 AND (g.FileIdLow <> 0 OR g.FileIdHigh <> 0) AND o.GameId <> @GameId
                     )
                     SELECT GameId, SUM(Size) AS HardLinkSize FROM Partners GROUP BY GameId ORDER BY HardLinkSize DESC;
-                    """, new { GameId = model.GameId.Id, AllGameIds = allIds }), cancellation);
+                    """, parameters), cancellation);
 
+                cancellation.ThrowIfCancellationRequested();
                 var sharedModels = new List<InstalledGameHardLinkSharedModel>();
                 foreach ((string gameId, long size) in res)
                 {
@@ -449,11 +527,12 @@ public sealed partial class LauncherConfigView : UserControl
                 model.SharedModels = sharedModels;
             }
         }
-        long totalSize = await Task.Run(() => dapper.QuerySingleOrDefault<long>("""
-            WITH Deduped AS (SELECT MIN(Size) AS Size FROM GameFile WHERE VolumeId <> 0 AND (FileIdLow <> 0 OR FileIdHigh <> 0) AND GameId IN @AllGameIds GROUP BY VolumeId, FileIdLow, FileIdHigh
-                UNION ALL SELECT Size FROM GameFile WHERE (VolumeId = 0 OR (FileIdLow = 0 AND FileIdHigh = 0)) AND GameId IN @AllGameIds)
+        long totalSize = await Task.Run(() => dapper.QuerySingleOrDefault<long>(activeFiles + """
+            , Deduped AS (SELECT MIN(Size) AS Size FROM Active WHERE VolumeId <> 0 AND (FileIdLow <> 0 OR FileIdHigh <> 0) GROUP BY VolumeId, FileIdLow, FileIdHigh
+                UNION ALL SELECT Size FROM Active WHERE VolumeId = 0 OR (FileIdLow = 0 AND FileIdHigh = 0))
             SELECT COALESCE(SUM(Size), 0) AS OccupiedSize FROM Deduped;
-            """, new { AllGameIds = allIds }), cancellation);
+            """, parameters), cancellation);
+        cancellation.ThrowIfCancellationRequested();
         ActualStorageSizeText = $"{totalSize / GB:F2} GB";
     }
 
@@ -461,7 +540,7 @@ public sealed partial class LauncherConfigView : UserControl
     private List<(string Path, long LastWriteTime, long Size, Kernel32.FILE_ID_128 FileId)> GetFilesFromFolder(string path, CancellationToken cancellation)
     {
         List<(string Path, long LastWriteTime, long Size, Kernel32.FILE_ID_128 FileId)> files = new();
-        List<string> folders = [path, .. Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories)];
+        IEnumerable<string> folders = Directory.EnumerateDirectories(path, "*", GameLauncherService.GameFiles).Prepend(path);
 
         const int bufferSize = 64 * 1024;
         nint buffer = Marshal.AllocHGlobal(bufferSize);
@@ -481,7 +560,7 @@ public sealed partial class LauncherConfigView : UserControl
                     HFILE.NULL);
                 if (handle.IsInvalid)
                 {
-                    continue;
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
                 }
 
                 while (true)
@@ -489,13 +568,16 @@ public sealed partial class LauncherConfigView : UserControl
                     cancellation.ThrowIfCancellationRequested();
                     if (!Kernel32.GetFileInformationByHandleEx(handle, Kernel32.FILE_INFO_BY_HANDLE_CLASS.FileIdExtdDirectoryInfo, buffer, bufferSize))
                     {
+                        const int ERROR_NO_MORE_FILES = 18;
+                        int error = Marshal.GetLastWin32Error();
+                        if (error != ERROR_NO_MORE_FILES) throw new System.ComponentModel.Win32Exception(error);
                         break;
                     }
 
                     for (int offset = 0; ;)
                     {
                         Kernel32.FILE_ID_EXTD_DIR_INFO info = Marshal.PtrToStructure<Kernel32.FILE_ID_EXTD_DIR_INFO>(buffer + offset);
-                        if ((info.FileAttributes & FileFlagsAndAttributes.FILE_ATTRIBUTE_DIRECTORY) == 0)
+                        if ((info.FileAttributes & (FileFlagsAndAttributes.FILE_ATTRIBUTE_DIRECTORY | FileFlagsAndAttributes.FILE_ATTRIBUTE_REPARSE_POINT)) == 0)
                         {
                             string name = Marshal.PtrToStringUni(buffer + offset + fileNameOffset, (int)(info.FileNameLength / 2)) ?? "";
                             if (name.Length > 0)
