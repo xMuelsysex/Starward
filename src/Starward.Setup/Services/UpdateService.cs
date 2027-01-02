@@ -29,7 +29,7 @@ public class UpdateService : DownloadService
 
         await Task.Run(() =>
         {
-            string[] files = Directory.GetFiles(installFolder, "*", SearchOption.AllDirectories);
+            string[] files = Directory.GetFiles(installFolder, "*", SetupApplicationService.InstallFiles);
             foreach (string file in files)
             {
                 File.SetAttributes(file, FileAttributes.Normal);

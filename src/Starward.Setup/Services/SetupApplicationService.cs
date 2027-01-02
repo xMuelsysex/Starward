@@ -5,6 +5,13 @@ namespace Starward.Setup.Services;
 
 internal static class SetupApplicationService
 {
+    internal static readonly EnumerationOptions InstallFiles = new()
+    {
+        RecurseSubdirectories = true,
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = false,
+    };
+
     public static string DefaultInstallFolder => RegistryHelper.GetInstallLocation()
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Starward");
 
@@ -26,7 +33,7 @@ internal static class SetupApplicationService
 
     public static void RequireUninstallLocation(string folder)
     {
-        if (!CanUninstall(folder)) throw new InvalidOperationException(Lang.UninstallPathCaution);
+        if (!CanUninstall(folder) || File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidOperationException(Lang.UninstallPathCaution);
     }
 
     public static async Task CompleteInstallAsync(string folder, CancellationToken cancellation)
