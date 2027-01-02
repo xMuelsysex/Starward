@@ -42,9 +42,10 @@ internal class PackageUpdateStep : PackageStepBase
             throw new NotSupportedException($"Main package resource of game ({_context.GameId.Id}, {_context.GameId.GameBiz}) is null.");
         }
         string? localVersion = _context.ConfigIni.GameVersion?.ToString();
-        GamePackageResource resource = _package.Main.Patches.FirstOrDefault(x => x.Version == localVersion) ?? _package.Main.Major!;
+        GamePackageResource resource = _package.Main.Patches?.FirstOrDefault(x => x.Version == localVersion) ?? _package.Main.Major
+            ?? throw new InvalidDataException("No matching game update package.");
         (_gamePackages, _audioPackages) = GameResourceService.GetDownloadPackageFiles(resource, _context.AudioLanguage);
-        _packageFiles = [.. _gamePackages, .. _audioPackages];
+        _packageFiles = CollectPackages(_gamePackages, _audioPackages);
         _logger.LogInformation("Update package resource version: {version}, file count: {count}.", resource.Version, _packageFiles.Count);
     }
 
@@ -64,22 +65,47 @@ internal class PackageUpdateStep : PackageStepBase
 
         await _polly.ForEachAsync(_packageFiles, _context.DownloadParallelism, cancellation, async (item, token) =>
         {
-            string path = Path.Combine(_context.InstallPath, Helper.GetUrlFileName(item.Url));
+            string path = GetPackagePath(item.Url);
             await DownloadFileAndVerifyAsync(path, item.Url, item.Size, item.MD5, token).ConfigureAwait(false);
         }).ConfigureAwait(false);
 
         _context.ClearProgress();
         _context.Step = RunnerStep.Patching;
         _context.ProgressDisplay = ProgressDisplay.Progress;
-        double ratio = _gamePackages.Sum(x => x.Size) / (double)totalSize / 2;
-        await ExtractPackagesAsync(_gamePackages, ratio, cancellation).ConfigureAwait(false);
-        await PatchDiffFilesAsync(ratio, cancellation).ConfigureAwait(false);
-
+        var manifest = _context.PackageManifest ?? throw new InvalidOperationException("The repair manifest is unavailable.");
+        using var batch = new GameFileBatch(_context.InstallPath, _logger);
+        var completed = new List<PatchPlan>();
+        var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var protect = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await StagePackageAsync(_gamePackages).ConfigureAwait(false);
         foreach (GamePackageFile package in _audioPackages)
         {
-            ratio = package.Size / (double)totalSize / 2;
-            await ExtractPackagesAsync([package], ratio, cancellation).ConfigureAwait(false);
-            await PatchDiffFilesAsync(ratio, cancellation).ConfigureAwait(false);
+            await StagePackageAsync([package]).ConfigureAwait(false);
+        }
+
+        ValidateOutput(batch.StagingPath, _packageFiles);
+        protect.Add(Path.Join(_context.InstallPath, "config.ini"));
+        foreach (string name in _context.PackageManifestFiles!.Keys)
+        {
+            protect.Add(Path.Join(_context.InstallPath, name));
+            File.Delete(Path.Join(batch.StagingPath, name));
+        }
+        foreach (var package in _packageFiles) protect.Add(GetPackagePath(package.Url));
+        removed.RemoveWhere(path => protect.Contains(path) || manifest.ContainsKey(path) || Directory.Exists(path)
+            || File.Exists(Path.Join(batch.StagingPath, Path.GetRelativePath(_context.InstallPath, path))));
+        batch.Publish(cancellation, removed.Select(path => Path.GetRelativePath(_context.InstallPath, path)));
+        batch.Commit();
+        foreach (var path in removed) HardLinkService.DeleteGameFileItem(path);
+        foreach (var plan in completed)
+        {
+            await HardLinkService.InsertGameFileItemAsync(_context.GameId, plan.Target, plan.Size, plan.MD5).ConfigureAwait(false);
+        }
+
+        async Task StagePackageAsync(List<GamePackageFile> files)
+        {
+            double ratio = files.Sum(x => x.Size) / (double)totalSize / 2;
+            await ExtractPackagesAsync(files, batch.StagingPath, ratio, cancellation).ConfigureAwait(false);
+            await StagePatchesAsync(batch.StagingPath, manifest, completed, removed, protect, ratio, cancellation).ConfigureAwait(false);
         }
 
         _context.ClearProgress();
@@ -102,149 +128,153 @@ internal class PackageUpdateStep : PackageStepBase
     }
 
 
-    private async Task PatchDiffFilesAsync(double percentRatio, CancellationToken cancellation = default)
+    private sealed record PatchPlan(DiffMapItem Item, string? Source, string Target, string Patch,
+        string Output, long Size, string MD5, bool CanRepair);
+
+
+    private async Task StagePatchesAsync(string staging, IReadOnlyDictionary<string, PkgVersionItem> manifest,
+        List<PatchPlan> completed, HashSet<string> removed, HashSet<string> protect, double ratio, CancellationToken cancellation)
     {
-        Lock lockObj = new();
+        List<PatchPlan> plans = await ReadPatchPlansAsync(staging, manifest, cancellation).ConfigureAwait(false);
+        protect.UnionWith(plans.Select(p => p.Target));
+        double start = _context.PercentProgress;
+        int processed = 0;
 
-        string hdifffiles = Path.Combine(_context.InstallPath, "hdifffiles.txt");
-        if (File.Exists(hdifffiles))
+        // 所有补丁只读旧安装目录。先完成整批计算，再移动任何一个源文件。
+        await Parallel.ForEachAsync(plans, new ParallelOptions
         {
-            using FileStream fs = File.OpenRead(hdifffiles);
-            List<HDiffFile?> hdiffFiles = await JsonSerializer.DeserializeAsyncEnumerable<HDiffFile>(fs, true, null, cancellation).ToListAsync(cancellation).ConfigureAwait(false);
-            if (hdiffFiles.Count > 0)
-            {
-                _logger.LogInformation("Patch {count} files by hdifffiles.txt.", hdiffFiles.Count);
-                double increase = percentRatio / hdiffFiles.Count;
-                await Parallel.ForEachAsync(hdiffFiles, new ParallelOptions
-                {
-                    MaxDegreeOfParallelism = Math.Max(1, _context.PatchParallelism),
-                    CancellationToken = cancellation,
-                }, async (item, token) =>
-                {
-                    if (item is null)
-                    {
-                        return;
-                    }
-                    string target = Path.GetFullPath(Path.Join(_context.InstallPath, item.RemoteName));
-                    string diff = target + ".hdiff";
-                    try
-                    {
-                        await PatchFileAsync(target, diff, target, token).ConfigureAwait(false);
-                        if (File.Exists(diff))
-                        {
-                            File.Delete(diff);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Patch file failed, path: {path}.", target);
-                    }
-                    lock (lockObj)
-                    {
-                        _context.PercentProgress += increase;
-                    }
-                }).ConfigureAwait(false);
-            }
-            File.Delete(hdifffiles);
-        }
-
-        string hdiffmap = Path.Combine(_context.InstallPath, "hdiffmap.json");
-        if (File.Exists(hdiffmap))
+            MaxDegreeOfParallelism = Math.Max(1, _context.PatchParallelism),
+            CancellationToken = cancellation,
+        }, async (plan, token) =>
         {
-            string content = await File.ReadAllTextAsync(hdiffmap, cancellation).ConfigureAwait(false);
-            DiffMap? diffMap = JsonSerializer.Deserialize<DiffMap>(content);
-            if (diffMap?.DiffMapItems is { Count: > 0 } diffMapItems)
+            bool success = await StagePatchAsync(plan, token).ConfigureAwait(false);
+            lock (completed)
             {
-                _logger.LogInformation("Patch {count} files by hdiffmap.json.", diffMapItems.Count);
-                double increase = percentRatio / diffMapItems.Count;
-                await Parallel.ForEachAsync(diffMapItems, new ParallelOptions
+                if (success)
                 {
-                    MaxDegreeOfParallelism = Math.Max(1, _context.PatchParallelism),
-                    CancellationToken = cancellation,
-                }, async (item, token) =>
-                {
-                    string source = Path.GetFullPath(Path.Join(_context.InstallPath, item.SourceFileName));
-                    string target = Path.GetFullPath(Path.Join(_context.InstallPath, item.TargetFileName));
-                    string diff = Path.GetFullPath(Path.Join(_context.InstallPath, item.PatchFileName));
-                    try
-                    {
-                        await PatchFileAsync(source, diff, target, token).ConfigureAwait(false);
-                        if (File.Exists(diff))
-                        {
-                            File.Delete(diff);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Patch file failed, target: {target}.", target);
-                    }
-                    lock (lockObj)
-                    {
-                        _context.PercentProgress += increase;
-                    }
-                }).ConfigureAwait(false);
+                    completed.Add(plan);
+                    if (plan.Source is not null) removed.Add(plan.Source);
+                }
+                else if (plan.Source is not null) protect.Add(plan.Source);
+                _context.PercentProgress = start + ratio * ++processed / plans.Count;
             }
-            File.Delete(hdiffmap);
-        }
+        }).ConfigureAwait(false);
 
-        string delete = Path.Combine(_context.InstallPath, "deletefiles.txt");
+        foreach (var plan in plans) File.Delete(plan.Patch);
+        string delete = Path.Join(staging, "deletefiles.txt");
         if (File.Exists(delete))
         {
-            string[] lines = await File.ReadAllLinesAsync(delete, cancellation).ConfigureAwait(false);
-            _logger.LogInformation("Delete {count} files by deletefiles.txt.", lines.Count(x => !string.IsNullOrWhiteSpace(x)));
-            foreach (string line in lines)
+            foreach (string line in await File.ReadAllLinesAsync(delete, cancellation).ConfigureAwait(false))
             {
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    continue;
-                }
-                string target = Path.Combine(_context.InstallPath, line);
-                if (File.Exists(target))
-                {
-                    File.Delete(target);
-                }
-                HardLinkService.DeleteGameFileItem(target);
+                if (!string.IsNullOrWhiteSpace(line)) removed.Add(GameFileBatch.Child(_context.InstallPath, line));
             }
             File.Delete(delete);
         }
+
+        _context.PercentProgress = start + ratio;
     }
 
 
-    private async Task PatchFileAsync(string source, string diff, string target, CancellationToken cancellation)
+    private async Task<List<PatchPlan>> ReadPatchPlansAsync(string staging,
+        IReadOnlyDictionary<string, PkgVersionItem> manifest, CancellationToken cancellation)
     {
-        if (!File.Exists(source) || !File.Exists(diff))
+        List<DiffMapItem> items = [];
+        string legacy = Path.Join(staging, "hdifffiles.txt");
+        if (File.Exists(legacy))
         {
-            _logger.LogWarning("Patch file not found, source: {source}, diff: {diff}.", source, diff);
-            return;
+            using (var input = File.OpenRead(legacy))
+            {
+                await foreach (var entry in JsonSerializer.DeserializeAsyncEnumerable<HDiffFile>(input, true, cancellationToken: cancellation).ConfigureAwait(false))
+                {
+                    if (string.IsNullOrWhiteSpace(entry?.RemoteName)) throw new InvalidDataException("Invalid HDiff file name.");
+                    items.Add(new DiffMapItem
+                    {
+                        SourceFileName = entry.RemoteName,
+                        TargetFileName = entry.RemoteName,
+                        PatchFileName = entry.RemoteName + ".hdiff",
+                    });
+                }
+            }
+            File.Delete(legacy);
         }
-        string tmp = target + ".tmp";
+        string mapPath = Path.Join(staging, "hdiffmap.json");
+        if (File.Exists(mapPath))
+        {
+            string content = await File.ReadAllTextAsync(mapPath, cancellation).ConfigureAwait(false);
+            var map = JsonSerializer.Deserialize<DiffMap>(content);
+            items.AddRange(map?.DiffMapItems ?? throw new InvalidDataException("Invalid HDiff map."));
+            File.Delete(mapPath);
+        }
+
+        var plans = new List<PatchPlan>(items.Count);
+        var outputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (item is null || string.IsNullOrWhiteSpace(item.TargetFileName) || string.IsNullOrWhiteSpace(item.PatchFileName))
+                throw new InvalidDataException("Invalid patch entry.");
+            string target = GameFileBatch.FilePath(_context.InstallPath, item.TargetFileName);
+            string output = GameFileBatch.FilePath(staging, item.TargetFileName);
+            if (!outputs.Add(output)) throw new InvalidDataException($"Duplicate patch target: {target}");
+            manifest.TryGetValue(target, out var expected);
+            string md5 = expected?.MD5 ?? item.TargetFileMd5;
+            long size = expected?.FileSize ?? item.TargetFileSize;
+            if (string.IsNullOrWhiteSpace(md5) || size < 0 || (!string.IsNullOrWhiteSpace(item.TargetFileMd5)
+                && (!md5.Equals(item.TargetFileMd5, StringComparison.OrdinalIgnoreCase) || size != item.TargetFileSize)))
+                throw new InvalidDataException($"Missing or inconsistent target metadata: {target}");
+            string? source = string.IsNullOrWhiteSpace(item.SourceFileName) ? null
+                : GameFileBatch.FilePath(_context.InstallPath, item.SourceFileName);
+            string patch = GameFileBatch.FilePath(staging, item.PatchFileName);
+            plans.Add(new(item, source, target, patch, output, size, md5, expected is not null));
+        }
+        if (plans.Any(plan => outputs.Contains(plan.Patch)))
+            throw new InvalidDataException("A patch input is also a patch target.");
+        return plans;
+    }
+
+
+    private async Task<bool> StagePatchAsync(PatchPlan plan, CancellationToken token)
+    {
+        if (File.Exists(plan.Output))
+        {
+            if (await HashService.CheckFileMD5Async(plan.Output, plan.Size, plan.MD5, token).ConfigureAwait(false)) return true;
+            throw new InvalidDataException($"Patch output conflicts with extracted data: {plan.Target}");
+        }
+        if (await HashService.CheckFileMD5Async(plan.Target, plan.Size, plan.MD5, token).ConfigureAwait(false)) return true;
+
+        string temporary = plan.Output + $".{Guid.NewGuid():N}.tmp";
         try
         {
-            using FileStream fs_source = File.OpenRead(source);
-            using FileStream fs_diff = File.OpenRead(diff);
-            using FileStream fs_target = File.Create(tmp);
-            await HPatch.HPatch.TryPatchAsync(fs_source, fs_diff, fs_target, cancellation);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Patch failed, target: {target}.", target);
-            if (File.Exists(tmp))
+            var item = plan.Item;
+            if (!string.IsNullOrWhiteSpace(item.SourceFileMd5)
+                && (plan.Source is null || !await HashService.CheckFileMD5Async(plan.Source, item.SourceFileSize, item.SourceFileMd5, token).ConfigureAwait(false)))
+                throw new InvalidDataException("Patch source verification failed.");
+            if (!string.IsNullOrWhiteSpace(item.PatchFileMd5)
+                && !await HashService.CheckFileMD5Async(plan.Patch, item.PatchFileSize, item.PatchFileMd5, token).ConfigureAwait(false))
+                throw new InvalidDataException("Patch input verification failed.");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(plan.Output)!);
+            using (var source = plan.Source is null ? null : File.OpenRead(plan.Source))
+            using (var diff = File.OpenRead(plan.Patch))
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
             {
-                File.Delete(tmp);
+                await HPatch.HPatch.TryPatchAsync(source, diff, output, token).ConfigureAwait(false);
             }
-            return;
+            if (!await HashService.CheckFileMD5Async(temporary, plan.Size, plan.MD5, token).ConfigureAwait(false))
+                throw new FileMD5FailedException(plan.Target, plan.MD5);
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, plan.Output);
+            return true;
         }
-        if (!string.Equals(source, target, StringComparison.OrdinalIgnoreCase))
+        catch (Exception ex) when (plan.CanRepair && ex is not OperationCanceledException)
         {
-            File.Delete(source);
-            HardLinkService.DeleteGameFileItem(source);
+            token.ThrowIfCancellationRequested();
+            _logger.LogWarning(ex, "Patch failed. Keeping the original for the repair step: {Target}.", plan.Target);
+            return false;
         }
-        File.Move(tmp, target, true);
-        if (await HashService.GetFileMD5Async(target, cancellation).ConfigureAwait(false) is string md5)
+        finally
         {
-            await HardLinkService.InsertGameFileItemAsync(_context.GameId, target, new FileInfo(target).Length, md5).ConfigureAwait(false);
+            File.Delete(temporary);
         }
     }
-
-
 }

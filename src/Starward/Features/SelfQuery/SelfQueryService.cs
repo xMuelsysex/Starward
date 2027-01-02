@@ -9,6 +9,7 @@ using Starward.Features;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,19 +22,18 @@ internal class SelfQueryService
     private readonly ILogger<SelfQueryService> _logger;
 
 
-    private readonly SelfQueryClient _selfQueryClient;
+    private readonly HttpClient _httpClient;
+    private SelfQueryClient? _session;
 
 
-
-    public SelfQueryService(ILogger<SelfQueryService> logger, SelfQueryClient selfQueryClient)
+    public SelfQueryService(ILogger<SelfQueryService> logger, HttpClient httpClient)
     {
         _logger = logger;
-        _selfQueryClient = selfQueryClient;
+        _httpClient = httpClient;
     }
 
 
-
-    public SelfQueryUserInfo? UserInfo => _selfQueryClient.UserInfo;
+    public SelfQueryUserInfo? UserInfo => _session?.UserInfo;
 
 
     private static void EnsureSelfQuerySupported(GameBiz gameBiz)
@@ -55,42 +55,47 @@ internal class SelfQueryService
     }
 
 
-    private void EnsureSelfQueryInitialized(GameBiz gameBiz, GameBiz game)
-    {
-        EnsureSelfQueryGame(gameBiz, game);
-        _selfQueryClient.EnsureInitialized();
-        if (_selfQueryClient.UserInfo?.GameBiz.ToGame() != gameBiz.ToGame())
-        {
-            throw new InvalidOperationException("Not initialized.");
-        }
-    }
-
-
-
     public async Task<SelfQueryUserInfo> InitializeAsync(string url, GameBiz gameBiz)
     {
         EnsureSelfQuerySupported(gameBiz);
-        return await _selfQueryClient.InitializeAsync(url, gameBiz);
+        var session = _session = new SelfQueryClient(_httpClient);
+        var info = await session.InitializeAsync(url, gameBiz);
+        EnsureCurrent(session, default);
+        if (info.Uid <= 0 || info.GameBiz != gameBiz)
+        {
+            Reset();
+            throw new InvalidOperationException("Invalid query account.");
+        }
+        return info;
     }
 
 
-
-    public void EnsureInitialized(GameBiz gameBiz)
+    private SelfQueryClient GetSession(GameBiz gameBiz, GameBiz game, long uid)
     {
-        EnsureSelfQuerySupported(gameBiz);
-        _selfQueryClient.EnsureInitialized();
-        if (_selfQueryClient.UserInfo?.GameBiz.ToGame() != gameBiz.ToGame())
+        EnsureSelfQueryGame(gameBiz, game);
+        var session = _session;
+        if (session?.UserInfo is not { } info || info.GameBiz != gameBiz || uid <= 0 || info.Uid != uid)
         {
             throw new InvalidOperationException("Not initialized.");
+        }
+        return session;
+    }
+
+
+    private void EnsureCurrent(SelfQueryClient session, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(session, _session))
+        {
+            throw new OperationCanceledException("Query account changed.");
         }
     }
 
 
     public void Reset()
     {
-        _selfQueryClient.Reset();
+        _session = null;
     }
-
 
 
     #region Genshin
@@ -166,29 +171,43 @@ internal class SelfQueryService
 
 
 
-    public async Task<(long Add, long Sub)> UpdateGenshinQueryItemsAsync(GameBiz gameBiz, GenshinQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
+    public async Task<(long Add, long Sub)> UpdateGenshinQueryItemsAsync(GameBiz gameBiz, long uid, GenshinQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
     {
-        EnsureSelfQueryInitialized(gameBiz, GameBiz.hk4e);
-        long uid = _selfQueryClient.UserInfo?.Uid ?? 0;
-        using var dapper = DatabaseService.CreateConnection();
+        var session = GetSession(gameBiz, GameBiz.hk4e, uid);
         long lastId = GetGenshinLastId(uid, type);
         long endId = 0;
         var list = new List<GenshinQueryItem>(20);
         for (int i = 1; ; i++)
         {
             progress.Report(i);
-            var temp_list = await _selfQueryClient.GetGenshinQueryItemsAsync(type, endId, cancellationToken);
+            EnsureCurrent(session, cancellationToken);
+            var temp_list = await session.GetGenshinQueryItemsAsync(type, endId, cancellationToken);
+            EnsureCurrent(session, cancellationToken);
+            foreach (var item in temp_list)
+            {
+                if (item.Uid != 0 && item.Uid != uid)
+                {
+                    throw new InvalidOperationException("Query account mismatch.");
+                }
+                item.Uid = uid;
+            }
             list.AddRange(temp_list);
             if (temp_list.Count < 20)
             {
                 break;
             }
-            endId = temp_list[19].Id;
+            long nextId = temp_list[^1].Id;
+            if (nextId == 0 || (endId != 0 && nextId >= endId))
+            {
+                throw new InvalidOperationException("Query pagination did not advance.");
+            }
+            endId = nextId;
             if (!all && endId <= lastId)
             {
                 break;
             }
         }
+        EnsureCurrent(session, cancellationToken);
         InsertGenshinQueryItems(uid, type, list, all);
         return GetGenshinQueryItemsNumSum(gameBiz, uid, type);
     }
@@ -271,29 +290,43 @@ internal class SelfQueryService
 
 
 
-    public async Task<(long Add, long Sub)> UpdateStarRailQueryItemsAsync(GameBiz gameBiz, StarRailQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
+    public async Task<(long Add, long Sub)> UpdateStarRailQueryItemsAsync(GameBiz gameBiz, long uid, StarRailQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
     {
-        EnsureSelfQueryInitialized(gameBiz, GameBiz.hkrpg);
-        long uid = _selfQueryClient.UserInfo?.Uid ?? 0;
-        using var dapper = DatabaseService.CreateConnection();
+        var session = GetSession(gameBiz, GameBiz.hkrpg, uid);
         long lastId = GetStarRailLastId(uid, type);
         var list = new List<StarRailQueryItem>(20);
         long endId = 0;
         for (int i = 1; ; i++)
         {
             progress.Report(i);
-            var temp_list = await _selfQueryClient.GetStarRailQueryItemsAsync(type, endId, 20, null, null, cancellationToken);
+            EnsureCurrent(session, cancellationToken);
+            var temp_list = await session.GetStarRailQueryItemsAsync(type, endId, 20, null, null, cancellationToken);
+            EnsureCurrent(session, cancellationToken);
+            foreach (var item in temp_list)
+            {
+                if (item.Uid != 0 && item.Uid != uid)
+                {
+                    throw new InvalidOperationException("Query account mismatch.");
+                }
+                item.Uid = uid;
+            }
             list.AddRange(temp_list);
             if (temp_list.Count < 20)
             {
                 break;
             }
-            endId = temp_list[19].Id;
+            long nextId = temp_list[^1].Id;
+            if (nextId == 0 || (endId != 0 && nextId >= endId))
+            {
+                throw new InvalidOperationException("Query pagination did not advance.");
+            }
+            endId = nextId;
             if (!all && endId <= lastId)
             {
                 break;
             }
         }
+        EnsureCurrent(session, cancellationToken);
         InsertStarRailQueryItems(uid, type, list, all);
         return GetStarRailQueryItemsNumSum(gameBiz, uid, type);
     }
@@ -390,29 +423,43 @@ internal class SelfQueryService
 
 
 
-    public async Task<(long Add, long Sub)> UpdateZZZQueryItemsAsync(GameBiz gameBiz, ZZZQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
+    public async Task<(long Add, long Sub)> UpdateZZZQueryItemsAsync(GameBiz gameBiz, long uid, ZZZQueryType type, IProgress<int> progress, bool all = false, CancellationToken cancellationToken = default)
     {
-        EnsureSelfQueryInitialized(gameBiz, GameBiz.nap);
-        long uid = _selfQueryClient.UserInfo?.Uid ?? 0;
-        using var dapper = DatabaseService.CreateConnection();
+        var session = GetSession(gameBiz, GameBiz.nap, uid);
         long lastId = GetZZZLastId(uid, type);
         long endId = 0;
         var list = new List<ZZZQueryItem>(20);
         for (int i = 1; ; i++)
         {
             progress.Report(i);
-            var temp_list = await _selfQueryClient.GetZZZQueryItemsAsync(type, endId, 20, null, null, cancellationToken);
+            EnsureCurrent(session, cancellationToken);
+            var temp_list = await session.GetZZZQueryItemsAsync(type, endId, 20, null, null, cancellationToken);
+            EnsureCurrent(session, cancellationToken);
+            foreach (var item in temp_list)
+            {
+                if (item.Uid != 0 && item.Uid != uid)
+                {
+                    throw new InvalidOperationException("Query account mismatch.");
+                }
+                item.Uid = uid;
+            }
             list.AddRange(temp_list);
             if (temp_list.Count < 20)
             {
                 break;
             }
-            endId = temp_list[19].Id;
+            long nextId = temp_list[^1].Id;
+            if (nextId == 0 || (endId != 0 && nextId >= endId))
+            {
+                throw new InvalidOperationException("Query pagination did not advance.");
+            }
+            endId = nextId;
             if (!all && endId <= lastId)
             {
                 break;
             }
         }
+        EnsureCurrent(session, cancellationToken);
         InsertZZZQueryItems(uid, type, list, all);
         return GetZZZQueryItemsNumSum(gameBiz, uid, type);
     }

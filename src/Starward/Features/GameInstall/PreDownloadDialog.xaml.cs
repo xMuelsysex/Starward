@@ -150,7 +150,7 @@ public sealed partial class PreDownloadDialog : ContentDialogBase
         if (GameConfig.DefaultDownloadMode is DownloadMode.DOWNLOAD_MODE_FILE)
         {
             GamePackage? package = await _hoYoPlayService.GetGamePackageAsync(CurrentGameId, cancellation);
-            if (package?.PreDownload is null)
+            if (package?.PreDownload?.Major is null)
             {
                 _logger.LogWarning("GamePackage.PreDownload of ({GameBiz}) is null.", CurrentGameId.GameBiz);
                 return false;
@@ -166,7 +166,7 @@ public sealed partial class PreDownloadDialog : ContentDialogBase
             (List<GamePackageFile> gamePackages, List<GamePackageFile> audioPackages) = GameResourceService.GetDownloadPackageFiles(resource, _audioLanguage);
             downloadResourceSize = gamePackages.Sum(x => x.Size) + audioPackages.Sum(x => x.Size);
             spaceRequiredSize = gamePackages.Sum(x => x.DecompressedSize) + audioPackages.Sum(x => x.DecompressedSize);
-            PredownloadVersion = $"{_localVersion}  →  {resource.Version}";
+            PredownloadVersion = $"{_localVersion}  →  {package.PreDownload.Major.Version}";
         }
         else
         {
@@ -206,11 +206,18 @@ public sealed partial class PreDownloadDialog : ContentDialogBase
         try
         {
             GameInstallProgress? task = await _gameInstallService.StartPredownloadAsync(CurrentGameId, InstallPath, UnloadCancellationToken);
-            if (task is not null && task.State is not RunnerState.Stop and not RunnerState.Error)
+            if (task is null)
             {
-                WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
-                Close();
+                ErrorMessage = Lang.GachaLogPage_OperationCanceled;
+                return;
             }
+            if (task.State is RunnerState.Stop or RunnerState.Error)
+            {
+                ErrorMessage = string.IsNullOrWhiteSpace(task.ErrorMessage) ? Lang.DownloadGamePage_UnknownError : task.ErrorMessage;
+                return;
+            }
+            WeakReferenceMessenger.Default.Send(new GameInstallTaskStartedMessage(task));
+            Close();
         }
         catch (Exception ex)
         {

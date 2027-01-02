@@ -79,7 +79,8 @@ public static class Program
             GameBiz biz = (GameBiz)config.GetValue<string>("biz");
             try
             {
-                await AppConfig.GetService<GameLauncherService>().StartGameAsync(biz);
+                string? installPath = config.GetValue<string>("install_path");
+                await AppConfig.GetService<GameLauncherService>().StartGameAsync(biz, installPath, shadeConsent: false);
             }
             catch (Exception ex)
             {

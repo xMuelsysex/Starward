@@ -1,6 +1,7 @@
 using Microsoft.Graphics.Display;
 using Microsoft.UI.Windowing;
 using Microsoft.Win32;
+using Starward.Helpers;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -113,13 +114,12 @@ internal sealed partial class ShadeToolService
     {
         var entries = new List<ShadeDiagnosticEntry>();
         var options = network.GetOptions();
-        entries.Add(new("传输配置", "模块代理", RedactProxy(options.ProxyUrl)));
+        entries.Add(new("传输配置", "模块代理", DescribeProxy(options)));
         entries.Add(new("传输配置", "DoH／ECH", $"{options.DohUrl ?? "系统 DNS"} · 自举 {options.DohBootstrapDns ?? "系统解析"} · ECH {options.EnableEch}"));
         try
         {
             var target = new Uri(ShadeSettings.Current.DiagnosticMetadataUrl);
-            var proxy = HttpClient.DefaultProxy;
-            string effective = proxy.IsBypassed(target) ? "直连" : RedactProxy(proxy.GetProxy(target)?.AbsoluteUri);
+            string effective = SystemProxy.GetEndpoint(target) ?? "直连";
             entries.Add(new("传输配置", "系统默认代理（元数据地址）", effective));
         }
         catch (Exception ex) { entries.Add(new("传输配置", "系统默认代理解析", ex.Message, true)); }

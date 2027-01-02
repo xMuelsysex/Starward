@@ -20,6 +20,8 @@ internal class PluginStep : StepBase
 
     private List<GamePlugin>? _plugins;
 
+    private readonly HashSet<GamePlugin> _completed = new();
+
 
 
     public override async Task PrepareAsync(CancellationToken cancellation = default)
@@ -67,12 +69,20 @@ internal class PluginStep : StepBase
 
         foreach (GamePlugin plugin in _plugins)
         {
+            cancellation.ThrowIfCancellationRequested();
             long size = plugin.PluginPackage.Size;
+            if (_completed.Contains(plugin))
+            {
+                _context.AddNetworkBytes(size);
+                continue;
+            }
             string key = $"plugin_{plugin.PluginId}_version";
             try
             {
                 _context.Step = RunnerStep.Verifying;
-                if (await GameResourceService.VerifyPluginAsync(_context.InstallPath, plugin.PluginPackage, cancellation).ConfigureAwait(false))
+                bool commandInstalled = string.IsNullOrWhiteSpace(plugin.PluginPackage.Command)
+                    || _context.ConfigIni.Settings.GetValueOrDefault(key) == plugin.Version;
+                if (commandInstalled && await GameResourceService.VerifyPluginAsync(_context.InstallPath, plugin.PluginPackage, cancellation).ConfigureAwait(false))
                 {
                     _context.AddNetworkBytes(size);
                     _context.ConfigIni.Settings[key] = plugin.Version;
@@ -80,21 +90,24 @@ internal class PluginStep : StepBase
                     continue;
                 }
                 _context.Step = RunnerStep.Downloading;
-                string path = Path.Join(_context.InstallPath, Helper.GetUrlFileName(plugin.PluginPackage.Url));
+                string path = GameFileBatch.FilePath(_context.InstallPath, Helper.GetUrlFileName(plugin.PluginPackage.Url));
                 _logger.LogInformation("Start installing plugin {pluginId}, version {version}, size: {size} bytes.", plugin.PluginId, plugin.Version, size);
                 await _polly.ExecuteAsync(async token =>
                 {
-                    await _downloadService.DownloadToFileAsync(path, plugin.PluginPackage.Url, size, _context, token).ConfigureAwait(false);
-                    if (!await HashService.CheckFileMD5Async(path, size, plugin.PluginPackage.MD5, token).ConfigureAwait(false))
-                    {
-                        File.Delete(path);
-                        _context.AddNetworkBytes(-size);
-                        throw new FileMD5FailedException(path, plugin.PluginPackage.MD5);
-                    }
+                    await _downloadService.DownloadVerifiedAsync(path, path, plugin.PluginPackage.Url, size, plugin.PluginPackage.MD5, _context, token).ConfigureAwait(false);
                 }, cancellation).ConfigureAwait(false);
 
                 _context.Step = RunnerStep.Decompressing;
-                ZipFile.ExtractToDirectory(path, _context.InstallPath, true);
+                using (var batch = new GameFileBatch(_context.InstallPath, _logger))
+                {
+                    ZipFile.ExtractToDirectory(path, batch.StagingPath);
+                    if (!GameFileBatch.SourceFiles(batch.StagingPath, cancellation).Any())
+                        throw new InvalidDataException("Plugin archive contains no files.");
+                    if (File.Exists(Path.Join(batch.StagingPath, Path.GetFileName(path))))
+                        throw new InvalidDataException("Plugin output conflicts with its downloaded archive.");
+                    batch.Publish(cancellation);
+                    batch.Commit();
+                }
 
                 string command = plugin.PluginPackage.Command;
                 if (!string.IsNullOrWhiteSpace(command))
@@ -119,26 +132,24 @@ internal class PluginStep : StepBase
                         Arguments = arg,
                         WorkingDirectory = _context.InstallPath,
                         CreateNoWindow = true,
-                        RedirectStandardOutput = true,
                     };
-                    var process = Process.Start(startInfo);
-                    if (process is not null)
+                    cancellation.ThrowIfCancellationRequested();
+                    using var process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Could not start plugin {plugin.PluginId}.");
+                    // 等安装器退出后才能交还目录，防止恢复任务并发执行同一安装命令。
+                    await process.WaitForExitAsync().ConfigureAwait(false);
+                    if (process.ExitCode != 0)
                     {
-                        Task<string> outputTask = process.StandardOutput.ReadToEndAsync(cancellation);
-                        await process.WaitForExitAsync(cancellation).ConfigureAwait(false);
-                        if (process.ExitCode is not 0)
-                        {
-                            string output = await outputTask.ConfigureAwait(false);
-                            _logger.LogWarning("Plugin {pluginId} command exited with code {exitCode}. Output content:\r\n{Output}", plugin.PluginId, process.ExitCode, output);
-                        }
+                        throw new InvalidOperationException($"Plugin {plugin.PluginId} exited with code {process.ExitCode}.");
                     }
                 }
 
-                File.Delete(path);
                 _context.ConfigIni.Settings[key] = plugin.Version;
+                _completed.Add(plugin);
+                File.Delete(path);
+                cancellation.ThrowIfCancellationRequested();
                 _logger.LogInformation("Plugin {pluginId} installed, version {version}.", plugin.PluginId, plugin.Version);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not (OperationCanceledException or GameFileRollbackException) && _context.Operation != GameInstallOperation.UpdatePlugin)
             {
                 _logger.LogError(ex, "Install plugin {pluginId} failed.", plugin.PluginId);
             }

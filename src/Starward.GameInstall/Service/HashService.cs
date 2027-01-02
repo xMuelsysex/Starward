@@ -73,7 +73,7 @@ public static class HashService
                 int read = await stream.ReadAsync(buffer.AsMemory(0, toRead), cancellation).ConfigureAwait(false);
                 if (read <= 0)
                 {
-                    break;
+                    return false;
                 }
                 md5Hash.TransformBlock(buffer, 0, read, null, 0);
                 remaining -= read;

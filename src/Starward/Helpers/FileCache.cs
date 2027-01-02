@@ -6,7 +6,6 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Hashing;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
@@ -76,6 +75,9 @@ internal static class FileCache
     {
         try
         {
+            string cached = await _fusionCache.GetOrSetAsync(url, token => GetFromCacheOrDownloadAsync(url, token), token: cancellationToken).ConfigureAwait(false);
+            if (new FileInfo(cached) is { Exists: true, Length: > 0 }) return cached;
+            await _fusionCache.RemoveAsync(url).ConfigureAwait(false);
             return await _fusionCache.GetOrSetAsync(url, token => GetFromCacheOrDownloadAsync(url, token), token: cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -106,7 +108,7 @@ internal static class FileCache
         {
             try
             {
-                await DownloadFileAsync(url, filePath, cancellationToken).ConfigureAwait(false);
+                await DownloadResponse.SaveCacheFileAsync(_httpClient, url, filePath, cancellationToken).ConfigureAwait(false);
                 return filePath;
             }
             catch (HttpRequestException)
@@ -126,35 +128,7 @@ internal static class FileCache
 
 
 
-    private static async Task DownloadFileAsync(string url, string path, CancellationToken cancellationToken)
-    {
-        string tmpPath = path + ".tmp";
-
-        using (FileStream fs = File.Open(tmpPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Range = new RangeHeaderValue(fs.Length, null);
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentRange is { From: > 0 } range)
-            {
-                fs.Position = range.From.Value;
-            }
-            else
-            {
-                fs.Position = 0;
-                fs.SetLength(0);
-            }
-            using var hs = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            await hs.CopyToAsync(fs, cancellationToken).ConfigureAwait(false);
-            await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        File.Move(tmpPath, path, true);
-    }
-
-
-    private static string GetCacheFileName(string url)
+    internal static string GetCacheFileName(string url)
     {
         byte[] hashBytes = ArrayPool<byte>.Shared.Rent(24);
         try
@@ -185,6 +159,7 @@ internal static class FileCache
                 string filePath = Path.Combine(CacheFolder, GetCacheFileName(url));
                 DeleteFileIfExists(filePath);
                 DeleteFileIfExists(filePath + ".tmp");
+                DeleteFileIfExists(filePath + ".tmp.validator.tmp");
             }).ConfigureAwait(false);
         }
         catch (Exception ex)

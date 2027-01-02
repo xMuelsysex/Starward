@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Starward.Core.HoYoPlay;
 using Starward.Features.Mods;
+using Starward.GameInstall;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -14,6 +15,7 @@ internal partial class GameLauncherService
     internal async Task<Process> StartModGameAsync(GameId game, ModInstallation target, ModEnvironment confirmed, CancellationToken cancellation)
     {
         using var scope = AcquireLaunchScope(game, modLaunch: true);
+        using var directoryLease = GameDirectory.BeginLaunch(target.InstallPath);
         var mods = AppConfig.GetService<ModManagementService>();
         string name = await GetGameExeNameAsync(game, cancellation);
         if (!CanDirectLaunchGame(game.GameBiz) || !File.Exists(Path.Join(target.InstallPath, name)))
@@ -82,7 +84,7 @@ internal partial class GameLauncherService
 
     private async Task RegisterGameTimeAsync(GameId game, Process process)
     {
-        if (game.GameBiz.IsHypergryph())
+        if (game.GameBiz.IsHypergryph() || game.GameBiz.IsLocalOnly())
             _playTimeRecorderService.StartProcessToLog(game.GameBiz, process.Id);
         else
             await _playTimeRecorderService.StartProcessToLogAsync(game, process.Id);

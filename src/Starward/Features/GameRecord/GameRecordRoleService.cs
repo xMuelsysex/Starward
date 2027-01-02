@@ -90,16 +90,17 @@ internal class GameRecordRoleService : GameRecordServiceBase
 
     private async Task UpdateGameRoleInfoAsync(GameRecordRole role, CancellationToken cancellationToken)
     {
-        var passport = PassportService.GetPassportUserInfo(role.Aid);
+        var passport = PassportService.GetPassportUserInfo(GameBizToServerRegion(role.GameBiz), role.Aid);
         if (passport is null || passport.ErrorType is not PassportErrorType.Success || string.IsNullOrWhiteSpace(passport.Stoken))
         {
             return;
         }
         var roles = await UpdateGameRolesByPassportAsync(passport, cancellationToken);
-        role = roles.FirstOrDefault(x => x.Uid == role.Uid)!;
-        if (role is not null)
+        var updated = roles.FirstOrDefault(x => x.GameBiz == role.GameBiz && x.Uid == role.Uid);
+        if (!string.IsNullOrWhiteSpace(updated?.Cookie))
         {
-            var list = await GetGameRolesAsync(role.GameBiz, role.Cookie!, cancellationToken).ConfigureAwait(false);
+            role.Cookie = updated.Cookie;
+            var list = await GetGameRolesAsync(role.GameBiz, role.Cookie, cancellationToken).ConfigureAwait(false);
             AddGameRoles(list);
         }
     }

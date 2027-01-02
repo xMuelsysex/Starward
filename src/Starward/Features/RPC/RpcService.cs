@@ -15,14 +15,20 @@ internal static class RpcService
 
     public const string StartupMagic = "zb8L3ShgFjeyDxeA";
 
-    public static string PipeName => $"Starward.RPC/{Process.GetCurrentProcess().SessionId}/{AppConfig.AppVersion}";
+    public static string InstanceKey(int parentId) => $"Starward.RPC.{parentId}";
 
-    public static string Authorization => field ??= RandomNumberGenerator.GetHexString(16);
+    public static string GetPipeName(int parentId)
+    {
+        using var current = Process.GetCurrentProcess();
+        return $"Starward.RPC/{current.SessionId}/{AppConfig.AppVersion}/{parentId}";
+    }
+
+    public static string Authorization { get; } = RandomNumberGenerator.GetHexString(16);
 
 
     public static bool CheckRpcServerRunning()
     {
-        var instance = App.FindInstanceForKey("Starward.RPC");
+        var instance = App.FindInstanceForKey(InstanceKey(Environment.ProcessId));
         return instance is not null && !instance.IsCurrent;
     }
 
@@ -78,10 +84,11 @@ internal static class RpcService
 
     private static GrpcChannel CreateChannel()
     {
-        var connectionFactory = new NamedPipesConnectionFactory(PipeName);
+        var connectionFactory = new NamedPipesConnectionFactory(GetPipeName(Environment.ProcessId));
         var httpClient = new HttpClient(new SocketsHttpHandler
         {
             ConnectCallback = connectionFactory.ConnectAsync,
+            ConnectTimeout = TimeSpan.FromSeconds(5),
             // 防止因为系统代理无法建立连接
             UseProxy = false,
         }, true);

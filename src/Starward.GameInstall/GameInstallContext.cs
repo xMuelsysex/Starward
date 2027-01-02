@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Core.Hypergryph;
+using Starward.Core.Passport;
 using Starward.GameInstall.Model;
 using Starward.GameInstall.Step;
 using System.Diagnostics;
@@ -46,7 +47,14 @@ internal class GameInstallContext
 
     internal List<string> CutsceneBlockList { get; set; }
 
+    // 文件模式更新与修复共同使用本次下载的目标清单，避免读到磁盘上的旧版本。
+    internal IReadOnlyDictionary<string, PkgVersionItem>? PackageManifest { get; set; }
+
+    internal IReadOnlyDictionary<string, byte[]>? PackageManifestFiles { get; set; }
+
     internal IServiceScope ServiceScope { get; set; }
+
+    internal PassportUserInfo? PassportUserInfo { get; set; }
 
     internal AudioLanguage AudioLanguage { get; set; }
 
@@ -228,13 +236,22 @@ internal class GameInstallContext
     #region Lifecycle
 
 
+    internal IDisposable? DirectoryLease { get; set; }
+
     private int _scopeDisposed;
 
     internal void DisposeServiceScope()
     {
         if (Interlocked.Exchange(ref _scopeDisposed, 1) == 0)
         {
-            ServiceScope?.Dispose();
+            try
+            {
+                ServiceScope?.Dispose();
+            }
+            finally
+            {
+                DirectoryLease?.Dispose();
+            }
         }
     }
 

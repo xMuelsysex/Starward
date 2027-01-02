@@ -49,7 +49,7 @@ public sealed partial class DownloadSetting : PageBase
             if (RpcService.CheckRpcServerRunning())
             {
                 var client = RpcService.CreateRpcClient<GameInstaller.GameInstallerClient>();
-                int limit = Math.Clamp(value * 1024, 0, int.MaxValue);
+                int limit = (int)Math.Clamp(value * 1024L, 0, int.MaxValue);
                 await client.SetRateLimiterAsync(new RateLimiterMessage { Enable = limit > 0, BytesPerSecond = limit }, deadline: DateTime.UtcNow.AddSeconds(3));
             }
         }

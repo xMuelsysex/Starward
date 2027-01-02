@@ -148,7 +148,7 @@
                                     <StackPanel MinWidth="140"
                                                 Margin="12,0,0,0"
                                                 VerticalAlignment="Center">
-                                        <TextBlock IsTextScaleFactorEnabled="False" Text="{x:Bind GameInfo.Display.Name}" />
+                                        <TextBlock IsTextScaleFactorEnabled="False" Text="{x:Bind DisplayName}" />
                                         <TextBlock FontSize="12"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                    IsTextScaleFactorEnabled="False"

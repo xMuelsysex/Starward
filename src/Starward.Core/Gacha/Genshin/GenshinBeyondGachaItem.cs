@@ -50,9 +50,18 @@ public class GenshinBeyondGachaItem
     public int RankType { get; set; }
 
 
+    // 第三方 UIGF 可能没有 is_up，回导时需区分缺省和显式 0。
     [JsonPropertyName("is_up")]
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
-    public int IsUp { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? IsUpValue { get; set; }
+
+    [JsonIgnore]
+    public int IsUp
+    {
+        get => IsUpValue ?? 0;
+        set => IsUpValue = value;
+    }
 
 
     [JsonPropertyName("time")]

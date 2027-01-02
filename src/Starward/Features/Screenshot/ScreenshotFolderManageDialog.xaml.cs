@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.GameInstall;
 using Starward.Helpers;
 using System;
 using System.Collections.Generic;
@@ -203,10 +204,10 @@ public sealed partial class ScreenshotFolderManageDialog : ContentDialog
         {
             foreach (string file in Directory.EnumerateFiles(folder).Where(ScreenshotHelper.IsSupportedExtension))
             {
-                string target = Path.Combine(backupFolder, Path.GetFileName(file));
-                if (File.Exists(target)) continue;
-                File.Copy(file, target, overwrite: false);
-                count++;
+                if (ScreenshotBackup.CopyFile(file, backupFolder))
+                {
+                    count++;
+                }
             }
         }
         return count;

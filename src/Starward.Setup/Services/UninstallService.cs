@@ -14,10 +14,10 @@ internal static class UninstallService
         foreach (string root in folders.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!Directory.Exists(root)) continue;
-            if (Directory.EnumerateFiles(root, "*.db", SearchOption.AllDirectories)
+            if (Directory.EnumerateFiles(root, "*.db", SetupApplicationService.InstallFiles)
                 .Any(f => Path.GetFileName(f).Equals("StarwardDatabase.db", StringComparison.OrdinalIgnoreCase)))
                 cautions.Add($"{root}: {Lang.UnstallDatabaseCaution}");
-            if (Directory.EnumerateDirectories(root, "ScreenShot*", SearchOption.AllDirectories)
+            if (Directory.EnumerateDirectories(root, "ScreenShot*", SetupApplicationService.InstallFiles)
                 .Any(d => Directory.EnumerateFiles(d).Any()))
                 cautions.Add($"{root}: {Lang.UnstallScreenshotCaution}");
         }
@@ -31,7 +31,7 @@ internal static class UninstallService
         await Task.Run(() =>
         {
             string marker = Path.Combine(folder, "StarwardInstallFolder");
-            foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+            foreach (string file in Directory.GetFiles(folder, "*", SetupApplicationService.InstallFiles))
             {
                 if (!string.Equals(file, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(file, marker, StringComparison.OrdinalIgnoreCase)) File.Delete(file);

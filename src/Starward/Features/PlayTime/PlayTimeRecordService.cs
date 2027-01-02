@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Windows.AppLifecycle;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Features.CloudGame;
 using Starward.Features.Database;
 using Starward.Features.GameLauncher;
 using Starward.GameInstall;
@@ -116,24 +117,21 @@ internal class PlayTimeRecordService
 
     private bool IsExpectedGameProcess(GameBiz biz, Process process)
     {
-        if (GameLauncherService.IsHoYoPlayGame(biz))
-        {
-            return true;
-        }
-        if (!(GameLauncherService.IsHypergryphGame(biz) || biz.IsLocalOnly()))
+        if (!IsGameBizPlayTimeWorkerSupported(biz))
         {
             _logger.LogWarning("Game process ({biz}, {gamePid}) is not a supported GameBiz.", biz, process.Id);
             return false;
         }
 
         string? exeName = GameLauncherService.GetGameExeName(biz);
-        string? processName = exeName?.Replace(".exe", "");
+        string? processName = System.IO.Path.GetFileNameWithoutExtension(exeName);
         if (string.IsNullOrWhiteSpace(processName))
         {
             _logger.LogWarning("Game process ({biz}, {gamePid}) has no verified executable identity.", biz, process.Id);
             return false;
         }
-        if (process.ProcessName != processName)
+        if (!string.Equals(process.ProcessName, processName, StringComparison.OrdinalIgnoreCase)
+            && !CloudGameService.IsCloudGameProcess(biz, process))
         {
             _logger.LogWarning("Game process ({biz}, {gamePid}) is not the expected process ({name})", biz, process.Id, process.ProcessName);
             return false;
@@ -244,14 +242,14 @@ internal class PlayTimeRecordService
     /// </summary>
     /// <param name="gameId"></param>
     /// <returns></returns>
-    public async Task<Process?> StartProcessToLogAsync(GameId gameId)
+    public async Task<Process?> StartProcessToLogAsync(GameId gameId, string? installPath = null)
     {
         try
         {
             EnsureHoYoPlayGame(gameId);
             var biz = gameId.GameBiz;
             string name = await GetGameExeNameWithoutExtensionAsync(gameId);
-            return await StartProcessToLogAsync(biz, name);
+            return await StartProcessToLogAsync(biz, name, installPath);
         }
         catch (Exception ex)
         {
@@ -266,13 +264,13 @@ internal class PlayTimeRecordService
     /// </summary>
     /// <param name="gameBiz"></param>
     /// <returns></returns>
-    public async Task<Process?> StartProcessToLogAsync(GameBiz gameBiz)
+    public async Task<Process?> StartProcessToLogAsync(GameBiz gameBiz, string? installPath = null)
     {
         try
         {
             EnsureLocalGameBizPlayTimeSupported(gameBiz);
             string name = GetGameExeNameWithoutExtension(gameBiz);
-            return await StartProcessToLogAsync(gameBiz, name);
+            return await StartProcessToLogAsync(gameBiz, name, installPath);
         }
         catch (Exception ex)
         {
@@ -282,7 +280,7 @@ internal class PlayTimeRecordService
     }
 
 
-    private async Task<Process?> StartProcessToLogAsync(GameBiz biz, string name)
+    private async Task<Process?> StartProcessToLogAsync(GameBiz biz, string name, string? installPath)
     {
         for (int i = 0; i < 15; i++)
         {
@@ -299,6 +297,7 @@ internal class PlayTimeRecordService
             }
             foreach (var process in processes)
             {
+                if (!GameLauncherService.MatchesInstallDirectory(process, installPath)) continue;
                 var instance = App.FindInstanceForKey($"Starward.PlayTime.{process.Id}");
                 if (instance != null)
                 {
@@ -371,7 +370,7 @@ internal class PlayTimeRecordService
     private void StartProcessToLog(GameBiz biz, string name, int pid)
     {
         Process process = Process.GetProcessById(pid);
-        if (process.ProcessName != name)
+        if (!string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogWarning("Game process ({biz}, {gamePid}) is not the expected process ({name})", biz, pid, process.ProcessName);
             return;
@@ -409,14 +408,14 @@ internal class PlayTimeRecordService
             var config = await _hoYoPlayService.GetGameConfigAsync(gameId);
             name = config?.ExeFileName;
         }
-        return name?.Replace(".exe", "") ?? throw new ArgumentOutOfRangeException($"Unknown game ({gameId.Id}, {gameId.GameBiz}).");
+        return System.IO.Path.GetFileNameWithoutExtension(name) ?? throw new ArgumentOutOfRangeException($"Unknown game ({gameId.Id}, {gameId.GameBiz}).");
     }
 
 
     private static string GetGameExeNameWithoutExtension(GameBiz gameBiz)
     {
         string? name = GameLauncherService.GetGameExeName(gameBiz);
-        return name?.Replace(".exe", "") ?? throw new ArgumentOutOfRangeException($"Unknown game ({gameBiz}).");
+        return System.IO.Path.GetFileNameWithoutExtension(name) ?? throw new ArgumentOutOfRangeException($"Unknown game ({gameBiz}).");
     }
 
 

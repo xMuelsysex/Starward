@@ -53,8 +53,7 @@ public sealed partial class ModManagementService
         Directory.CreateDirectory(Path.Join(importer, _settings.ModsDirectory));
         var environment = InspectImporter(installation, importer, out var version);
         await EnsureStoppedAsync(installation, token).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
-        Bind(installation, environment, version);
+        Bind(installation, environment, token, version);
     }, token);
 
     private static string PackagePrefix(ZipArchive zip, string marker)

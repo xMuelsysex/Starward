@@ -2,6 +2,8 @@
 using Microsoft.Extensions.Logging;
 using Polly;
 using Polly.Retry;
+using SharpSevenZip;
+using SharpSevenZip.Exceptions;
 using Starward.Core.HoYoPlay;
 using Starward.GameInstall.Model;
 using Starward.GameInstall.Service;
@@ -54,6 +56,52 @@ internal class StepBase
                 return default;
             }
         }).Build();
+    }
+
+
+    protected static void ExtractArchive(SharpSevenZipExtractor archive, string staging, CancellationToken cancellation)
+    {
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in archive.ArchiveFileData)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (entry.IsDirectory && entry.FileName.TrimEnd('/', '\\') is "" or ".") continue;
+            string destination = GameFileBatch.Child(staging, entry.FileName);
+            if (!entry.IsDirectory && !files.Add(destination))
+                throw new InvalidDataException($"Duplicate archive entry: {entry.FileName}");
+        }
+        if (files.Count == 0) throw new InvalidDataException("The package archive contains no files.");
+        archive.FileExtractionStarted += (_, e) => e.Cancel = cancellation.IsCancellationRequested;
+        try
+        {
+            archive.ExtractArchive(staging);
+        }
+        catch (SharpSevenZipException ex) when (cancellation.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("Decompression canceled.", ex, cancellation);
+        }
+        cancellation.ThrowIfCancellationRequested();
+        Helper.EnsureUnlinkedTree(staging, cancellation);
+        foreach (string path in files)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (!File.Exists(path)) throw new InvalidDataException($"Missing extracted file: {path}");
+        }
+    }
+
+
+    protected void ExtractComponent(string path, CancellationToken cancellation)
+    {
+        using var batch = new GameFileBatch(_context.InstallPath, _stepLogger);
+        using (var archive = new SharpSevenZipExtractor(path))
+        {
+            ExtractArchive(archive, batch.StagingPath, cancellation);
+        }
+        if (File.Exists(Path.Join(batch.StagingPath, Path.GetFileName(path))))
+            throw new InvalidDataException("Component output conflicts with its downloaded archive.");
+        batch.Publish(cancellation);
+        batch.Commit();
+        File.Delete(path);
     }
 
 
@@ -175,7 +223,8 @@ internal class StepBase
     private static int MoveAllFiles(string sourceDir, string targetDir, CancellationToken cancellation = default)
     {
         int count = 0;
-        foreach (string source in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+        Helper.EnsureUnlinkedTree(sourceDir, cancellation);
+        foreach (string source in Directory.GetFiles(sourceDir, "*", Helper.InstallFiles))
         {
             cancellation.ThrowIfCancellationRequested();
             string relative = Path.GetRelativePath(sourceDir, source);

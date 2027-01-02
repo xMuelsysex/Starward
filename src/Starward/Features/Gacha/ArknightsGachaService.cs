@@ -1501,26 +1501,37 @@ internal partial class ArknightsGachaService : GachaLogService
             ContainsDerivedFields = mode is ArknightsGachaExportMode.Derived,
         };
 
-        using FileStream fs = File.Create(output);
-        var jsonContext = new ArknightsGachaExportJsonContext(AppConfig.JsonSerializerOptions);
-        if (mode is ArknightsGachaExportMode.Derived)
+        var jsonContext = new ArknightsGachaExportJsonContext(new JsonSerializerOptions(AppConfig.JsonSerializerOptions));
+        string temporary = output + $".{Guid.NewGuid():N}.tmp";
+        try
         {
-            var pools = GetCachedGachaPools().ToLookup(pool => pool.GachaPoolName, StringComparer.Ordinal);
-            var export = new ArknightsGachaExportFile<ArknightsGachaDerivedExportRecord>
+            using (FileStream fs = File.Create(temporary))
             {
-                Info = info,
-                List = records.Select(record => ToDerivedExportRecord(record, pools)).ToList(),
-            };
-            await JsonSerializer.SerializeAsync(fs, export, jsonContext.ArknightsGachaExportFileArknightsGachaDerivedExportRecord);
+                if (mode is ArknightsGachaExportMode.Derived)
+                {
+                    var pools = GetCachedGachaPools().ToLookup(pool => pool.GachaPoolName, StringComparer.Ordinal);
+                    var export = new ArknightsGachaExportFile<ArknightsGachaDerivedExportRecord>
+                    {
+                        Info = info,
+                        List = records.Select(record => ToDerivedExportRecord(record, pools)).ToList(),
+                    };
+                    await JsonSerializer.SerializeAsync(fs, export, jsonContext.ArknightsGachaExportFileArknightsGachaDerivedExportRecord);
+                }
+                else
+                {
+                    var export = new ArknightsGachaExportFile<ArknightsGachaRecord>
+                    {
+                        Info = info,
+                        List = records,
+                    };
+                    await JsonSerializer.SerializeAsync(fs, export, jsonContext.ArknightsGachaExportFileArknightsGachaRecord);
+                }
+            }
+            File.Move(temporary, output, overwrite: true);
         }
-        else
+        finally
         {
-            var export = new ArknightsGachaExportFile<ArknightsGachaRecord>
-            {
-                Info = info,
-                List = records,
-            };
-            await JsonSerializer.SerializeAsync(fs, export, jsonContext.ArknightsGachaExportFileArknightsGachaRecord);
+            File.Delete(temporary);
         }
     }
 
@@ -1621,7 +1632,7 @@ internal partial class ArknightsGachaService : GachaLogService
                 Lang = record.Lang,
                 GachaType = endfieldType,
                 GachaTypeName = new EndfieldGachaType(endfieldType).ToLocalization(),
-                GachaPoolId = record.GachaPoolId ?? record.CategoryId,
+                GachaPoolId = record.GachaPoolId,
                 RankType = record.Rarity,
                 Time = GetRecordTime(record.GachaTs).ToString("yyyy-MM-dd HH:mm:ss"),
             };

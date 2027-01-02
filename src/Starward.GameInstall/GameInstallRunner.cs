@@ -22,7 +22,9 @@ public class GameInstallRunner
 
     private readonly IServiceScopeFactory _scopeFactory;
 
-    private readonly ConcurrentDictionary<GameId, GameLifecycleSlot> _slots = new();
+    private readonly ConcurrentDictionary<GameId, GameLifecycleSlot> _slots = new(GameInstallIdentity.Comparer);
+
+    private volatile bool _stopping;
 
     private static long _generation = Stopwatch.GetTimestamp();
 
@@ -36,24 +38,50 @@ public class GameInstallRunner
     }
 
 
+    public async Task ShutdownAsync()
+    {
+        _stopping = true;
+        List<Task> pending = [];
+        foreach (var slot in _slots.Values)
+        {
+            lock (slot.Sync)
+            {
+                slot.PrepareCancel?.Cancel();
+                slot.RunningCancel?.Cancel();
+                slot.PendingStartContext = null;
+                slot.PendingStartToken = 0;
+                if (slot.PrepareTask is { } preparing) pending.Add(preparing);
+                if (slot.RunningTask is { } running) pending.Add(running);
+            }
+        }
+        await Task.WhenAll(pending.Select(AwaitTaskExitAsync)).ConfigureAwait(false);
+        foreach (var slot in _slots.Values)
+        {
+            lock (slot.Sync)
+            {
+                slot.ActiveContext?.DisposeServiceScope();
+                slot.ActiveContext = null;
+            }
+        }
+    }
+
+
+    private void ThrowIfStopping()
+    {
+        if (_stopping) throw new InvalidOperationException("The installer is shutting down.");
+    }
+
+
     private GameLifecycleSlot GetSlot(GameId gameId)
     {
         return _slots.GetOrAdd(gameId, static _ => new GameLifecycleSlot());
     }
 
 
-    private static HypergryphGameId? GetExternalPackageIdentity(GameId gameId)
+    private GameLifecycleSlot GetTaskSlot(GameInstallRequest request)
     {
-        if (!gameId.GameBiz.IsHypergryph())
-        {
-            return null;
-        }
-        if (HypergryphGameId.FromGameBiz(gameId.GameBiz) is not { HasVerifiedPackageContract: true } provider
-            || GameId.FromHypergryphGameBiz(gameId.GameBiz) != gameId)
-        {
-            throw new NotSupportedException($"Package operations are not verified for {gameId.GameBiz}.");
-        }
-        return provider;
+        GameInstallIdentity.ValidateTask(request.GameId, request.Operation);
+        return GetSlot(request.GameId);
     }
 
 
@@ -75,9 +103,7 @@ public class GameInstallRunner
     /// <returns></returns>
     public int SetRateLimiter(bool enable, int bytesPerSecond)
     {
-        RateLimiter.EnableLimit = enable;
-        RateLimiter.SetLimit(bytesPerSecond);
-        return RateLimiter.BytesPerSecond;
+        return RateLimiter.SetLimit(enable ? bytesPerSecond : 0);
     }
 
 
@@ -88,12 +114,8 @@ public class GameInstallRunner
     /// <returns></returns>
     public async Task<GameInstallProgress> CreateContextAsync(GameInstallRequest request, CancellationToken cancellation = default)
     {
-        var externalProvider = GetExternalPackageIdentity(request.GameId);
-        if (externalProvider is not null && request.Operation is not (GameInstallOperation.Install or GameInstallOperation.Update))
-        {
-            throw new NotSupportedException($"{request.Operation} is not verified for {request.GameId.GameBiz}.");
-        }
-        GameLifecycleSlot slot = GetSlot(request.GameId);
+        GameLifecycleSlot slot = GetTaskSlot(request);
+        var externalProvider = HypergryphGameId.FromGameBiz(request.GameId.GameBiz);
         string normalizedInstallPath = Path.GetFullPath(request.InstallPath);
 
         CancellationHandle prepareCancel;
@@ -109,9 +131,20 @@ public class GameInstallRunner
             lock (slot.Sync)
             {
                 slot.ReleaseCompletedExecution();
+                ThrowIfStopping();
                 if (slot.IsUninstalling)
                 {
                     throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
+                }
+
+                GameInstallOperation activeOperation = slot.PrepareTask is not null
+                    ? slot.PreparingOperation
+                    : slot.ActiveContext is { State: RunnerState.Queue or RunnerState.Running or RunnerState.Paused } active
+                        ? active.Operation : GameInstallOperation.None;
+                if (activeOperation != GameInstallOperation.None
+                    && (activeOperation == GameInstallOperation.PreMerge) != (request.Operation == GameInstallOperation.PreMerge))
+                {
+                    throw new InvalidOperationException($"Stop the active {activeOperation} task for {request.GameId} before starting {request.Operation}.");
                 }
 
                 if (slot.PrepareTask is not null)
@@ -123,7 +156,13 @@ public class GameInstallRunner
                 {
                     if (existing.State is not (RunnerState.Finish or RunnerState.Stop)
                         && existing.Operation == request.Operation
+                        && existing.LauncherConfig == request.LauncherConfig
+                        && (!existing.LauncherConfig.IsBeta || existing.PassportUserInfo?.Aid == request.PassportUserInfo?.Aid)
+                        && (string.IsNullOrWhiteSpace(request.CategoryScenario) || existing.CategoryScenario == request.CategoryScenario)
+                        && (request.AudioLanguage == AudioLanguage.None || existing.AudioLanguage == request.AudioLanguage)
                         && existing.MergeMode == request.MergeMode
+                        && (request.Operation != GameInstallOperation.UpdateCutscene
+                            || (existing.CutsceneBlockList ?? []).SequenceEqual(request.CutsceneBlockList ?? []))
                         && string.Equals(existing.InstallPath, normalizedInstallPath, StringComparison.OrdinalIgnoreCase))
                     {
                         return GameInstallProgress.FromContext(existing);
@@ -160,6 +199,7 @@ public class GameInstallRunner
                     prepareVersion = ++slot.PrepareVersion;
                     prepareCancel = new CancellationHandle(CancellationTokenSource.CreateLinkedTokenSource(cancellation));
                     prepareCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    slot.PreparingOperation = request.Operation;
                     slot.PrepareCancel = prepareCancel;
                     slot.PrepareTask = prepareCompletion.Task;
                     break;
@@ -179,6 +219,7 @@ public class GameInstallRunner
 
             lock (slot.Sync)
             {
+                ThrowIfStopping();
                 if (slot.IsUninstalling)
                 {
                     throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
@@ -215,6 +256,7 @@ public class GameInstallRunner
                 {
                     lock (slot.Sync)
                     {
+                        slot.PreparingOperation = GameInstallOperation.None;
                         slot.PrepareTask = null;
                         slot.PrepareCancel = null;
                         prepareCompletion.SetResult();
@@ -232,11 +274,12 @@ public class GameInstallRunner
     /// <returns></returns>
     public GameInstallProgress StartOrContinueTask(GameInstallRequest request)
     {
-        GameLifecycleSlot slot = GetSlot(request.GameId);
+        GameLifecycleSlot slot = GetTaskSlot(request);
 
         lock (slot.Sync)
         {
             slot.ReleaseCompletedExecution();
+            ThrowIfStopping();
             if (slot.IsUninstalling)
             {
                 throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
@@ -256,6 +299,14 @@ public class GameInstallRunner
                 return GameInstallProgress.FromContext(context);
             }
 
+            if (context.LauncherConfig.IsBeta)
+            {
+                if (context.PassportUserInfo?.Aid != request.PassportUserInfo?.Aid)
+                {
+                    throw new InvalidOperationException("The beta account has changed. Start a new task.");
+                }
+                context.PassportUserInfo = request.PassportUserInfo;
+            }
             context.State = RunnerState.Running;
             context.Step = RunnerStep.Pending;
             context.ErrorMessage = null;
@@ -285,7 +336,7 @@ public class GameInstallRunner
     /// <returns></returns>
     public GameInstallProgress PauseTask(GameInstallRequest request)
     {
-        GameLifecycleSlot slot = GetSlot(request.GameId);
+        GameLifecycleSlot slot = GetTaskSlot(request);
         GameInstallProgress progress;
 
         lock (slot.Sync)
@@ -330,9 +381,24 @@ public class GameInstallRunner
     /// </summary>
     /// <param name="request"></param>
     /// <returns></returns>
-    public GameInstallProgress StopTask(GameInstallRequest request)
+    public GameInstallProgress StopTask(GameInstallRequest request) => StopTask(request, out _);
+
+
+    public async Task<GameInstallProgress> StopTaskAsync(GameInstallRequest request)
     {
-        GameLifecycleSlot slot = GetSlot(request.GameId);
+        GameInstallProgress progress = StopTask(request, out Task? running);
+        if (running is not null)
+        {
+            await running.ConfigureAwait(false);
+        }
+        return progress;
+    }
+
+
+    private GameInstallProgress StopTask(GameInstallRequest request, out Task? running)
+    {
+        running = null;
+        GameLifecycleSlot slot = GetTaskSlot(request);
         GameInstallProgress progress;
 
         lock (slot.Sync)
@@ -352,6 +418,7 @@ public class GameInstallRunner
 
                 if (ReferenceEquals(slot.RunningContext, context) && slot.RunningTask is not null)
                 {
+                    running = slot.RunningTask;
                     slot.RunningCancel?.Cancel();
                 }
                 else
@@ -391,6 +458,8 @@ public class GameInstallRunner
         {
             context = request.ToContext();
             context.ServiceScope = serviceScope;
+            context.DirectoryLease = GameDirectory.BeginWrite(context.InstallPath,
+                allowLaunch: context.Operation is GameInstallOperation.Predownload or GameInstallOperation.PreMerge);
 
             GameConfigIni config = await GameConfigService.GetGameConfigIniAsync(context.InstallPath, cancellation).ConfigureAwait(false) ?? new();
             config.GameBiz = context.GameId.GameBiz;
@@ -404,7 +473,11 @@ public class GameInstallRunner
             else
             {
                 HoYoPlayService hoYoPlayService = serviceScope.ServiceProvider.GetRequiredService<HoYoPlayService>();
-                hoYoPlayService.PassportUserInfo = request.PassportUserInfo;
+                if (context.LauncherConfig.IsBeta)
+                {
+                    context.PassportUserInfo = request.PassportUserInfo;
+                    hoYoPlayService.PassportUserInfo = context.PassportUserInfo;
+                }
                 config.Channel = context.LauncherConfig.Channel;
                 config.SubChannel = context.LauncherConfig.SubChannel;
 
@@ -424,7 +497,7 @@ public class GameInstallRunner
                 {
                     context.AudioLanguage = await gameConfigService.GetAudioLanguageAsync(context.GameId, context.InstallPath, cancellation).ConfigureAwait(false);
                 }
-                if (context.CategoryScenario is null)
+                if (string.IsNullOrWhiteSpace(request.CategoryScenario))
                 {
                     context.CategoryScenario = await gameConfigService.GetCategoryScenarioAsync(context.GameId, context.InstallPath, cancellation).ConfigureAwait(false);
                 }
@@ -432,6 +505,7 @@ public class GameInstallRunner
 
             lock (slot.Sync)
             {
+                ThrowIfStopping();
                 if (slot.IsUninstalling)
                 {
                     throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
@@ -468,6 +542,10 @@ public class GameInstallRunner
 
     private void StartExecutionLocked(GameLifecycleSlot slot, GameInstallContext context)
     {
+        if (context.LauncherConfig.IsBeta)
+        {
+            context.ServiceScope.ServiceProvider.GetRequiredService<HoYoPlayService>().PassportUserInfo = context.PassportUserInfo;
+        }
         CancellationHandle runCancel = new(new CancellationTokenSource());
         slot.RunningContext = context;
         slot.RunningCancel = runCancel;
@@ -516,7 +594,7 @@ public class GameInstallRunner
             slot.PendingStartContext = null;
             slot.PendingStartToken = 0;
 
-            if (slot.IsUninstalling
+            if (_stopping || slot.IsUninstalling
                 || !ReferenceEquals(slot.ActiveContext, context)
                 || context.State != RunnerState.Running
                 || slot.RunningTask is not null)
@@ -570,6 +648,26 @@ public class GameInstallRunner
                     _logger.LogInformation("GameInstallTask finished.");
                 }
             }
+        }
+        catch (GameFileRollbackException ex)
+        {
+            bool handoff;
+            lock (slot.Sync)
+            {
+                handoff = context.State == RunnerState.Stop || !ReferenceEquals(slot.ActiveContext, context);
+                slot.PendingStartContext = null;
+                slot.PendingStartToken = 0;
+                context.State = RunnerState.Error;
+                context.ErrorMessage = ex.Message;
+                if (handoff)
+                {
+                    slot.LastTerminalProgress = null;
+                    slot.ActiveContext = context;
+                }
+            }
+            _logger.LogError(ex, "Game file rollback failed.");
+            // 暂停期间不能自动重试，停止、替换和卸载的等待方也必须收到恢复错误。
+            if (handoff) throw;
         }
         catch (OperationCanceledException) when (runCancel.Token.IsCancellationRequested)
         {
@@ -809,11 +907,13 @@ public class GameInstallRunner
                 slot.ReleaseCompletedExecution();
                 if (slot.ActiveContext is GameInstallContext context)
                 {
+                    // 清理期间仍可能回退失败，客户端一旦收到 Stop 就不再接受同代错误。
+                    if (context.State is RunnerState.Stop or RunnerState.Finish
+                        && ReferenceEquals(slot.RunningContext, context) && slot.RunningTask is not null) continue;
                     context.RefreshSpeed();
                     GameInstallProgress snapshot = GameInstallProgress.FromContext(context);
                     dto = snapshot.ToDTO();
-                    if (context.State is RunnerState.Stop or RunnerState.Finish
-                        && !(ReferenceEquals(slot.RunningContext, context) && slot.RunningTask is not null))
+                    if (context.State is RunnerState.Stop or RunnerState.Finish)
                     {
                         if (snapshot.Generation > 0
                             && (slot.LastTerminalProgress is null || snapshot.Generation >= slot.LastTerminalProgress.Generation))
@@ -829,7 +929,7 @@ public class GameInstallRunner
                         context.DisposeServiceScope();
                     }
                 }
-                else if (!slot.IsUninstalling && slot.LastTerminalProgress is GameInstallProgress terminal)
+                else if (!slot.IsUninstalling && slot.RunningTask is null && slot.LastTerminalProgress is GameInstallProgress terminal)
                 {
                     dto = terminal.ToDTO();
                 }
@@ -860,6 +960,7 @@ public class GameInstallRunner
 
     public async Task<UninstallGameResponse> UninstallGameAsync(UninstallGameRequest request, CancellationToken cancellation = default)
     {
+        GameInstallIdentity.ValidateUninstall(request.GameId);
         GameLifecycleSlot slot = GetSlot(request.GameId);
         bool uninstallRegistered = false;
         bool stoppedActiveTask = false;
@@ -867,7 +968,6 @@ public class GameInstallRunner
         Task? runningTask = null;
         try
         {
-            _ = GetExternalPackageIdentity(request.GameId);
             string installPath = Path.GetFullPath(request.InstallPath);
             string? pathRoot = Path.GetPathRoot(installPath);
             if (!string.IsNullOrEmpty(pathRoot)
@@ -882,6 +982,7 @@ public class GameInstallRunner
 
             lock (slot.Sync)
             {
+                ThrowIfStopping();
                 if (slot.IsUninstalling)
                 {
                     throw new InvalidOperationException($"Game ({request.GameId}) is currently uninstalling.");
@@ -933,7 +1034,7 @@ public class GameInstallRunner
             }
             if (runningTask is not null)
             {
-                await AwaitTaskExitAsync(runningTask).ConfigureAwait(false);
+                await runningTask.ConfigureAwait(false);
                 runningTask = null;
             }
             lock (slot.Sync)
@@ -943,6 +1044,7 @@ public class GameInstallRunner
 
             cancellation.ThrowIfCancellationRequested();
 
+            using var directoryLease = GameDirectory.BeginWrite(installPath);
             if (!Directory.Exists(installPath))
             {
                 _logger.LogWarning("Game folder does not exist: {installPath}", installPath);
@@ -965,7 +1067,12 @@ public class GameInstallRunner
             }
 
             cancellation.ThrowIfCancellationRequested();
-            BackupScreenshot(request.ScreenshotPath, request.ScreenshotBackupPath);
+            if ((File.GetAttributes(installPath) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException($"Cannot uninstall through a directory link: {installPath}");
+            }
+            int backedUp = ScreenshotBackup.BeforeUninstall(installPath, request.ScreenshotPath, request.ScreenshotBackupPath, cancellation);
+            _logger.LogInformation("Backed up {count} screenshots.", backedUp);
             cancellation.ThrowIfCancellationRequested();
             int deletedFiles = DeleteDirectoryCancelable(installPath, cancellation);
             _logger.LogInformation("Finished uninstall game ({GameId}): {installPath} ({count} files deleted).", request.GameId, installPath, deletedFiles);
@@ -1022,22 +1129,24 @@ public class GameInstallRunner
     private static int DeleteDirectoryCancelable(string rootDirectory, CancellationToken cancellation)
     {
         int deletedFiles = 0;
-        foreach (string file in Directory.EnumerateFiles(rootDirectory, "*", SearchOption.AllDirectories))
+        foreach (FileSystemInfo entry in new DirectoryInfo(rootDirectory).EnumerateFileSystemInfos())
         {
             cancellation.ThrowIfCancellationRequested();
-            File.SetAttributes(file, FileAttributes.Normal);
-            File.Delete(file);
-            deletedFiles++;
-        }
-
-        List<string> subDirectories = Directory.EnumerateDirectories(rootDirectory, "*", SearchOption.AllDirectories)
-            .OrderByDescending(static path => path.Length)
-            .ToList();
-        foreach (string subDir in subDirectories)
-        {
-            cancellation.ThrowIfCancellationRequested();
-            ClearDirectoryReadOnlyAttribute(subDir);
-            Directory.Delete(subDir, false);
+            if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                // 只移除链接本身，不能遍历或修改目标。
+                entry.Delete();
+            }
+            else if (entry is DirectoryInfo directory)
+            {
+                deletedFiles += DeleteDirectoryCancelable(directory.FullName, cancellation);
+            }
+            else
+            {
+                entry.Attributes = FileAttributes.Normal;
+                entry.Delete();
+                deletedFiles++;
+            }
         }
 
         cancellation.ThrowIfCancellationRequested();
@@ -1060,8 +1169,7 @@ public class GameInstallRunner
     private static string? TryFindBlockingProcessInDirectory(string installPath, CancellationToken cancellation)
     {
         const int ERROR_INSUFFICIENT_BUFFER = 122;
-        string normalizedDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installPath));
-        string normalizedRoot = normalizedDirectory + Path.DirectorySeparatorChar;
+        var inGameDirectory = GameDirectory.CreateFileMatcher(installPath);
         int currentProcessId = Environment.ProcessId;
         Process[] allProcesses = Process.GetProcesses();
         try
@@ -1087,7 +1195,7 @@ public class GameInstallRunner
                 {
                     continue;
                 }
-                if (fullImagePath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                if (inGameDirectory(fullImagePath))
                 {
                     return $"{Path.GetFileName(fullImagePath)} (PID {process.Id})";
                 }
@@ -1146,47 +1254,6 @@ public class GameInstallRunner
     }
 
 
-    private void BackupScreenshot(string? screenshotPath, string? screenshotBackupPath)
-    {
-        if (!Directory.Exists(screenshotPath) || string.IsNullOrWhiteSpace(screenshotBackupPath))
-        {
-            return;
-        }
-        string[] files = Directory.GetFiles(screenshotPath);
-        if (files.Length is 0)
-        {
-            return;
-        }
-        Directory.CreateDirectory(screenshotBackupPath);
-
-        bool canHardLink = false;
-        if (Path.GetPathRoot(screenshotPath) == Path.GetPathRoot(screenshotBackupPath) && new DriveInfo(screenshotBackupPath).DriveFormat is "NTFS" or "ReFS")
-        {
-            canHardLink = true;
-        }
-
-        int count = 0;
-        foreach (string file in files)
-        {
-            string target = Path.Join(screenshotBackupPath, Path.GetFileName(file));
-            if (!File.Exists(target))
-            {
-                bool result = false;
-                if (canHardLink)
-                {
-                    result = Kernel32.CreateHardLink(target, file);
-                }
-                if (!result)
-                {
-                    File.Copy(file, target, true);
-                }
-                count++;
-            }
-        }
-        _logger.LogInformation("Backed up {count} screenshots.", count);
-    }
-
-
     private sealed class GameLifecycleSlot
     {
         public object Sync { get; } = new();
@@ -1194,6 +1261,8 @@ public class GameInstallRunner
         public bool IsUninstalling { get; set; }
 
         public long PrepareVersion { get; set; }
+
+        public GameInstallOperation PreparingOperation { get; set; }
 
         public Task? PrepareTask { get; set; }
 

@@ -189,7 +189,7 @@ public sealed partial class ShadePage : PageBase
         PluginDirectory = _profile.PluginDirectory; CustomProcess = _profile.CustomProcess; ExternalStarward = _profile.ExternalStarward;
         PopupWindow = _profile.PopupWindow; DirectX12 = _profile.DirectX12;
         GameBackups = _service.GetGameBackups(CurrentGameBiz); SelectedBackup = GameBackups.FirstOrDefault();
-        var network = _network.GetOptions(); DownloadSource = network.DownloadSource; ProxyUrl = network.ProxyUrl; DohUrl = network.DohUrl;
+        var network = _network.ReadOptionsForEditing(); DownloadSource = network.DownloadSource; ProxyUrl = network.ProxyUrl; DohUrl = network.DohUrl;
         DohBootstrapDns = network.DohBootstrapDns;
         EnableEch = network.EnableEch; CurlPath = network.CurlPath; CheckUpdatesOnOpen = network.CheckUpdatesOnOpen;
         ShowPreview = network.IncludePreviewUpdates; CheckHoYoShadeUpdates = network.CheckHoYoShadeUpdates;

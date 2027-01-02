@@ -17,7 +17,7 @@ public class GameInstallRequest
 
     public long Generation { get; set; }
 
-    public string CategoryScenario { get; set; }
+    public string? CategoryScenario { get; set; }
 
     public AudioLanguage AudioLanguage { get; set; }
 

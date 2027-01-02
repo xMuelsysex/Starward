@@ -14,6 +14,7 @@ using Starward.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -258,7 +259,7 @@ public sealed partial class GameSettingPage : PageBase
             var thirdPartyTool = GameLauncherService.GetThirdPartyToolPath(CurrentGameBiz);
             bool isHoYoPlayGame = GameLauncherService.IsHoYoPlayGame(CurrentGameBiz);
             bool hasPackageManagedLocalVersion = isHoYoPlayGame || GameLauncherService.CanInstallGamePackage(CurrentGameBiz);
-            bool hasThirdPartyTool = isHoYoPlayGame && !string.IsNullOrWhiteSpace(thirdPartyTool);
+            bool hasThirdPartyTool = isHoYoPlayGame && File.Exists(thirdPartyTool);
             bool hasLocalLaunchTarget = !isHoYoPlayGame && GameLauncherService.CanDirectLaunchGame(CurrentGameBiz);
             if ((localVersion is null || !hasPackageManagedLocalVersion) && !hasThirdPartyTool && !hasLocalLaunchTarget)
             {

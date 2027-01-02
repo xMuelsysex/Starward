@@ -91,7 +91,7 @@ public class GameResourceService
             return false;
         }
         var list = JsonSerializer.Deserialize<List<PluginValidationItem>>(pluginPackage.Validation);
-        if (list is null)
+        if (list is not { Count: > 0 })
         {
             return false;
         }
@@ -226,6 +226,9 @@ public class GameResourceService
             ? await GetGameSophonChunkManifestsAsync(gameId, branchPackage, installPath, scenarios, audio, cancellation).ConfigureAwait(false)
             : await GetGameSophonChunkManifestsAsync(gameId, branchPackage, installPath, scenarios, audio, version, cancellation).ConfigureAwait(false);
         HashSet<string> blackListSet = await _gameConfigService.GetIgnoreFileNamesAsync(gameId, installPath, cancellation).ConfigureAwait(false);
+        var resourceIds = branchPackage.Categories.Where(x => x.Type is CategoryType.CATEGORY_TYPE_RESOURCE)
+                                                  .Select(x => x.CategoryId).ToHashSet();
+        bool hasGameFiles = false;
         List<SophonChunkItem> chunkItems = new();
         await _polly.ForEachAsync(chunkManifests, cancellation, async (item, token) =>
         {
@@ -236,8 +239,13 @@ public class GameResourceService
             lock (chunkItems)
             {
                 chunkItems.AddRange(list);
+                hasGameFiles |= resourceIds.Contains(item.CategoryId) && list.Any(x => x.ChunkFile.Type != 0x40);
             }
         }).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(version) && !hasGameFiles)
+        {
+            throw new InvalidDataException($"No target files found for {gameId} ({branchPackage.Tag}).");
+        }
         return chunkItems;
     }
 

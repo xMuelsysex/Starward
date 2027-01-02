@@ -220,7 +220,7 @@ internal sealed partial class ShadeNetworkService
         finally { DownloadTasksChanged?.Invoke(this, EventArgs.Empty); }
     }, token);
 
-    private bool IsTransferComplete(string name, ShadeTransfer record) => record.CompletedLength is long size
+    private bool IsTransferComplete(string name, ShadeTransfer record) => record.CompletedLength is long size && size > 0
         && File.Exists(Path.Join(DownloadsFolder, name)) && new FileInfo(Path.Join(DownloadsFolder, name)).Length == size;
 
     private ShadeTransfer ReadTransfer(string name)

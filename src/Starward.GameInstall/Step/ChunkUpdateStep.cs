@@ -53,7 +53,7 @@ internal class ChunkUpdateStep : ChunkStepBase
         else
         {
             List<SophonChunkItem> oldChunkItems = await _gameResourceService.GetSophonChunkItemsAsync(_context.GameId, _branch.Main, _context.InstallPath, _context.CategoryScenario, _context.AudioLanguage, localVersion, cancellation).ConfigureAwait(false);
-            Dictionary<string, SophonChunkItem> oldFileDict = new();
+            Dictionary<string, SophonChunkItem> oldFileDict = new(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, SophonChunkItem> oldChunkDict = new();
             foreach (SophonChunkItem chunkItem in oldChunkItems)
             {
@@ -75,7 +75,7 @@ internal class ChunkUpdateStep : ChunkStepBase
                 }
                 _chunkItems.Add(item);
             }
-            _deleteFiles = oldChunkItems.Select(x => x.ChunkFile.File).Except(chunkItems.Select(x => x.ChunkFile.File)).ToList();
+            _deleteFiles = oldChunkItems.Select(x => x.ChunkFile.File).Except(chunkItems.Select(x => x.ChunkFile.File), StringComparer.OrdinalIgnoreCase).ToList();
             _logger.LogInformation("Chunk update uses chunk, new file count: {count}, delete count: {deleteCount}.", _chunkItems.Count, _deleteFiles.Count);
         }
     }
@@ -123,7 +123,7 @@ internal class ChunkUpdateStep : ChunkStepBase
             string md5 = item.PatchFile.Md5;
             if (await TryHardLinkAsync(item, path_target, networkSize, storageSize, md5, cancellation).ConfigureAwait(false))
             {
-                if (!string.IsNullOrWhiteSpace(item.DiffFile.OriginalFileName) && item.PatchFile.File != item.DiffFile.OriginalFileName)
+                if (!string.IsNullOrWhiteSpace(item.DiffFile.OriginalFileName) && !string.Equals(item.PatchFile.File, item.DiffFile.OriginalFileName, StringComparison.OrdinalIgnoreCase))
                 {
                     string path_original = Path.Combine(_context.InstallPath, item.DiffFile.OriginalFileName);
                     if (File.Exists(path_original))
@@ -134,7 +134,7 @@ internal class ChunkUpdateStep : ChunkStepBase
                 }
                 return;
             }
-            if (await CheckFileMD5Async(item, path_target, networkSize, storageSize, md5, true, cancellation).ConfigureAwait(false))
+            if (await CheckFileMD5Async(item, path_target, networkSize, storageSize, md5, cancellation).ConfigureAwait(false))
             {
                 await HardLinkService.InsertGameFileItemAsync(_context.GameId, path_target, storageSize, md5).ConfigureAwait(false);
                 return;
@@ -147,7 +147,7 @@ internal class ChunkUpdateStep : ChunkStepBase
                 if (!await HashService.CheckFileMD5Async(path_source, item.DiffFile.OriginalFileSize, item.DiffFile.OriginalFileMd5, cancellation).ConfigureAwait(false))
                 {
                     // 原文件错误，跳过，后续由修复步骤兜底
-                    if (item.PatchFile.File != item.DiffFile.OriginalFileName)
+                    if (!string.Equals(item.PatchFile.File, item.DiffFile.OriginalFileName, StringComparison.OrdinalIgnoreCase))
                     {
                         string path_original = Path.Combine(_context.InstallPath, item.DiffFile.OriginalFileName);
                         if (File.Exists(path_original))
@@ -202,6 +202,12 @@ internal class ChunkUpdateStep : ChunkStepBase
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Patch file failed, path: {path}.", path_target);
+                _context.AddNetworkBytes(-diffDownloadedBytes);
+                _context.AddStorageBytes(-diffDownloadedBytes);
+                if (path_diff_offset is not null && ex is not OperationCanceledException)
+                {
+                    File.Delete(path_diff_offset);
+                }
                 if (File.Exists(path_target_temp))
                 {
                     File.Delete(path_target_temp);
@@ -209,13 +215,13 @@ internal class ChunkUpdateStep : ChunkStepBase
                 throw;
             }
 
-            if (File.Exists(path_source))
-            {
-                File.Delete(path_source);
-            }
             if (await HashService.CheckFileMD5Async(path_target_temp, item.PatchFile.Size, item.PatchFile.Md5, cancellation).ConfigureAwait(false))
             {
                 File.Move(path_target_temp, path_target, true);
+                if (!string.Equals(path_source, path_target, StringComparison.OrdinalIgnoreCase) && File.Exists(path_source))
+                {
+                    File.Delete(path_source);
+                }
                 await HardLinkService.InsertGameFileItemAsync(_context.GameId, path_target, item.PatchFile.Size, item.PatchFile.Md5).ConfigureAwait(false);
             }
             else
@@ -264,7 +270,7 @@ internal class ChunkUpdateStep : ChunkStepBase
 
         await _polly.ForEachAsync(_chunkItems, _context.DownloadParallelism, cancellation, async (item, token) =>
         {
-            if (AddBytesIfFinished(item))
+            if (AddBytesIfFinished(item) || EnsureChunkDirectory(item))
             {
                 return;
             }
@@ -285,7 +291,7 @@ internal class ChunkUpdateStep : ChunkStepBase
                 return;
             }
 
-            if (await CheckFileMD5Async(item, fullPath, networkSize, storageSize, md5, true, token).ConfigureAwait(false))
+            if (await CheckFileMD5Async(item, fullPath, networkSize, storageSize, md5, token).ConfigureAwait(false))
             {
                 await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, md5).ConfigureAwait(false);
                 return;
@@ -300,12 +306,14 @@ internal class ChunkUpdateStep : ChunkStepBase
                 using FileStream fs = File.Open(path_tmp, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
                 foreach (SophonChunk? chunk in item.ChunkFile.Chunks)
                 {
+                    // 旧清单中的块不计入预计下载量，复用和回退下载都遵循同一口径。
+                    long plannedBytes = _oldChunkDict?.ContainsKey(chunk.Id) == true ? 0 : chunk.CompressedSize;
                     fs.Position = chunk.Offset;
                     if (await HashService.CheckStreamMD5Async(fs, chunk.UncompressedSize, chunk.UncompressedMd5, token).ConfigureAwait(false))
                     {
-                        _context.AddNetworkBytes(chunk.CompressedSize);
+                        _context.AddNetworkBytes(plannedBytes);
                         _context.AddStorageBytes(chunk.UncompressedSize);
-                        networkBytes += chunk.CompressedSize;
+                        networkBytes += plannedBytes;
                         storageBytes += chunk.UncompressedSize;
                     }
                     else
@@ -321,9 +329,9 @@ internal class ChunkUpdateStep : ChunkStepBase
                                 {
                                     fs_source.Position = 0;
                                     await fs_source.CopyToAsync(fs, token).ConfigureAwait(false);
-                                    _context.AddNetworkBytes(chunk.CompressedSize);
+                                    _context.AddNetworkBytes(plannedBytes);
                                     _context.AddStorageBytes(chunk.UncompressedSize);
-                                    networkBytes += chunk.CompressedSize;
+                                    networkBytes += plannedBytes;
                                     storageBytes += chunk.UncompressedSize;
                                     continue;
                                 }
@@ -335,15 +343,16 @@ internal class ChunkUpdateStep : ChunkStepBase
                             using var fs_chunk = File.OpenRead(path_chunk);
                             using var ds = new ZstandardStream(fs_chunk, CompressionMode.Decompress);
                             await ds.CopyToAsync(fs, token).ConfigureAwait(false);
-                            _context.AddNetworkBytes(chunk.CompressedSize);
+                            _context.AddNetworkBytes(plannedBytes);
                             _context.AddStorageBytes(chunk.UncompressedSize);
-                            networkBytes += chunk.CompressedSize;
+                            networkBytes += plannedBytes;
                             storageBytes += chunk.UncompressedSize;
                             continue;
                         }
                         string url = item.ManifestUrl.BuildUrl(chunk.Id);
                         await _downloadService.DownloadAndDecompressZstdToStreamAsync(url, fs, _context, token).ConfigureAwait(false);
-                        networkBytes += chunk.CompressedSize;
+                        _context.AddNetworkBytes(plannedBytes - chunk.CompressedSize);
+                        networkBytes += plannedBytes;
                         storageBytes += chunk.UncompressedSize;
                     }
                 }
@@ -355,18 +364,7 @@ internal class ChunkUpdateStep : ChunkStepBase
                 throw;
             }
 
-            if (await CheckFileMD5Async(item, path_tmp, networkSize, storageSize, md5, false, token).ConfigureAwait(false))
-            {
-                File.Move(path_tmp, fullPath, true);
-                await HardLinkService.InsertGameFileItemAsync(_context.GameId, fullPath, storageSize, md5).ConfigureAwait(false);
-            }
-            else
-            {
-                File.Delete(path_tmp);
-                _context.AddNetworkBytes(-networkBytes);
-                _context.AddStorageBytes(-storageBytes);
-                throw new FileMD5FailedException(fullPath, md5);
-            }
+            await CommitChunkFileAsync(item, path_tmp, fullPath, networkSize, storageSize, md5, token).ConfigureAwait(false);
         }).ConfigureAwait(false);
 
     }

@@ -44,18 +44,15 @@ internal class ChunkRepairStep : ChunkStepBase
 
         if (_repairItems is null)
         {
-            var repairItems = new List<SophonChunkItem>();
-
             _context.ClearProgress();
             _context.Step = RunnerStep.Verifying;
             _context.ProgressDisplay = ProgressDisplay.StorageBytes;
             _context.StorageTotalBytes = _chunkItems.Sum(x => x.ChunkFile.Size);
             _logger.LogInformation("Start verifying {count} chunk files.", _chunkItems.Count);
 
-            Lock _lock = new();
             await _polly.ForEachAsync(_chunkItems, _context.DownloadParallelism, cancellation, async (item, token) =>
             {
-                if (AddBytesIfFinished(item))
+                if (AddBytesIfFinished(item) || EnsureChunkDirectory(item))
                 {
                     return;
                 }
@@ -64,27 +61,13 @@ internal class ChunkRepairStep : ChunkStepBase
                 long networkSize = item.ChunkFile.Chunks.Sum(x => x.CompressedSize);
                 long storageSize = item.ChunkFile.Size;
                 string md5 = item.ChunkFile.Md5;
-                bool failed = false;
-                if (!await TryHardLinkAsync(item, path, networkSize, storageSize, md5, token).ConfigureAwait(false))
+                if (!await TryHardLinkAsync(item, path, networkSize, storageSize, md5, token).ConfigureAwait(false)
+                    && await CheckFileMD5Async(item, path, networkSize, storageSize, md5, token).ConfigureAwait(false))
                 {
-                    if (await CheckFileMD5Async(item, path, networkSize, storageSize, md5, true, token).ConfigureAwait(false))
-                    {
-                        await HardLinkService.InsertGameFileItemAsync(_context.GameId, path, storageSize, md5).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        failed = true;
-                    }
+                    await HardLinkService.InsertGameFileItemAsync(_context.GameId, path, storageSize, md5).ConfigureAwait(false);
                 }
-                lock (_lock)
-                {
-                    SophonChunkItem copy = item.Copy();
-                    copy.IsFinished = !failed;
-                    repairItems.Add(copy);
-                }
-                item.IsFinished = true;
             }).ConfigureAwait(false);
-            _repairItems = repairItems.OrderByDescending(x => x.IsFinished).ToList();
+            _repairItems = _chunkItems.OrderByDescending(x => x.IsFinished).ToList();
             _logger.LogInformation("{itemCount} of {total} files need repair.", _repairItems.Count(x => !x.IsFinished), _chunkItems.Count);
         }
 

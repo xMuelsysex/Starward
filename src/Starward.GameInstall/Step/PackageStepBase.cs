@@ -1,12 +1,8 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SharpSevenZip;
-using SharpSevenZip.Exceptions;
-using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.GameInstall.Service;
-using System.Net;
-using System.Net.Http;
 using System.Text.RegularExpressions;
 
 namespace Starward.GameInstall.Step;
@@ -26,8 +22,22 @@ internal class PackageStepBase : StepBase
 
     protected string GetPackagePath(string url)
     {
-        string name = _context.ExternalPackage is null ? Helper.GetUrlFileName(url) : UrlFileName.GetFromUrlPath(url);
-        return Path.Join(_context.InstallPath, name);
+        return GameFileBatch.FilePath(_context.InstallPath, Helper.GetUrlFileName(url));
+    }
+
+
+    protected static List<GamePackageFile> CollectPackages(List<GamePackageFile> game, List<GamePackageFile> audio)
+    {
+        if (game is not { Count: > 0 }) throw new InvalidDataException("No game package fragments.");
+        List<GamePackageFile> files = [.. game, .. audio];
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files)
+        {
+            string name = Helper.GetUrlFileName(file.Url);
+            if (file.Size <= 0 || string.IsNullOrWhiteSpace(file.MD5) || !names.Add(name) || !names.Add(name + ".tmp"))
+                throw new InvalidDataException($"Invalid or duplicate package fragment: {name}");
+        }
+        return files;
     }
 
 
@@ -42,10 +52,10 @@ internal class PackageStepBase : StepBase
     {
         if (_context.ExternalPackage is null)
         {
-            return path + ".tmp";
+            return GameFileBatch.FilePath(Path.GetDirectoryName(path)!, Path.GetFileName(path) + ".tmp");
         }
         string fileName = Path.GetFileName(path);
-        return Path.Join(_context.InstallPath, GetExternalTempPackageFileName(fileName, size, md5));
+        return GameFileBatch.FilePath(_context.InstallPath, GetExternalTempPackageFileName(fileName, size, md5));
     }
 
 
@@ -113,24 +123,14 @@ internal class PackageStepBase : StepBase
     {
         if (_context.ExternalPackage is null)
         {
-            if (File.Exists(path))
+            if (await HashService.CheckFileMD5Async(path, size, md5, cancellation).ConfigureAwait(false))
             {
                 _context.AddNetworkBytes(size);
                 _context.AddStorageBytes(size);
                 return;
             }
-            string path_tmp = path + ".tmp";
-            await _downloadService.DownloadToFileAsync(path_tmp, url, size, _context, cancellation).ConfigureAwait(false);
-            if (await HashService.CheckFileMD5Async(path_tmp, size, md5, cancellation).ConfigureAwait(false))
-            {
-                File.Move(path_tmp, path, true);
-            }
-            else
-            {
-                File.Delete(path_tmp);
-                _logger.LogError("File MD5 check failed, path: {path}, md5: {md5}.", path_tmp, md5);
-                throw new FileMD5FailedException(path_tmp, md5);
-            }
+            string temporary = GetTempPackagePath(path, size, md5);
+            await _downloadService.DownloadVerifiedAsync(temporary, path, url, size, md5, _context, cancellation).ConfigureAwait(false);
             return;
         }
 
@@ -147,62 +147,24 @@ internal class PackageStepBase : StepBase
                 return;
             }
             _logger.LogWarning("Existing external package file failed MD5 verification and will be redownloaded, file: {file}, expectedSize: {size}, expectedMd5: {md5}.", fileName, size, md5);
-            File.Delete(path);
         }
 
         CleanupStaleExternalTempFiles(path, keepTempPath: tempPath);
 
-        if (File.Exists(tempPath) && new FileInfo(tempPath).Length >= size)
+        bool resumed = File.Exists(tempPath) && new FileInfo(tempPath).Length > 0;
+        try
         {
-            if (await HashService.CheckFileMD5Async(tempPath, size, md5, cancellation).ConfigureAwait(false))
-            {
-                File.Move(tempPath, path, true);
-                _context.AddNetworkBytes(size);
-                _context.AddStorageBytes(size);
-                return;
-            }
-            _logger.LogWarning("Existing external temporary package file failed MD5 verification and will be deleted, file: {file}, expectedMd5: {md5}.", Path.GetFileName(tempPath), md5);
-            File.Delete(tempPath);
+            await _downloadService.DownloadVerifiedAsync(tempPath, path, url, size, md5, _context, cancellation).ConfigureAwait(false);
         }
-
-        for (int attempt = 0; attempt < 2; attempt++)
+        catch (FileMD5FailedException) when (resumed)
         {
-            bool resumed = File.Exists(tempPath) && new FileInfo(tempPath).Length > 0;
-            try
-            {
-                await _downloadService.DownloadToFileAsync(tempPath, url, size, _context, cancellation).ConfigureAwait(false);
-            }
-            catch (HttpRequestException ex) when (resumed && attempt == 0 && ex.StatusCode is HttpStatusCode.RequestedRangeNotSatisfiable)
-            {
-                _logger.LogWarning("Resuming external temporary package file returned HTTP 416; deleting temporary file and redownloading, file: {file}.", Path.GetFileName(tempPath));
-                File.Delete(tempPath);
-                continue;
-            }
-
-            if (await HashService.CheckFileMD5Async(tempPath, size, md5, cancellation).ConfigureAwait(false))
-            {
-                File.Move(tempPath, path, true);
-                return;
-            }
-
-            _context.AddNetworkBytes(-size);
-            _context.AddStorageBytes(-size);
-            if (File.Exists(tempPath))
-            {
-                File.Delete(tempPath);
-            }
-            if (resumed && attempt == 0)
-            {
-                _logger.LogWarning("Resumed external temporary package file failed MD5 verification; deleted and retrying full download, file: {file}, expectedMd5: {md5}.", fileName, md5);
-                continue;
-            }
-            _logger.LogError("File MD5 check failed, file: {file}, md5: {md5}.", fileName, md5);
-            throw new FileMD5FailedException(fileName, md5);
+            _logger.LogWarning("Resumed package failed verification, retrying full download: {file}.", fileName);
+            await _downloadService.DownloadVerifiedAsync(tempPath, path, url, size, md5, _context, cancellation).ConfigureAwait(false);
         }
     }
 
 
-    protected async Task ExtractPackagesAsync(List<GamePackageFile> packages, double percentRatio, CancellationToken cancellation = default)
+    protected async Task ExtractPackagesAsync(List<GamePackageFile> packages, string staging, double percentRatio, CancellationToken cancellation)
     {
         string[] files = packages.Select(x => GetPackagePath(x.Url)).ToArray();
         using FileCombinedStream fs = new(files);
@@ -214,26 +176,20 @@ internal class PackageStepBase : StepBase
         {
             _context.PercentProgress = lastPercent + e.PercentDone * percentRatio / 100;
         };
-        try
-        {
-            Task extractTask = Task.Run(() => archive.ExtractArchive(_context.InstallPath), cancellation);
-            while (!extractTask.IsCompleted)
-            {
-                await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
-                if (cancellation.IsCancellationRequested)
-                {
-                    fs.Dispose();
-                }
-            }
-            await extractTask.ConfigureAwait(false);
-        }
-        catch (SharpSevenZipException ex) when (ex.HResult is -2146233088)
-        {
-            // ObjectDisposedException
-            _logger.LogWarning(ex, "Decompress operation canceled.");
-            throw new OperationCanceledException("Decompress operation canceled.", ex, cancellation);
-        }
+        await Task.Run(() => ExtractArchive(archive, staging, cancellation), cancellation).ConfigureAwait(false);
         _context.PercentProgress = lastPercent + percentRatio;
+    }
+
+
+    protected static void ValidateOutput(string staging, List<GamePackageFile> packages)
+    {
+        // 版本文件由安装流程在提交时写入，不采用归档中的版本声明。
+        File.Delete(GameFileBatch.FilePath(staging, "config.ini"));
+        foreach (var package in packages)
+        {
+            if (File.Exists(Path.Join(staging, Helper.GetUrlFileName(package.Url))))
+                throw new InvalidDataException("Extracted output conflicts with a downloaded archive.");
+        }
     }
 
 

@@ -251,8 +251,13 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     }
 
 
+    private int _infoRevision;
+
     private async Task InitializeBasicInfoAsync(bool resetUninstallError = true)
     {
+        int revision = ++_infoRevision;
+        GameSize = null;
+        UninstallEnabled = RepairEnabled = false;
         try
         {
             Grid_UninstallWarning.Visibility = Visibility.Collapsed;
@@ -266,13 +271,18 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 ?? InstallDirectories.FirstOrDefault();
             SelectInstallDirectoryCommand.NotifyCanExecuteChanged();
             RemoveInstallDirectoryCommand.NotifyCanExecuteChanged();
-            GameSize = GetSize(InstallPath);
+            if (InstallPath is { } folder && !storageRemoved)
+            {
+                _ = RefreshGameSizeAsync(folder, revision, UnloadCancellationToken);
+            }
             bool canUninstall = GameId.IsSupportedHoYoPlayGameId(CurrentGameId)
                 || GameLauncherService.CanInstallGamePackage(CurrentGameBiz);
             bool hasPath = InstallPath is not null && !storageRemoved && canUninstall;
             bool blockingProcess = hasPath && await _gameLauncherService.HasBlockingGameProcessAsync(CurrentGameId, InstallPath, UnloadCancellationToken);
+            if (revision != _infoRevision || UnloadCancellationToken.IsCancellationRequested) return;
             UninstallEnabled = hasPath && !blockingProcess;
             RepairEnabled = hasPath && !blockingProcess && GameId.IsSupportedHoYoPlayGameId(CurrentGameId);
+            CheckCanRepairGame();
             if (CurrentGameBiz.IsHypergryph())
             {
                 var hypergryphInfo = HypergryphGameCatalog.GetGameInfo(CurrentGameId);
@@ -282,7 +292,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 }
                 return;
             }
-            var gameInfo = await _hoyoPlayService.GetGameInfoAsync(CurrentGameId);
+            var gameInfo = await _hoyoPlayService.GetGameInfoAsync(CurrentGameId, UnloadCancellationToken);
+            if (revision != _infoRevision || UnloadCancellationToken.IsCancellationRequested) return;
             var launcher = LauncherConfigModel.FromId(_hoyoPlayService.GetLauncherConfig(CurrentGameId)?.Id);
             if (gameInfo is not null && launcher is not null)
             {
@@ -301,15 +312,18 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     }
 
 
-    private static string? GetSize(string? path)
+    private async Task RefreshGameSizeAsync(string folder, int revision, CancellationToken cancellation)
     {
-        if (!Directory.Exists(path))
+        try
         {
-            return null;
+            string size = await Task.Run(() => GameLauncherService.GetGameSize(folder, cancellation), cancellation);
+            if (revision == _infoRevision && !cancellation.IsCancellationRequested) GameSize = size;
         }
-        var size = new DirectoryInfo(path).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
-        var gb = (double)size / (1 << 30);
-        return $"{gb:F2}GB";
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Read game size for {Folder}.", folder);
+        }
     }
 
 
@@ -341,12 +355,16 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         try
         {
             ResetUninstallPrompt();
-            _gameLauncherService.ChangeGameInstallPath(CurrentGameId, null);
+            await _gameInstallService.ChangePathAsync(CurrentGameId, null,
+                () => _gameLauncherService.ChangeGameInstallPath(CurrentGameId, null));
             WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
             await InitializeBasicInfoAsync();
-            await TryStopGameInstallTaskAsync();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Clear install directory for {GameBiz}", CurrentGameBiz);
+            InAppToast.MainWindow?.Error(ex);
+        }
     }
 
 
@@ -360,18 +378,17 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 return;
             }
             ResetUninstallPrompt();
-            string? previousInstallPath = InstallPath;
-            _gameLauncherService.SelectGameInstallPath(CurrentGameId, SelectedInstallDirectory);
-            await InitializeBasicInfoAsync();
+            string selected = SelectedInstallDirectory;
+            GameLauncherService.ValidateRegisteredPath(CurrentGameId, selected);
+            await _gameInstallService.ChangePathAsync(CurrentGameId, selected,
+                () => _gameLauncherService.SelectGameInstallPath(CurrentGameId, selected));
             WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
-            if (!string.Equals(previousInstallPath, InstallPath, StringComparison.OrdinalIgnoreCase))
-            {
-                await TryStopGameInstallTaskAsync();
-            }
+            await InitializeBasicInfoAsync();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Select install directory failed {GameBiz}", CurrentGameBiz);
+            InAppToast.MainWindow?.Error(ex);
         }
     }
 
@@ -386,18 +403,17 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 return;
             }
             ResetUninstallPrompt();
-            string? previousInstallPath = InstallPath;
-            _gameLauncherService.RemoveGameInstallPath(CurrentGameId, SelectedInstallDirectory);
-            await InitializeBasicInfoAsync();
+            string selected = SelectedInstallDirectory;
+            string? remainingPath = string.Equals(InstallPath, selected, StringComparison.OrdinalIgnoreCase) ? null : InstallPath;
+            await _gameInstallService.ChangePathAsync(CurrentGameId, remainingPath,
+                () => _gameLauncherService.RemoveGameInstallPath(CurrentGameId, selected));
             WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
-            if (!string.Equals(previousInstallPath, InstallPath, StringComparison.OrdinalIgnoreCase))
-            {
-                await TryStopGameInstallTaskAsync();
-            }
+            await InitializeBasicInfoAsync();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Remove install directory failed {GameBiz}", CurrentGameBiz);
+            InAppToast.MainWindow?.Error(ex);
         }
     }
 
@@ -411,7 +427,6 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     {
         try
         {
-            string? previousInstallPath = InstallPath;
             string? folder = await FileDialogHelper.PickFolderAsync(this.XamlRoot);
             if (!string.IsNullOrWhiteSpace(folder))
             {
@@ -423,19 +438,18 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 {
                     TextBlock_NetworkDriveWarning.Visibility = Visibility.Collapsed;
                     ResetUninstallPrompt();
-                    _gameLauncherService.ChangeGameInstallPath(CurrentGameId, folder);
-                    await InitializeBasicInfoAsync();
+                    await _gameLauncherService.ValidateLocatedGameAsync(CurrentGameId, folder, UnloadCancellationToken);
+                    await _gameInstallService.ChangePathAsync(CurrentGameId, folder,
+                        () => _gameLauncherService.ChangeGameInstallPath(CurrentGameId, folder));
                     WeakReferenceMessenger.Default.Send(new GameInstallPathChangedMessage());
-                    if (previousInstallPath != folder)
-                    {
-                        await TryStopGameInstallTaskAsync();
-                    }
+                    await InitializeBasicInfoAsync();
                 }
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Locate game failed {GameBiz}", CurrentGameBiz);
+            InAppToast.MainWindow?.Error(ex);
         }
     }
 
@@ -445,13 +459,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     /// </summary>
     private void CheckCanRepairGame()
     {
-        if (_gameInstallService.GetGameInstallTask(CurrentGameId) is GameInstallProgress task)
-        {
-            if (task.State is not RunnerState.Stop and not RunnerState.Finish)
-            {
-                Button_RepairGame.IsEnabled = false;
-            }
-        }
+        Button_RepairGame.IsEnabled = _gameInstallService.GetGameInstallTask(CurrentGameId)
+            is null or { State: RunnerState.Stop or RunnerState.Finish };
     }
 
 
@@ -597,7 +606,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
             }
             else
             {
-                UninstallError = Lang.RPCServiceExitedUnexpectedly;
+                UninstallError = Lang.GachaLogPage_OperationCanceled;
             }
         }
         catch (Exception ex)
@@ -608,27 +617,6 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 UninstallError = ex.Message;
                 await InitializeBasicInfoAsync(resetUninstallError: false);
             }
-        }
-    }
-
-
-    private async Task TryStopGameInstallTaskAsync()
-    {
-        try
-        {
-            if (_gameInstallService.GetGameInstallTask(CurrentGameId) is GameInstallProgress task)
-            {
-                if (task.State is not RunnerState.Stop and not RunnerState.Finish)
-                {
-                    await _gameInstallService.StopTaskAsync(task);
-                    await Task.Delay(1000);
-                    CheckCanRepairGame();
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Try stop game install task {GameBiz}", CurrentGameBiz);
         }
     }
 
@@ -682,14 +670,17 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         }
     }
 
+    private string? _thirdPartyToolPath;
+
     /// <summary>
     /// 第三方工具路径
     /// </summary>
     public string? ThirdPartyToolPath
     {
-        get; set
+        get => _thirdPartyToolPath;
+        set
         {
-            if (SetProperty(ref field, value))
+            if (SetProperty(ref _thirdPartyToolPath, value))
             {
                 GameLauncherService.SetThirdPartyToolPath(CurrentGameId, value);
             }
@@ -731,7 +722,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     {
         StartGameArgument = AppConfig.GetStartArgument(CurrentGameId);
         EnableThirdPartyTool = AppConfig.GetEnableThirdPartyTool(CurrentGameId);
-        ThirdPartyToolPath = GameLauncherService.GetThirdPartyToolPath(CurrentGameId);
+        // 初始化时不回写路径，暂时离线的可移动设备仍保留原相对路径。
+        SetProperty(ref _thirdPartyToolPath, GameLauncherService.GetThirdPartyToolPath(CurrentGameId), nameof(ThirdPartyToolPath));
         ServerSwitchPayloadPath = AppConfig.GetHypergryphServerSwitchPayloadPath(CurrentGameBiz);
         OnPropertyChanged(nameof(ServerSwitchPayloadVisibility));
     }
@@ -833,6 +825,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     private void DeleteThirdPartyToolPath()
     {
         ThirdPartyToolPath = null;
+        EnableThirdPartyTool = false;
     }
 
 
@@ -1157,7 +1150,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         const double GB = 1 << 30;
         try
         {
-            if (CurrentGameId.GameBiz.Game is not GameBiz.hk4e)
+            if (!GenshinHotUpdateService.IsSupported(CurrentGameId.GameBiz))
             {
                 return;
             }

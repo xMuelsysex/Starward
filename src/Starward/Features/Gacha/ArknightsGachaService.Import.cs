@@ -142,7 +142,7 @@ internal partial class ArknightsGachaService
         return source switch
         {
             ArknightsGachaImportSource.Xiaoheihe => XiaoheiheNeedsCurrentUid(root),
-            _ => OfficialNeedsCurrentUid(root),
+            _ => OfficialNeedsCurrentUid(root, CurrentGameBiz),
         };
     }
 
@@ -183,7 +183,7 @@ internal partial class ArknightsGachaService
     }
 
 
-    private static bool OfficialNeedsCurrentUid(JsonElement root)
+    private static bool OfficialNeedsCurrentUid(JsonElement root, GameBiz gameBiz)
     {
         if (root.ValueKind is not JsonValueKind.Object)
         {
@@ -209,7 +209,7 @@ internal partial class ArknightsGachaService
                 uids.Add(uid);
             }
         }
-        return uids.Count == 0 && HasPotentialOfficialRecords(listElement);
+        return uids.Count == 0 && HasPotentialOfficialRecords(listElement, gameBiz);
     }
 
 
@@ -372,15 +372,15 @@ internal partial class ArknightsGachaService
             CategoryId = EmptyToNull(GetString(element, "category_id", "CategoryId")),
             CategoryName = EmptyToNull(GetString(element, "category_name", "CategoryName")),
             PoolName = EmptyToNull(GetString(element, "poolName", "PoolName")),
-            GachaPoolId = EmptyToNull(GetString(element, "gachaPoolId", "gacha_pool_id", "GachaPoolId")),
-            ItemId = EmptyToNull(GetString(element, "itemId", "item_id", "ItemId")),
-            ItemType = EmptyToNull(GetString(element, "itemType", "item_type", "ItemType")),
+            GachaPoolId = gameBiz.Game is GameBiz.endfield ? EmptyToNull(GetString(element, "gachaPoolId", "gacha_pool_id", "GachaPoolId")) : null,
+            ItemId = gameBiz.Game is GameBiz.endfield ? EmptyToNull(GetString(element, "itemId", "item_id", "ItemId")) : null,
+            ItemType = gameBiz.Game is GameBiz.endfield ? EmptyToNull(GetString(element, "itemType", "item_type", "ItemType")) : null,
             CharName = charName.Trim(),
             Rarity = rarity,
             IsNew = isNew,
             Position = position,
             GachaTs = gachaTs,
-            SeqId = EmptyToNull(GetString(element, "seqId", "seq_id", "SeqId")),
+            SeqId = gameBiz.Game is GameBiz.endfield ? EmptyToNull(GetString(element, "seqId", "seq_id", "SeqId")) : null,
             Lang = EmptyToNull(GetStrictString(element, "lang", "Lang") ?? infoLang),
         };
         return true;
@@ -879,7 +879,7 @@ internal partial class ArknightsGachaService
     }
 
 
-    private static bool HasPotentialOfficialRecords(JsonElement listElement, GameBiz gameBiz = default)
+    private static bool HasPotentialOfficialRecords(JsonElement listElement, GameBiz gameBiz)
     {
         foreach (var item in listElement.EnumerateArray())
         {

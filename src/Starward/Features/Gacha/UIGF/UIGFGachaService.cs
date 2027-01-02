@@ -317,6 +317,7 @@ internal class UIGFGachaService
                     Game = GameBiz.hk4e,
                     GameIcon = "ms-appx:///Assets/Image/icon_ys.jpg",
                     Uid = item.Uid,
+                    ArchiveLanguage = item.Lang,
                     hke4List = item.List,
                     Count = item.List.Count,
                     LastItemGachaType = ((GenshinGachaType)last.GachaType).ToLocalization(),
@@ -338,6 +339,7 @@ internal class UIGFGachaService
                     GameIcon = "ms-appx:///Assets/Image/icon_ys_ugc.jpg",
                     IsGenshinBeyond = true,
                     Uid = item.Uid,
+                    ArchiveLanguage = item.Lang,
                     hk4eUgcList = item.List,
                     Count = item.List.Count,
                     LastItemGachaType = last.OpGachaType is 1000 ? CoreLang.GachaType_StandardOde : CoreLang.GachaType_EventOde,
@@ -358,6 +360,7 @@ internal class UIGFGachaService
                     Game = GameBiz.hkrpg,
                     GameIcon = "ms-appx:///Assets/Image/icon_sr.jpg",
                     Uid = item.Uid,
+                    ArchiveLanguage = item.Lang,
                     hkrpgList = item.List,
                     Count = item.List.Count,
                     LastItemGachaType = ((StarRailGachaType)last.GachaType).ToLocalization(),
@@ -378,6 +381,7 @@ internal class UIGFGachaService
                     Game = GameBiz.nap,
                     GameIcon = "ms-appx:///Assets/Image/icon_zzz.jpg",
                     Uid = item.Uid,
+                    ArchiveLanguage = item.Lang,
                     napList = item.List,
                     Count = item.List.Count,
                     LastItemGachaType = ((ZZZGachaType)last.GachaType).ToLocalization(),
@@ -403,6 +407,10 @@ internal class UIGFGachaService
             {
                 archive.Result = null;
                 archive.Error = null;
+                if (archive.Uid <= 0)
+                {
+                    throw new UIGF4ImportException(archive.Game, archive.Uid, string.Format(Lang.UIGFGachaService_0FieldIsMissingInAGachaRecord, "uid"));
+                }
                 if (archive.Game == GameBiz.hk4e)
                 {
                     if (archive.IsGenshinBeyond)
@@ -473,14 +481,26 @@ internal class UIGFGachaService
             {
                 throw new UIGF4ImportException(archive.Game, archive.Uid, string.Format(Lang.UIGFGachaService_UidMismatchDetectedExpected0ButFound1, archive.Uid, clone.Uid));
             }
+            clone.Name = clone.Name?.Trim() ?? "";
+            clone.ItemType = clone.ItemType?.Trim() ?? "";
+            clone.Lang = string.IsNullOrWhiteSpace(clone.Lang) ? archive.ArchiveLanguage?.Trim() ?? "" : clone.Lang;
             clone.Time = item.Time.AddHours(archive.Timezone);
             list.Add(clone);
         }
         using var dapper = DatabaseService.CreateConnection();
         using var t = dapper.BeginTransaction();
         var affect = dapper.Execute("""
-            INSERT OR REPLACE INTO GenshinGachaItem (Uid, Id, Name, Time, ItemId, ItemType, RankType, GachaType, Count, Lang)
-            VALUES (@Uid, @Id, @Name, @Time, @ItemId, @ItemType, @RankType, @GachaType, @Count, @Lang);
+            INSERT INTO GenshinGachaItem (Uid, Id, Name, Time, ItemId, ItemType, RankType, GachaType, Count, Lang)
+            VALUES (@Uid, @Id, @Name, @Time, @ItemId, @ItemType, @RankType, @GachaType, @Count, @Lang)
+            ON CONFLICT (Uid, Id) DO UPDATE SET
+                Name = COALESCE(NULLIF(excluded.Name, ''), Name),
+                Time = excluded.Time,
+                ItemId = excluded.ItemId,
+                ItemType = COALESCE(NULLIF(excluded.ItemType, ''), ItemType),
+                RankType = excluded.RankType,
+                GachaType = excluded.GachaType,
+                Count = COALESCE(NULLIF(excluded.Count, 0), Count),
+                Lang = COALESCE(NULLIF(excluded.Lang, ''), Lang);
             """, list, t);
         t.Commit();
         _logger.LogInformation("Imported {count} gacha records for {game}.", affect, archive.Game);
@@ -531,22 +551,32 @@ internal class UIGFGachaService
             {
                 Uid = archive.Uid,
                 Id = item.Id,
-                Region = item.Region,
+                Region = item.Region?.Trim(),
                 OpGachaType = item.OpGachaType,
                 ScheduleId = item.ScheduleId,
-                ItemType = item.ItemType,
+                ItemType = item.ItemType?.Trim(),
                 ItemId = item.ItemId,
-                ItemName = item.ItemName,
+                ItemName = item.ItemName?.Trim(),
                 RankType = item.RankType,
-                IsUp = item.IsUp,
+                IsUpValue = item.IsUpValue,
                 Time = item.Time.AddHours(archive.Timezone),
             });
         }
         using var dapper = DatabaseService.CreateConnection();
         using var t = dapper.BeginTransaction();
         var affect = dapper.Execute("""
-            INSERT OR REPLACE INTO GenshinBeyondGachaItem (Uid, Id, Region, OpGachaType, ScheduleId, ItemType, ItemId, ItemName, RankType, IsUp, Time)
-            VALUES (@Uid, @Id, @Region, @OpGachaType, @ScheduleId, @ItemType, @ItemId, @ItemName, @RankType, @IsUp, @Time);
+            INSERT INTO GenshinBeyondGachaItem (Uid, Id, Region, OpGachaType, ScheduleId, ItemType, ItemId, ItemName, RankType, IsUp, Time)
+            VALUES (@Uid, @Id, @Region, @OpGachaType, @ScheduleId, @ItemType, @ItemId, @ItemName, @RankType, @IsUpValue, @Time)
+            ON CONFLICT (Uid, Id) DO UPDATE SET
+                Region = COALESCE(NULLIF(excluded.Region, ''), Region),
+                OpGachaType = excluded.OpGachaType,
+                ScheduleId = COALESCE(NULLIF(excluded.ScheduleId, 0), ScheduleId),
+                ItemType = COALESCE(NULLIF(excluded.ItemType, ''), ItemType),
+                ItemId = excluded.ItemId,
+                ItemName = COALESCE(NULLIF(excluded.ItemName, ''), ItemName),
+                RankType = excluded.RankType,
+                IsUp = COALESCE(excluded.IsUp, IsUp),
+                Time = excluded.Time;
             """, list, t);
         t.Commit();
         _logger.LogInformation("Imported {count} gacha records for {game} beyond.", affect, archive.Game);
@@ -599,14 +629,27 @@ internal class UIGFGachaService
             {
                 throw new UIGF4ImportException(archive.Game, archive.Uid, string.Format(Lang.UIGFGachaService_UidMismatchDetectedExpected0ButFound1, archive.Uid, clone.Uid));
             }
+            clone.Name = clone.Name?.Trim() ?? "";
+            clone.ItemType = clone.ItemType?.Trim() ?? "";
+            clone.Lang = string.IsNullOrWhiteSpace(clone.Lang) ? archive.ArchiveLanguage?.Trim() ?? "" : clone.Lang;
             clone.Time = item.Time.AddHours(archive.Timezone);
             list.Add(clone);
         }
         using var dapper = DatabaseService.CreateConnection();
         using var t = dapper.BeginTransaction();
         var affect = dapper.Execute("""
-            INSERT OR REPLACE INTO StarRailGachaItem (Uid, Id, Name, Time, ItemId, ItemType, RankType, GachaType, GachaId, Count, Lang)
-            VALUES (@Uid, @Id, @Name, @Time, @ItemId, @ItemType, @RankType, @GachaType, @GachaId, @Count, @Lang);
+            INSERT INTO StarRailGachaItem (Uid, Id, Name, Time, ItemId, ItemType, RankType, GachaType, GachaId, Count, Lang)
+            VALUES (@Uid, @Id, @Name, @Time, @ItemId, @ItemType, @RankType, @GachaType, @GachaId, @Count, @Lang)
+            ON CONFLICT (Uid, Id) DO UPDATE SET
+                Name = COALESCE(NULLIF(excluded.Name, ''), Name),
+                Time = excluded.Time,
+                ItemId = excluded.ItemId,
+                ItemType = COALESCE(NULLIF(excluded.ItemType, ''), ItemType),
+                RankType = excluded.RankType,
+                GachaType = excluded.GachaType,
+                GachaId = excluded.GachaId,
+                Count = COALESCE(NULLIF(excluded.Count, 0), Count),
+                Lang = COALESCE(NULLIF(excluded.Lang, ''), Lang);
             """, list, t);
         t.Commit();
         _logger.LogInformation("Imported {count} gacha records for {game}.", affect, archive.Game);
@@ -655,14 +698,26 @@ internal class UIGFGachaService
             {
                 throw new UIGF4ImportException(archive.Game, archive.Uid, string.Format(Lang.UIGFGachaService_UidMismatchDetectedExpected0ButFound1, archive.Uid, clone.Uid));
             }
+            clone.Name = clone.Name?.Trim() ?? "";
+            clone.ItemType = clone.ItemType?.Trim() ?? "";
+            clone.Lang = string.IsNullOrWhiteSpace(clone.Lang) ? archive.ArchiveLanguage?.Trim() ?? "" : clone.Lang;
             clone.Time = item.Time.AddHours(archive.Timezone);
             list.Add(clone);
         }
         using var dapper = DatabaseService.CreateConnection();
         using var t = dapper.BeginTransaction();
         var affect = dapper.Execute("""
-            INSERT OR REPLACE INTO ZZZGachaItem (Uid, Id, Name, Time, ItemId, ItemType, RankType, GachaType, Count, Lang)
-            VALUES (@Uid, @Id, @Name, @Time, @ItemId, @ItemType, @RankType, @GachaType, @Count, @Lang);
+            INSERT INTO ZZZGachaItem (Uid, Id, Name, Time, ItemId, ItemType, RankType, GachaType, Count, Lang)
+            VALUES (@Uid, @Id, @Name, @Time, @ItemId, @ItemType, @RankType, @GachaType, @Count, @Lang)
+            ON CONFLICT (Uid, Id) DO UPDATE SET
+                Name = COALESCE(NULLIF(excluded.Name, ''), Name),
+                Time = excluded.Time,
+                ItemId = excluded.ItemId,
+                ItemType = COALESCE(NULLIF(excluded.ItemType, ''), ItemType),
+                RankType = excluded.RankType,
+                GachaType = excluded.GachaType,
+                Count = COALESCE(NULLIF(excluded.Count, 0), Count),
+                Lang = COALESCE(NULLIF(excluded.Lang, ''), Lang);
             """, list, t);
         t.Commit();
         _logger.LogInformation("Imported {count} gacha records for {game}.", affect, archive.Game);

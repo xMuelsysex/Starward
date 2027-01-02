@@ -14,6 +14,36 @@ namespace Starward.GameInstall;
 internal static class Helper
 {
 
+    internal static readonly EnumerationOptions InstallFiles = new()
+    {
+        RecurseSubdirectories = true,
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = false,
+    };
+
+
+    internal static void EnsureUnlinkedTree(string root, CancellationToken cancellation)
+    {
+        var folder = new DirectoryInfo(root);
+        if (folder.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            throw new IOException($"Cannot modify a linked directory: {root}");
+        }
+        foreach (FileSystemInfo entry in folder.EnumerateFileSystemInfos())
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new IOException($"Cannot modify a linked path: {entry.FullName}");
+            }
+            if (entry is DirectoryInfo directory)
+            {
+                EnsureUnlinkedTree(directory.FullName, cancellation);
+            }
+        }
+    }
+
+
     private static readonly Regex UrlRegex = new(@"https?://[^\s""'<>]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -77,11 +107,10 @@ internal static class Helper
 
     public static string GetUrlFileName(string url)
     {
-        string name = Path.GetFileName(url);
-        int i = name.IndexOf('?');
-        if (i > 0)
+        string name = UrlFileName.GetFromUrlPath(url);
+        if (string.IsNullOrWhiteSpace(name) || name.EndsWith('.') || name.EndsWith(' ') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
-            name = name[..i];
+            throw new InvalidDataException("Package URL has no valid file name.");
         }
         return name;
     }

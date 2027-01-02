@@ -395,7 +395,7 @@ public sealed partial class PreMergeWindow : WindowBase
             GameInstallProgress? task = await _service.StartTaskAsync(request, _windowCancellation.Token);
             if (task is null)
             {
-                ErrorMessage = Lang.RPCServiceExitedUnexpectedly;
+                ErrorMessage = Lang.GachaLogPage_OperationCanceled;
                 return;
             }
             CurrentTask = task;

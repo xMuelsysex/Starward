@@ -10,7 +10,7 @@ namespace Starward.Features.Shade;
 
 internal sealed class ShadeLaunchService(ShadeService service, ShadeToolService tools, ILogger<ShadeLaunchService> logger)
 {
-    public async Task<ShadeLaunchResult> StartAsync(GameBiz biz, string gameExecutable, ProcessStartInfo gameStartInfo, bool consent)
+    public async Task<ShadeLaunchResult> StartAsync(GameBiz biz, string gameExecutable, ProcessStartInfo gameStartInfo, bool consent, Action? externalHandoff = null)
     {
         if (!service.IsEnabled(biz)) throw new InvalidOperationException("当前区服尚未启用着色器联动。");
         if (!consent) throw new ShadeLaunchException("请在 Starward 启动页确认联动后启动。");
@@ -79,6 +79,11 @@ internal sealed class ShadeLaunchService(ShadeService service, ShadeToolService 
                     handedOff = true;
                     _ = ObserveExitAsync(injector, biz, session, target);
                     return new(null, session, false, true);
+                }
+                if (profile.LaunchMode == ShadeLaunchMode.ExternalStarward)
+                {
+                    if (externalHandoff is null) throw new InvalidOperationException("外部启动模式已改变，请重新发起启动。");
+                    externalHandoff();
                 }
                 Process process = Process.Start(gameStartInfo) ?? throw new IOException("启动未返回进程。");
                 handedOff = true;

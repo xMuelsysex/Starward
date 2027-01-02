@@ -136,10 +136,15 @@ public sealed partial class ModManagementService
         var current = bound.LauncherPath is null
             ? InspectImporter(installation, bound.ImporterPath, out version)
             : InspectEnvironment(installation, bound.LauncherPath);
-        if (current != bound) throw new InvalidDataException("XXMI 的 importer 路径已改变，请重新绑定并核对当前 Mods 目录。");
+        if (!SameEnvironment(current, bound)) throw new InvalidDataException("XXMI 的 importer 路径已改变，请重新绑定并核对当前 Mods 目录。");
         EnsureIndependentEnvironment(installation, current);
         return current;
     }
+
+    private static bool SameEnvironment(ModEnvironment left, ModEnvironment right) =>
+        string.Equals(left.LauncherPath, right.LauncherPath, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(left.ImporterPath, right.ImporterPath, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(left.ModsPath, right.ModsPath, StringComparison.OrdinalIgnoreCase);
 
     private void EnsureIndependentEnvironment(ModInstallation installation, ModEnvironment environment)
     {

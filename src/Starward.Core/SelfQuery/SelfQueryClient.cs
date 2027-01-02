@@ -29,7 +29,7 @@ public class SelfQueryClient
 
     private async Task<T> CommonGetAsync<T>(string url, CancellationToken cancellationToken = default) where T : class
     {
-        var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        using var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var wrapper = await response.Content.ReadFromJsonAsync(typeof(miHoYoApiWrapper<T>), SelfQueryJsonContext.Default, cancellationToken).ConfigureAwait(false) as miHoYoApiWrapper<T>;
         if (wrapper is null)
@@ -185,7 +185,7 @@ public class SelfQueryClient
         long uid = UserInfo?.Uid ?? 0;
         foreach (var item in list)
         {
-            item.Uid = uid;
+            if (item.Uid == 0) item.Uid = uid;
             item.Type = type;
         }
         return list;
@@ -240,7 +240,7 @@ public class SelfQueryClient
         long uid = UserInfo?.Uid ?? 0;
         foreach (var item in list)
         {
-            item.Uid = uid;
+            if (item.Uid == 0) item.Uid = uid;
         }
         return list;
     }

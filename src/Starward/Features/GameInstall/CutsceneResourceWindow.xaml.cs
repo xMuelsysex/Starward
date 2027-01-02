@@ -99,7 +99,7 @@ public sealed partial class CutsceneResourceWindow : WindowBase
             RootGrid.Unloaded -= RootGrid_Unloaded;
             webview.CoreWebView2.WebResourceRequested -= CoreWebView2_WebResourceRequested;
             _cancellationTokenSource.Cancel();
-            if (_progress is not null && _progress.State is not RunnerState.Stop and not RunnerState.Finish)
+            if (_progress is { Operation: GameInstallOperation.UpdateCutscene } && _progress.State is not RunnerState.Stop and not RunnerState.Finish)
             {
                 _ = _gameInstallService.StopTaskAsync(_progress);
             }
@@ -186,7 +186,6 @@ public sealed partial class CutsceneResourceWindow : WindowBase
     {
         try
         {
-            blockList = blockList.Where(x => x.Contains("VideoAssets/StandaloneWindows64") && !x.Contains("..")).ToList();
             _progress = await _gameInstallService.UpdateCutsceneAsync(CurrentGameId, _gameInstallPath, blockList, CloseCancellationToken);
             if (_progress != null)
             {
@@ -211,7 +210,6 @@ public sealed partial class CutsceneResourceWindow : WindowBase
     {
         try
         {
-            _progress ??= _gameInstallService.GetGameInstallTask(CurrentGameId);
             if (_progress != null)
             {
                 return ApiResult.OK(_progress);

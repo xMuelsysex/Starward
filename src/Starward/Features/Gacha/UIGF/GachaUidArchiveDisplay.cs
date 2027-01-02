@@ -38,6 +38,8 @@ public class GachaUidArchiveDisplay : ObservableObject
 
     public long Uid { get; set; }
 
+    public string? ArchiveLanguage { get; set; }
+
     public int Count { get; set; }
 
     public string LastItemGachaType { get; set; }

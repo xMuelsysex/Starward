@@ -41,8 +41,7 @@ public sealed partial class ModManagementService
                 CopyDirectory(previous.ModsPath, current.ModsPath, token);
             }
             await EnsureStoppedAsync(target, token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            Bind(target, current, launchConfirmed: true);
+            Bind(target, current, token, launchConfirmed: true);
             ready = current;
         }, token);
         return ready!;

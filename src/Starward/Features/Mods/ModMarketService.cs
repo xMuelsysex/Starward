@@ -85,7 +85,12 @@ internal sealed class ModMarketService(HttpClient http, ModManagementService mod
     {
         string folder = Path.Join(DownloadRoot, biz.Game);
         if (!Directory.Exists(folder)) return [];
-        return Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+        return Directory.EnumerateFiles(folder, "*", new EnumerationOptions
+        {
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = false,
+        })
             .Where(path => mods.Settings.ArchiveExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
             .OrderByDescending(File.GetLastWriteTimeUtc)
             .Select(path => new ModMarketDownload(path, Path.GetRelativePath(folder, path)))

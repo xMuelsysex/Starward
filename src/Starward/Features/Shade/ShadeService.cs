@@ -64,9 +64,10 @@ internal sealed partial class ShadeService
             if (GetProfile(biz).Revision != profile.Revision)
                 throw new InvalidOperationException("区服配置已被启动流程或其他页面更新，请重新载入后保存。");
             if (!ShadeSettings.Current.Supports(biz)) throw new NotSupportedException($"{biz} 尚未配置着色器支持。");
+            var package = profile.PackageId is null ? null : GetPackage(profile.PackageId);
             if (profile.Enabled && profile.LaunchMode != ShadeLaunchMode.PhotographyOnly)
             {
-                var package = GetPackage(profile.PackageId);
+                if (package is null) throw new InvalidOperationException("请选择已安装的着色器组件。");
                 ValidateRuntime(PackagePath(package.Id));
                 if (string.IsNullOrWhiteSpace(profile.Preset)) throw new InvalidOperationException("请选择预设。");
                 _ = PresetPath(biz, package, profile.Preset);
@@ -534,10 +535,17 @@ internal sealed partial class ShadeService
     private static T Read<T>(string path, JsonTypeInfo<T> typeInfo) => JsonSerializer.Deserialize(File.ReadAllText(path), typeInfo)
         ?? throw new InvalidDataException($"无效的着色器文件：{path}");
 
-    private static void Write<T>(string path, T value, JsonTypeInfo<T> typeInfo)
+    internal static void Write<T>(string path, T value, JsonTypeInfo<T> typeInfo)
     {
-        string temporary = path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(value, typeInfo));
-        File.Move(temporary, path, overwrite: true);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(value, typeInfo));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 }

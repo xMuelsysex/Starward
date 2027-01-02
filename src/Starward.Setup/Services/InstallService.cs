@@ -75,7 +75,7 @@ public class InstallService : DownloadService
         DownloadBytes = 0;
 
         Directory.CreateDirectory(installFolder);
-        foreach (string file in Directory.GetFiles(installFolder, "*", SearchOption.AllDirectories))
+        foreach (string file in Directory.GetFiles(installFolder, "*", SetupApplicationService.InstallFiles))
             File.SetAttributes(file, FileAttributes.Normal);
 
         await Parallel.ForEachAsync(ReleaseManifest.Files, cancellation, async (releaseFile, token) =>
@@ -129,7 +129,7 @@ public class InstallService : DownloadService
         }
 
         Directory.CreateDirectory(installFolder);
-        string[] files = Directory.GetFiles(installFolder, "*", SearchOption.AllDirectories);
+        string[] files = Directory.GetFiles(installFolder, "*", SetupApplicationService.InstallFiles);
         foreach (string file in files)
         {
             File.SetAttributes(file, FileAttributes.Normal);

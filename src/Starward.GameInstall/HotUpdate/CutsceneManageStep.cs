@@ -5,6 +5,7 @@ using Starward.GameInstall.Model;
 using Starward.GameInstall.Sophon;
 using Starward.GameInstall.Step;
 using System.Text;
+using System.Text.Json;
 
 namespace Starward.GameInstall.HotUpdate;
 
@@ -35,17 +36,42 @@ internal class CutsceneManageStep : ChunkStepBase
         string path = Path.Combine(_context.InstallPath, "CutsceneBlockList.jsonl");
         if (_context.CutsceneBlockList?.Count > 0)
         {
+            string videoRoot = _context.GameId.GameBiz.IsChinaServer()
+                ? "YuanShen_Data/StreamingAssets/VideoAssets/StandaloneWindows64/"
+                : "GenshinImpact_Data/StreamingAssets/VideoAssets/StandaloneWindows64/";
+            var files = new List<string>();
             StringBuilder sb = new();
             foreach (string item in _context.CutsceneBlockList)
             {
-                sb.AppendLine($$"""{"fileName": "{{item}}"}""");
-                string file = Path.Combine(_context.InstallPath, item);
+                cancellation.ThrowIfCancellationRequested();
+                string relative = item.Replace('\\', '/');
+                string[] parts = relative.Split('/');
+                if (!relative.StartsWith(videoRoot, StringComparison.Ordinal)
+                    || parts.Any(x => x is "" or "." or ".." || x.EndsWith('.') || x.EndsWith(' ') || x.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+                {
+                    throw new InvalidDataException("Invalid cutscene file path.");
+                }
+                string file = _context.InstallPath;
+                foreach (string part in parts)
+                {
+                    file = Path.Combine(file, part);
+                    if ((Directory.Exists(file) || File.Exists(file)) && File.GetAttributes(file).HasFlag(FileAttributes.ReparsePoint))
+                    {
+                        throw new IOException($"Cutscene path contains a link: {file}");
+                    }
+                }
+                sb.AppendLine(JsonSerializer.Serialize(new BlacklistItem { FileName = relative }));
+                files.Add(file);
+            }
+            await File.WriteAllTextAsync(path, sb.ToString(), cancellation);
+            foreach (string file in files)
+            {
+                cancellation.ThrowIfCancellationRequested();
                 if (File.Exists(file))
                 {
                     File.Delete(file);
                 }
             }
-            await File.WriteAllTextAsync(path, sb.ToString(), cancellation);
         }
         else if (File.Exists(path))
         {
