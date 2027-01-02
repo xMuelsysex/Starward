@@ -1,7 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SharpSevenZip;
-using SharpSevenZip.Exceptions;
 using Starward.Core.HoYoPlay;
 using Starward.GameInstall.Service;
 using System.Text.RegularExpressions;
@@ -165,7 +164,7 @@ internal class PackageStepBase : StepBase
     }
 
 
-    protected async Task ExtractPackagesAsync(List<GamePackageFile> packages, double percentRatio, CancellationToken cancellation = default)
+    protected async Task ExtractPackagesAsync(List<GamePackageFile> packages, string staging, double percentRatio, CancellationToken cancellation)
     {
         string[] files = packages.Select(x => GetPackagePath(x.Url)).ToArray();
         using FileCombinedStream fs = new(files);
@@ -177,26 +176,20 @@ internal class PackageStepBase : StepBase
         {
             _context.PercentProgress = lastPercent + e.PercentDone * percentRatio / 100;
         };
-        try
-        {
-            Task extractTask = Task.Run(() => archive.ExtractArchive(_context.InstallPath), cancellation);
-            while (!extractTask.IsCompleted)
-            {
-                await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
-                if (cancellation.IsCancellationRequested)
-                {
-                    fs.Dispose();
-                }
-            }
-            await extractTask.ConfigureAwait(false);
-        }
-        catch (SharpSevenZipException ex) when (ex.HResult is -2146233088)
-        {
-            // ObjectDisposedException
-            _logger.LogWarning(ex, "Decompress operation canceled.");
-            throw new OperationCanceledException("Decompress operation canceled.", ex, cancellation);
-        }
+        await Task.Run(() => ExtractArchive(archive, staging, cancellation), cancellation).ConfigureAwait(false);
         _context.PercentProgress = lastPercent + percentRatio;
+    }
+
+
+    protected static void ValidateOutput(string staging, List<GamePackageFile> packages)
+    {
+        // 版本文件由安装流程在提交时写入，不采用归档中的版本声明。
+        File.Delete(GameFileBatch.FilePath(staging, "config.ini"));
+        foreach (var package in packages)
+        {
+            if (File.Exists(Path.Join(staging, Helper.GetUrlFileName(package.Url))))
+                throw new InvalidDataException("Extracted output conflicts with a downloaded archive.");
+        }
     }
 
 

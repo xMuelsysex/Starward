@@ -44,7 +44,18 @@ internal class PackageRepairStep : PackageStepBase
             throw new NotSupportedException($"ResListUrl of game ({_context.GameId.Id}, {_context.GameId.GameBiz}) is null or empty.");
         }
         _urlPrefix = _package.Main.Major.ResListUrl;
-        _pkgItems = await DownloadAndParsePkgVersionAsync(_context.AudioLanguage, cancellation).ConfigureAwait(false);
+        var items = await DownloadAndParsePkgVersionAsync(_context.AudioLanguage, cancellation).ConfigureAwait(false);
+        var manifest = new Dictionary<string, PkgVersionItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            string target = GameFileBatch.Child(_context.InstallPath, item.RemoteName);
+            if (!manifest.TryAdd(target, item) && (manifest[target].FileSize != item.FileSize
+                || !string.Equals(manifest[target].MD5, item.MD5, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException($"Conflicting package records for {item.RemoteName}.");
+        }
+        _context.PackageManifest = manifest;
+        _pkgItems = [.. manifest.Values];
     }
 
 
@@ -70,37 +81,26 @@ internal class PackageRepairStep : PackageStepBase
         }
 
         List<PkgVersionItem> list = new();
+        var snapshots = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         _logger.LogInformation("Start downloading {count} package version files.", pkgs.Count);
         await _polly.ForEachAsync(pkgs, cancellationToken, async (item, token) =>
         {
             string url = $"{_urlPrefix}/{item}";
-            string path = Path.Join(_context.InstallPath, item);
-            string temporary = path + $".{Guid.NewGuid():N}.tmp";
-            try
+            using var stream = new MemoryStream();
+            await _downloadService.DownloadToStreamAsync(url, stream, null, token).ConfigureAwait(false);
+            stream.Position = 0;
+            var records = await JsonSerializer.DeserializeAsyncEnumerable<PkgVersionItem>(stream, true, null, token)
+                .ToListAsync(token).ConfigureAwait(false);
+            if (records.Count == 0 || records.Any(x => x is null || string.IsNullOrWhiteSpace(x.RemoteName)
+                || string.IsNullOrWhiteSpace(x.MD5) || x.FileSize < 0))
+                throw new InvalidDataException($"Invalid or empty package manifest: {item}");
+            lock (list)
             {
-                List<PkgVersionItem?> pkgVersionItems;
-                using (var fs = File.Create(temporary))
-                {
-                    await _downloadService.DownloadToStreamAsync(url, fs, null, token).ConfigureAwait(false);
-                    fs.Position = 0;
-                    pkgVersionItems = await JsonSerializer.DeserializeAsyncEnumerable<PkgVersionItem>(fs, true, null, token).ToListAsync(token).ConfigureAwait(false);
-                }
-                if (item == "pkg_version" && !pkgVersionItems.Any(x => !string.IsNullOrWhiteSpace(x?.RemoteName)))
-                {
-                    throw new InvalidDataException("Empty game package manifest.");
-                }
-                token.ThrowIfCancellationRequested();
-                File.Move(temporary, path, true);
-                lock (list)
-                {
-                    list.AddRange(pkgVersionItems.OfType<PkgVersionItem>());
-                }
-            }
-            finally
-            {
-                File.Delete(temporary);
+                list.AddRange(records.OfType<PkgVersionItem>());
+                snapshots.Add(item, stream.ToArray());
             }
         }).ConfigureAwait(false);
+        _context.PackageManifestFiles = snapshots;
         return list;
     }
 
@@ -122,7 +122,7 @@ internal class PackageRepairStep : PackageStepBase
             {
                 if (!item.IsFinished)
                 {
-                    string path = Path.Join(_context.InstallPath, item.RemoteName);
+                    string path = GameFileBatch.FilePath(_context.InstallPath, item.RemoteName);
                     item.IsFinished = await HashService.CheckFileMD5Async(path, item.FileSize, item.MD5, token).ConfigureAwait(false);
                 }
                 _context.AddStorageBytes(item.FileSize);
@@ -145,7 +145,7 @@ internal class PackageRepairStep : PackageStepBase
                 _context.AddStorageBytes(item.FileSize);
                 return;
             }
-            string path = Path.Join(_context.InstallPath, item.RemoteName);
+            string path = GameFileBatch.FilePath(_context.InstallPath, item.RemoteName);
             string url = $"{_urlPrefix}/{item.RemoteName}";
             await DownloadFileAndVerifyAsync(path, url, item.FileSize, item.MD5, token).ConfigureAwait(false);
             item.IsFinished = true;
@@ -154,14 +154,22 @@ internal class PackageRepairStep : PackageStepBase
 
 
 
-    protected override Task PostAsync(CancellationToken cancellation = default)
+    protected override async Task PostAsync(CancellationToken cancellation = default)
     {
+        using var batch = new GameFileBatch(_context.InstallPath, _logger);
+        foreach (var (name, bytes) in _context.PackageManifestFiles!)
+        {
+            await File.WriteAllBytesAsync(Path.Join(batch.StagingPath, name), bytes, cancellation).ConfigureAwait(false);
+        }
+        batch.Publish(cancellation);
+        batch.Commit();
+        _context.PackageManifestFiles = null;
+        _context.PackageManifest = null;
         if (_package.Main.Major is not null && Version.TryParse(_package.Main.Major.Version, out Version? version))
         {
             _context.ConfigIni.GameVersion = version;
             _logger.LogInformation("Set game version to {version}.", version);
         }
-        return Task.CompletedTask;
     }
 
 }

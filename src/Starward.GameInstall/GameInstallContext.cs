@@ -47,6 +47,11 @@ internal class GameInstallContext
 
     internal List<string> CutsceneBlockList { get; set; }
 
+    // 文件模式更新与修复共同使用本次下载的目标清单，避免读到磁盘上的旧版本。
+    internal IReadOnlyDictionary<string, PkgVersionItem>? PackageManifest { get; set; }
+
+    internal IReadOnlyDictionary<string, byte[]>? PackageManifestFiles { get; set; }
+
     internal IServiceScope ServiceScope { get; set; }
 
     internal PassportUserInfo? PassportUserInfo { get; set; }

@@ -70,15 +70,20 @@ internal class PackageInstallStep : PackageStepBase
         _context.ClearProgress();
         _context.Step = RunnerStep.Decompressing;
         _context.ProgressDisplay = ProgressDisplay.Progress;
+        using var batch = new GameFileBatch(_context.InstallPath, _logger);
         double ratio = _gamePackages.Sum(x => x.Size) / (double)totalSize;
-        await ExtractPackagesAsync(_gamePackages, ratio, cancellation).ConfigureAwait(false);
+        await ExtractPackagesAsync(_gamePackages, batch.StagingPath, ratio, cancellation).ConfigureAwait(false);
 
         foreach (GamePackageFile package in _audioPackages)
         {
             ratio = package.Size / (double)totalSize;
-            await ExtractPackagesAsync([package], ratio, cancellation).ConfigureAwait(false);
+            await ExtractPackagesAsync([package], batch.StagingPath, ratio, cancellation).ConfigureAwait(false);
         }
 
+        ValidateOutput(batch.StagingPath, _packageFiles);
+        if (!GameFileBatch.SourceFiles(batch.StagingPath, cancellation).Any())
+            throw new InvalidDataException("No game files were extracted.");
+        batch.Publish(cancellation);
         _context.ClearProgress();
         _context.Step = RunnerStep.Cleaning;
         _context.ProgressDisplay = ProgressDisplay.None;
@@ -86,11 +91,13 @@ internal class PackageInstallStep : PackageStepBase
         {
             _context.ConfigIni.GameVersion = externalVersion;
             await GameConfigService.SetGameConfigIniAsync(_context.InstallPath, _context.ConfigIni, cancellation, atomic: true, logger: _logger).ConfigureAwait(false);
+            batch.Commit();
             _context.ExternalPackageCommitted = true;
             DeleteExternalPackageFilesSafely(_packageFiles);
         }
         else
         {
+            batch.Commit();
             DeletePackageFiles(_packageFiles);
         }
     }

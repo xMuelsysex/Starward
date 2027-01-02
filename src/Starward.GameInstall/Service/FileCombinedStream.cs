@@ -67,7 +67,7 @@ internal class FileCombinedStream : Stream
             foreach (var path in fileList)
             {
                 ArgumentException.ThrowIfNullOrWhiteSpace(path);
-                _fileStreams.Add(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                _fileStreams.Add(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
             }
             _streamLengths = _fileStreams.Select(x => x.Length).ToArray();
             _length = _fileStreams.Sum(x => x.Length);
